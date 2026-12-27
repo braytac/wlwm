@@ -1,10 +1,12 @@
 //! Acomodar ventanas: maximizar, acoplar, minimizar, escritorios y menú de sistema.
 
+use std::time::Duration;
+
 use wayland_protocols::xdg::shell::client::xdg_toplevel::State;
 use wlwm_compositor::geometry::{Layout, Rect, Trim, Zone};
 use wlwm_theme::{Mode, Skin};
 
-use crate::common::{BTN_RIGHT, Server, TestClient, TestWindow};
+use crate::common::{BTN_LEFT, BTN_RIGHT, Server, TestClient, TestWindow};
 
 const SUPER: u32 = 125;
 const CTRL: u32 = 29;
@@ -16,6 +18,7 @@ const LEFT: u32 = 105;
 const RIGHT: u32 = 106;
 const DOWN: u32 = 108;
 const KEY_D: u32 = 32;
+const KEY_Z: u32 = 44;
 const F4: u32 = 62;
 const ENTER: u32 = 28;
 const ESC: u32 = 1;
@@ -425,4 +428,73 @@ fn a_new_skin_rearranges_open_windows() {
     client.follow_size(&window);
     let info = server.all()[0].clone();
     assert_eq!((info.layout, info.trim.border), (Layout::Floating, 3));
+}
+
+fn set_skin(server: &Server, id: &str) {
+    let skin = Skin::load(id, Mode::Light, &[]).unwrap();
+    server.run(move |state| state.set_skin(skin));
+}
+
+#[test]
+fn the_layout_panel_snaps_with_the_mouse_and_the_keyboard() {
+    let server = Server::start();
+    set_skin(&server, "win11");
+    let (mut client, window) = open(&server);
+    let content = server.windows()[0];
+    let button = (content.loc.x + content.size.w - 69, content.loc.y - 10);
+
+    // De paso por el botón no se abre: el clic de abajo es para la ventana.
+    let first = (button.0 - 25, button.1 + 51);
+    server.motion(button.0, button.1);
+    server.motion(first.0, first.1);
+    std::thread::sleep(Duration::from_millis(700));
+    server.click(BTN_LEFT, first);
+    assert_eq!(server.all()[0].layout, Layout::Floating);
+
+    server.motion(button.0, button.1);
+    std::thread::sleep(Duration::from_millis(700));
+    server.click(BTN_LEFT, first);
+    client.follow_size(&window);
+    let info = server.all()[0].clone();
+    assert_eq!(info.layout, Layout::Snapped(Zone::Right));
+    assert_eq!(info.frame, rect(640, 0, 640, 800));
+
+    // Dos tercios es el primer lugar del segundo diseño.
+    server.shortcut(&[SUPER, KEY_Z]);
+    for key in [RIGHT, RIGHT, ENTER] {
+        server.shortcut(&[key]);
+    }
+    client.follow_size(&window);
+    assert_eq!(server.all()[0].frame, rect(0, 0, 853, 800));
+
+    // Escape lo cierra y las teclas vuelven a la ventana.
+    server.shortcut(&[SUPER, KEY_Z]);
+    server.shortcut(&[ESC]);
+    server.shortcut(&[ENTER]);
+    assert_eq!(server.all()[0].layout, Layout::Snapped(Zone::LeftTwoThirds));
+
+    // Una ventana que se cierra con el panel abierto se lo lleva.
+    server.shortcut(&[SUPER, KEY_Z]);
+    drop(client);
+    server.wait_windows(|windows| windows.is_empty());
+    server.shortcut(&[ENTER]);
+}
+
+#[test]
+fn changing_the_skin_keeps_the_windows() {
+    let server = Server::start();
+    let (mut client, window) = open(&server);
+    let floating = server.windows();
+    set_skin(&server, "win11");
+    assert_eq!(server.windows(), floating);
+    set_skin(&server, "win10");
+    server.shortcut(&[SUPER, LEFT]);
+    client.follow_size(&window);
+    let snapped = server.windows();
+    for id in ["win11", "win10"] {
+        set_skin(&server, id);
+        client.follow_size(&window);
+        assert_eq!(server.all()[0].frame, rect(0, 0, 640, 800));
+    }
+    assert_eq!(server.windows(), snapped);
 }

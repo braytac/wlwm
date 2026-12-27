@@ -194,6 +194,7 @@ impl Wlwm {
             at.x.min(limit.x).max(area.loc.x),
             at.y.min(limit.y).max(area.loc.y),
         ));
+        self.close_snap_panel();
         self.menu = Some(menu);
         self.refresh_pointer();
     }

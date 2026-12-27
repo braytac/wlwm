@@ -107,6 +107,7 @@ impl View<'_> {
     fn collect(&mut self, state: &mut Wlwm, cursor: Option<&mut dyn NamedCursor>) -> Result<(), GlesError> {
         self.pointer(state, cursor)?;
         self.menu(state)?;
+        self.snap_panel(state);
         self.overview(state)?;
         self.layers(state, Layer::Overlay)?;
         let covered = state.is_covered(self.output);
@@ -181,6 +182,38 @@ impl View<'_> {
         }
         self.push(shadow.map(Element::Plate));
         Ok(())
+    }
+
+    fn snap_panel(&mut self, state: &mut Wlwm) {
+        let Some(panel) = &mut state.snap_panel else {
+            return;
+        };
+        if !panel.rect.overlaps(self.rect) {
+            return;
+        }
+        let (radius, colors) = (state.skin.radius, &state.skin.colors);
+        let mut whole = Plate::new(self.local(panel.rect), radius.panel);
+        whole.fill = colors.menu_background;
+        whole.border = (1, colors.menu_border);
+        whole.shadow = (state.skin.shadow.panel, colors.shadow);
+        let mut plates: Vec<Plate> = panel
+            .zones()
+            .map(|(rect, selected)| {
+                let mut plate = Plate::new(self.local(rect), radius.control);
+                if selected {
+                    plate.fill = colors.accent;
+                } else {
+                    plate.fill = colors.snap_zone;
+                    plate.border = (1, colors.snap_zone_border);
+                }
+                plate
+            })
+            .collect();
+        plates.push(whole);
+        for (drawn, plate) in panel.plates.iter_mut().zip(plates) {
+            let element = drawn.element(self.renderer, plate, self.scale);
+            self.push(element.map(Element::Plate));
+        }
     }
 
     /// En coordenadas de este monitor.

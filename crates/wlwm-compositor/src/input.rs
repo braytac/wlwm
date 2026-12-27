@@ -42,6 +42,7 @@ enum Intercepted {
     Run(Binding),
     Vt(i32),
     Menu(Keysym),
+    SnapPanel(Keysym),
     /// Tecla para Alt+Tab o la vista de tareas.
     Overview(Keysym),
     /// Liberación de una tecla que ya tomó un atajo.
@@ -98,6 +99,7 @@ impl Wlwm {
                 self.with_backend(|backend, _| backend.change_vt(vt));
             }
             Some(Intercepted::Menu(key)) => self.menu_key(key),
+            Some(Intercepted::SnapPanel(key)) => self.snap_panel_key(key),
             Some(Intercepted::Overview(key)) => self.overview_key(key),
             Some(Intercepted::Nothing) | None => {}
         }
@@ -130,6 +132,8 @@ impl Wlwm {
             Some(Intercepted::Vt(vt as i32 + 1))
         } else if self.menu.is_some() && !modified.is_modifier_key() {
             Some(Intercepted::Menu(modified))
+        } else if self.snap_panel.is_some() && !modified.is_modifier_key() {
+            Some(Intercepted::SnapPanel(modified))
         } else {
             // El símbolo sin modificadores: con Shift, Tab se convierte en otra tecla.
             let base = key.raw_latin_sym_or_raw_current_sym().unwrap_or(modified);
@@ -211,6 +215,7 @@ impl Wlwm {
             Command::SnapDown => self.snap_window(window, Direction::Down),
             Command::MonitorLeft => self.move_to_monitor(window, Direction::Left),
             Command::MonitorRight => self.move_to_monitor(window, Direction::Right),
+            Command::SnapLayouts => self.open_snap_panel(window, true),
             Command::SystemMenu => {
                 let at = self.content(window).loc;
                 self.open_menu(window, at);
@@ -303,7 +308,11 @@ impl Wlwm {
             self.notify_activity();
         }
 
-        let under = self.under(position);
+        let under = if self.over_snap_panel(position) {
+            Under::Nothing
+        } else {
+            self.under(position)
+        };
         let focus = self.pointer_focus(&under);
         if let Some(menu) = &mut self.menu {
             menu.point_at(position);
@@ -325,6 +334,7 @@ impl Wlwm {
             }
             _ => None,
         };
+        self.track_snap_panel(position);
 
         pointer.motion(
             self,
@@ -361,6 +371,16 @@ impl Wlwm {
             self.swallowed_buttons.insert(button);
             self.press_menu(location);
             return;
+        }
+        if pressed && self.over_snap_panel(location) {
+            self.swallowed_buttons.insert(button);
+            if button == BTN_LEFT {
+                self.choose_snap();
+            }
+            return;
+        }
+        if pressed {
+            self.close_snap_panel();
         }
         if pressed && self.overview.is_some() {
             self.swallowed_buttons.insert(button);

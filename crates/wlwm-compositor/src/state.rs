@@ -60,6 +60,7 @@ use crate::{
     menu::SystemMenu,
     overview::Overview,
     protocols::Protocols,
+    snap::{SnapPanel, Waiting},
     window,
 };
 
@@ -186,6 +187,9 @@ pub struct Wlwm {
     pub(crate) pressed: Option<(Window, FramePart, u32)>,
     pub(crate) last_title_click: Option<(Window, Instant, Point<f64, Logical>)>,
     pub(crate) menu: Option<SystemMenu>,
+    pub(crate) snap_panel: Option<SnapPanel>,
+    /// El puntero está detenido sobre «maximizar».
+    pub(crate) snap_waiting: Option<Waiting>,
     /// Alt+Tab o vista de tareas.
     pub(crate) overview: Option<Overview>,
     pub(crate) icons: Icons,
@@ -248,6 +252,8 @@ impl Wlwm {
             pressed: None,
             last_title_click: None,
             menu: None,
+            snap_panel: None,
+            snap_waiting: None,
             overview: None,
             icons: Icons::default(),
             snap: None,
@@ -319,6 +325,7 @@ impl Wlwm {
             window::data(window).frame.take();
         }
         self.close_menu();
+        self.close_snap_panel();
         self.close_overview();
         self.arrange_all();
         self.refresh_pointer();

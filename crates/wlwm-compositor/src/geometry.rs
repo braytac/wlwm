@@ -253,7 +253,7 @@ pub fn centered(size: Size<i32, Logical>, parent: Rect) -> Point<i32, Logical> {
     ))
 }
 
-/// Mitad o cuarto de pantalla.
+/// Parte de la pantalla que ocupa una ventana acoplada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Zone {
     Left,
@@ -262,6 +262,54 @@ pub enum Zone {
     TopRight,
     BottomLeft,
     BottomRight,
+    LeftThird,
+    CenterThird,
+    RightThird,
+    LeftTwoThirds,
+    LeftQuarter,
+    CenterHalf,
+    RightQuarter,
+}
+
+impl Zone {
+    /// De dónde a dónde va a lo ancho y a lo alto, en doceavos del área.
+    fn span(self) -> ((i32, i32), (i32, i32)) {
+        const FULL: (i32, i32) = (0, 12);
+        const FIRST: (i32, i32) = (0, 6);
+        const LAST: (i32, i32) = (6, 12);
+        match self {
+            Self::Left => (FIRST, FULL),
+            Self::Right => (LAST, FULL),
+            Self::TopLeft => (FIRST, FIRST),
+            Self::TopRight => (LAST, FIRST),
+            Self::BottomLeft => (FIRST, LAST),
+            Self::BottomRight => (LAST, LAST),
+            Self::LeftThird => ((0, 4), FULL),
+            Self::CenterThird => ((4, 8), FULL),
+            Self::RightThird => ((8, 12), FULL),
+            Self::LeftTwoThirds => ((0, 8), FULL),
+            Self::LeftQuarter => ((0, 3), FULL),
+            Self::CenterHalf => ((3, 9), FULL),
+            Self::RightQuarter => ((9, 12), FULL),
+        }
+    }
+
+    /// Bordes de la pantalla que toca.
+    pub fn edges(self) -> Edges {
+        let ((left, right), (top, bottom)) = self.span();
+        Edges {
+            left: left == 0,
+            right: right == 12,
+            top: top == 0,
+            bottom: bottom == 12,
+        }
+    }
+
+    /// No toca ninguno de los costados.
+    pub fn is_center(self) -> bool {
+        let edges = self.edges();
+        !edges.left && !edges.right
+    }
 }
 
 /// Cómo se acomoda una ventana en su monitor.
@@ -292,16 +340,13 @@ pub enum Step {
 
 /// Parte de `area` que ocupa una ventana acoplada, con su marco.
 pub fn zone_rect(area: Rect, zone: Zone) -> Rect {
-    let (left, top) = (area.size.w / 2, area.size.h / 2);
-    let (x, w) = match zone {
-        Zone::Left | Zone::TopLeft | Zone::BottomLeft => (0, left),
-        _ => (left, area.size.w - left),
+    let (across, down) = zone.span();
+    let part = |(from, to): (i32, i32), length: i32| {
+        // En 64 bits: el largo por doce puede no entrar en 32.
+        let at = |twelfths: i32| (i64::from(length) * i64::from(twelfths) / 12) as i32;
+        (at(from), at(to) - at(from))
     };
-    let (y, h) = match zone {
-        Zone::Left | Zone::Right => (0, area.size.h),
-        Zone::TopLeft | Zone::TopRight => (0, top),
-        Zone::BottomLeft | Zone::BottomRight => (top, area.size.h - top),
-    };
+    let ((x, w), (y, h)) = (part(across, area.size.w), part(down, area.size.h));
     Rect::new(area.loc + Point::from((x, y)), (w, h).into())
 }
 
@@ -359,7 +404,14 @@ pub fn snap_step(layout: Layout, direction: Direction) -> Step {
             (Zone::Right, Down) | (Zone::BottomLeft, Right) => Snapped(Zone::BottomRight),
             (Zone::TopLeft, Down) | (Zone::BottomLeft, Up) => Snapped(Zone::Left),
             (Zone::TopRight, Down) | (Zone::BottomRight, Up) => Snapped(Zone::Right),
-            _ => return Step::Keep,
+            (Zone::Left, Left) | (Zone::Right, Right) => return Step::Keep,
+            (Zone::TopLeft | Zone::BottomLeft, Left) => return Step::Keep,
+            (Zone::TopRight | Zone::BottomRight, Right) => return Step::Keep,
+            // Los demás lugares salen solo del panel de diseños.
+            (_, Left) => Snapped(Zone::Left),
+            (_, Right) => Snapped(Zone::Right),
+            (_, Up) => Maximized,
+            (_, Down) => Floating,
         },
     };
     Step::Layout(layout)
@@ -575,6 +627,41 @@ mod tests {
         let covered: i32 = corners.map(rect).iter().map(|r| r.size.w * r.size.h).sum();
         assert_eq!(covered, area.size.w * area.size.h);
         assert!(!rect(Zone::TopLeft).overlaps(rect(Zone::BottomRight)));
+        for columns in [
+            &[Zone::LeftThird, Zone::CenterThird, Zone::RightThird][..],
+            &[Zone::LeftQuarter, Zone::CenterHalf, Zone::RightQuarter],
+            &[Zone::LeftTwoThirds, Zone::RightThird],
+        ] {
+            let mut next = area.loc.x;
+            for column in columns.iter().map(|zone| rect(*zone)) {
+                assert_eq!((column.loc.x, column.size.h), (next, area.size.h));
+                next += column.size.w;
+            }
+            assert_eq!(next, area.loc.x + area.size.w);
+        }
+    }
+
+    #[test]
+    fn zones_know_which_edges_they_touch() {
+        let edges = |left, right, top, bottom| Edges {
+            left,
+            right,
+            top,
+            bottom,
+        };
+        assert_eq!(Zone::Left.edges(), edges(true, false, true, true));
+        assert_eq!(Zone::BottomRight.edges(), edges(false, true, false, true));
+        assert_eq!(Zone::CenterThird.edges(), edges(false, false, true, true));
+        assert!(Zone::CenterHalf.is_center() && !Zone::LeftTwoThirds.is_center());
+    }
+
+    #[test]
+    fn arrows_leave_the_zones_of_the_layout_panel() {
+        let step = |direction| snap_step(Layout::Snapped(Zone::CenterThird), direction);
+        assert_eq!(step(Direction::Left), Step::Layout(Layout::Snapped(Zone::Left)));
+        assert_eq!(step(Direction::Right), Step::Layout(Layout::Snapped(Zone::Right)));
+        assert_eq!(step(Direction::Up), Step::Layout(Layout::Maximized));
+        assert_eq!(step(Direction::Down), Step::Layout(Layout::Floating));
     }
 
     #[test]

@@ -307,6 +307,9 @@ colors! {
     menu_text,
     menu_text_disabled,
     snap_preview,
+    /// Lugar para elegir en el panel de diseños de acople.
+    snap_zone,
+    snap_zone_border,
     /// Detrás de las miniaturas de Alt+Tab y la vista de tareas.
     overview_background,
     overview_text,

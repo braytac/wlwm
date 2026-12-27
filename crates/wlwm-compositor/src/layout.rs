@@ -10,7 +10,7 @@ use smithay::{
 use crate::{
     Wlwm,
     geometry::{
-        Direction, Layout, Rect, Step, Trim, Zone, cascade, centered, content_rect, frame_rect,
+        Direction, Edges, Layout, Rect, Step, Trim, cascade, centered, content_rect, frame_rect,
         keep_reachable, snap_step, zone_rect,
     },
     window::{self, data},
@@ -113,24 +113,19 @@ impl Wlwm {
         };
         let layout = data(window).layout.get();
         // Un estado acoplado hace que el cliente ocupe justo el tamaño pedido.
-        let (left, right, top, bottom) = match layout {
-            Layout::Snapped(zone) => (
-                !matches!(zone, Zone::Right | Zone::TopRight | Zone::BottomRight),
-                !matches!(zone, Zone::Left | Zone::TopLeft | Zone::BottomLeft),
-                !matches!(zone, Zone::BottomLeft | Zone::BottomRight),
-                !matches!(zone, Zone::TopLeft | Zone::TopRight),
-            ),
-            _ => (false, false, false, false),
+        let tiled = match layout {
+            Layout::Snapped(zone) => zone.edges(),
+            _ => Edges::default(),
         };
         toplevel.with_pending_state(|pending| {
             pending.size = size;
             for (state, set) in [
                 (State::Maximized, layout == Layout::Maximized),
                 (State::Fullscreen, layout == Layout::Fullscreen),
-                (State::TiledLeft, left),
-                (State::TiledRight, right),
-                (State::TiledTop, top),
-                (State::TiledBottom, bottom),
+                (State::TiledLeft, tiled.left),
+                (State::TiledRight, tiled.right),
+                (State::TiledTop, tiled.top),
+                (State::TiledBottom, tiled.bottom),
             ] {
                 if set {
                     pending.states.set(state);
@@ -196,6 +191,13 @@ impl Wlwm {
         if self.menu.as_ref().is_some_and(|menu| menu.window == *window) {
             self.menu = None;
         }
+        if self
+            .snap_panel
+            .as_ref()
+            .is_some_and(|panel| panel.window == *window)
+        {
+            self.close_snap_panel();
+        }
         if self.active.as_ref() == Some(window) {
             self.focus_next();
         }
@@ -213,6 +215,13 @@ impl Wlwm {
         if visible {
             self.space.map_element(window.clone(), saved.loc.get(), false);
         } else {
+            if self
+                .snap_panel
+                .as_ref()
+                .is_some_and(|panel| panel.window == *window)
+            {
+                self.close_snap_panel();
+            }
             saved.loc.set(self.content(window).loc);
             saved.resize.set(None);
             self.space.unmap_elem(window);
@@ -414,6 +423,7 @@ impl Wlwm {
         self.desktop = desktop;
         self.cleared.clear();
         self.menu = None;
+        self.close_snap_panel();
         // De la menos usada a la más usada, para que esta quede adelante.
         for window in self.recent.clone().iter().rev() {
             self.sync_visibility(window);

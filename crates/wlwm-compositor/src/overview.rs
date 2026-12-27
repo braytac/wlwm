@@ -263,6 +263,7 @@ impl Wlwm {
 
     fn open_overview(&mut self, overview: Overview) {
         self.menu = None;
+        self.close_snap_panel();
         // Los paneles de la barra quedarían encima.
         self.broadcast(&Event::ClickedOutside);
         self.overview = Some(overview);
