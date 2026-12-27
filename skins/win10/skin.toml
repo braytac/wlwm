@@ -13,12 +13,12 @@ size = 12                               # 9 puntos
 
 [themes.light]                          # los de winlook-xfce; Adwaita si no están instalados
 gtk = ["Windows-10", "Adwaita"]
-icons = ["Windows-10-Icons", "Adwaita"]
+icons = ["wlwm-win10", "Windows-10-Icons", "Adwaita"]
 cursor = ["Windows-10-Icons", "Adwaita"]
 
 [themes.dark]
 gtk = ["Windows-10-Dark", "Adwaita-dark"]
-icons = ["Windows-10-Icons", "Adwaita"]
+icons = ["wlwm-win10", "Windows-10-Icons", "Adwaita"]
 cursor = ["Windows-10-Icons", "Adwaita"]
 
 [radius]

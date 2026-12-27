@@ -1,0 +1,21 @@
+[Icon Theme]
+Name=wlwm Windows 10
+Comment=Lo que le falta a Windows-10-Icons
+Comment[en]=What Windows-10-Icons lacks
+Inherits=Windows-10-Icons,Adwaita,hicolor
+Example=text-markdown
+Directories=scalable/mimetypes,scalable/places
+
+[scalable/mimetypes]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=MimeTypes
+
+[scalable/places]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places
