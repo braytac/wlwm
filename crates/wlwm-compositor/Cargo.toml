@@ -1,0 +1,33 @@
+[package]
+name = "wlwm-compositor"
+description = "Compositor y gestor de ventanas de wlwm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "wlwm"
+path = "src/main.rs"
+
+[features]
+default = ["dev-winit"]
+# Corre dentro de una ventana. Solo para desarrollo: arrastra crates de X11 (ADR 0001).
+dev-winit = ["smithay/backend_winit"]
+
+[dependencies]
+anyhow.workspace = true
+smithay = { workspace = true, features = ["desktop", "renderer_gl", "wayland_frontend"] }
+tiny-skia.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile = "=3.23.0"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/braytac/wlwm"
+
+[workspace.dependencies]
+anyhow = "=1.0.105"
+smithay = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }
+tiny-skia = "=0.12.0"
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# smithay suma posiciones que manda el cliente sin controlar el desborde (por ejemplo, las de un
+# menú). En release el resultado da la vuelta; en desarrollo un cliente podría tirar el compositor.
+[profile.dev.package.smithay]
+debug-assertions = false
+overflow-checks = false
