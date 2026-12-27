@@ -346,8 +346,10 @@ colors! {
     panel_border,
     /// Franja de abajo del menú inicio.
     panel_footer,
-    /// Botones y cuadros de texto de los paneles.
+    /// Botones de los paneles.
     control_background,
+    /// Cuadro de búsqueda.
+    field_background,
     control_border,
     row_hover,
     /// Fila elegida con el teclado, o mejor resultado de una búsqueda.

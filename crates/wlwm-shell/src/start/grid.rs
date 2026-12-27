@@ -555,7 +555,7 @@ impl Grid {
         } else {
             colors.control_border
         };
-        let style = Style::fill(colors.control_background).border(1.0, border);
+        let style = Style::fill(colors.field_background).border(1.0, border);
         // Con esquinas rectas, el cuadro también.
         let style = if ctx.skin.radius.control > 0 {
             style.radius(options.search_height / 2)
