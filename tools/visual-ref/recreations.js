@@ -29,6 +29,7 @@ function serve(root) {
 async function open(browser, server, file, init, arg) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, serviceWorkers: "block" });
+  page.setDefaultTimeout(8000);
   await page.route((url) => url.origin !== base, (r) => r.abort());
   if (init) await page.addInitScript(init, arg);
   await page.goto(`${base}/${file}`);
@@ -68,6 +69,8 @@ async function win10(browser, server, out, values) {
   for (const [name, button, frame] of [
     ["start", ".bar .left .win", ".win-frame"],
     ["volume", ".bar .right .sound", ".sound-frame"],
+    ["network", ".bar .right .wifi", ".wifi-frame"],
+    ["hidden-icons", ".bar .right .other-run", ".other-run-frame"],
     ["battery", ".bar .right .battery", ".battery-frame"],
     ["calendar", ".bar .right .time", ".time-frame"],
     ["action-center", ".bar .right .message", ".message-frame"],
@@ -76,7 +79,16 @@ async function win10(browser, server, out, values) {
     await settle(page);
     await shot(name);
     await read(name, frame);
-    if (name === "start") await read("start.row", ".win-frame .applist li");
+    if (name === "start") {
+      await read("start.row", ".win-frame .applist li");
+      await page.click(".win-frame .power-item");
+      await settle(page);
+      await page.hover(".power-menu li");
+      await settle(page);
+      await shot("power-menu");
+      await read("menu.dark", ".power-menu");
+      await read("menu.dark.row.hover", ".power-menu li:hover");
+    }
     if (name === "action-center") await read("action-center.tile", ".message-frame .win-check");
     await page.click(button);
     await settle(page);
@@ -85,7 +97,9 @@ async function win10(browser, server, out, values) {
   await settle(page);
   await shot("context");
   await read("context", ".contextmenu[name=desktop]");
-  await read("context.row", ".contextmenu[name=desktop] li");
+  await page.hover(".contextmenu[name=desktop] li:nth-child(3)");
+  await settle(page);
+  await read("context.row.hover", ".contextmenu[name=desktop] li:hover");
   await page.mouse.click(400, 300);
   await read("window.titlebar", ".window-title-bar");
   for (const [name, sel] of [["min", ".window-min-size"], ["close", ".window-close"]]) {
@@ -158,7 +172,9 @@ async function win11(browser, server, out, values, theme) {
   await settle(page);
   await shot("context");
   await read("context", ".actmenu");
-  await read("context.row", ".actmenu .menuopt");
+  await page.hover(".actmenu .menuopt[data-action=refresh]");
+  await settle(page);
+  await read("context.row.hover", ".actmenu .menuopt:hover");
   await page.mouse.click(1500, 300);
   await page.click(".tsbar [value=explorer] .tsIcon, .tsbar .tsIcon >> nth=4");
   await settle(page);
@@ -168,8 +184,10 @@ async function win11(browser, server, out, values, theme) {
   for (const [name, n] of [["min", 0], ["max", 1], ["close", 2]]) {
     await page.hover(`${window} .actbtns .uicon >> nth=${n}`);
     await settle(page);
+    if (name === "max") await settle(page); // la vista de acople tarda 1 s en aparecer
     await shot(`caption-${name}`);
     await read(`window.${name}.hover`, `${window} .actbtns .uicon:hover`);
+    if (name === "max") await read("window.snap", `${window} .snapcont`);
   }
   await page.close();
 }

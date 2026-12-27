@@ -39,12 +39,44 @@
   "bg": "rgb(233, 233, 233)",
   "radius": "0px"
  },
- "win10.dark.context.row": {
+ "win10.dark.context.row.hover": {
   "x": 400,
-  "y": 705,
+  "y": 753,
   "w": 200,
   "h": 24,
-  "bg": "rgba(0, 0, 0, 0)",
+  "bg": "rgb(255, 255, 255)",
+  "radius": "0px"
+ },
+ "win10.dark.hidden-icons": {
+  "x": 1650,
+  "y": 995,
+  "w": 80,
+  "h": 40,
+  "bg": "rgba(16, 16, 16, 0.867)",
+  "radius": "0px"
+ },
+ "win10.dark.menu.dark": {
+  "x": 0,
+  "y": 860,
+  "w": 200,
+  "h": 120,
+  "bg": "rgb(16, 16, 16)",
+  "radius": "0px"
+ },
+ "win10.dark.menu.dark.row.hover": {
+  "x": 0,
+  "y": 860,
+  "w": 200,
+  "h": 40,
+  "bg": "rgba(255, 255, 255, 0.2)",
+  "radius": "0px"
+ },
+ "win10.dark.network": {
+  "x": 1520,
+  "y": 435,
+  "w": 400,
+  "h": 600,
+  "bg": "rgba(16, 16, 16, 0.867)",
   "radius": "0px"
  },
  "win10.dark.start": {
@@ -143,12 +175,12 @@
   "bg": "rgba(34, 36, 47, 0.8)",
   "radius": "8px"
  },
- "win11.dark.context.row": {
+ "win11.dark.context.row.hover": {
   "x": 1006,
-  "y": 306,
+  "y": 374,
   "w": 298,
   "h": 28,
-  "bg": "rgba(0, 0, 0, 0)",
+  "bg": "rgba(255, 255, 255, 0.08)",
   "radius": "4px"
  },
  "win11.dark.hidden-icons": {
@@ -263,6 +295,14 @@
   "bg": "rgba(136, 136, 136, 0.2)",
   "radius": "0px"
  },
+ "win11.dark.window.snap": {
+  "x": 1634,
+  "y": 28,
+  "w": 260,
+  "h": 130,
+  "bg": "rgb(34, 34, 34)",
+  "radius": "6px"
+ },
  "win11.dark.window.titlebar": {
   "x": 0,
   "y": 0,
@@ -295,12 +335,12 @@
   "bg": "rgba(249, 249, 249, 0.9)",
   "radius": "8px"
  },
- "win11.light.context.row": {
+ "win11.light.context.row.hover": {
   "x": 1006,
-  "y": 306,
+  "y": 374,
   "w": 298,
   "h": 28,
-  "bg": "rgba(0, 0, 0, 0)",
+  "bg": "rgba(0, 0, 0, 0.08)",
   "radius": "4px"
  },
  "win11.light.hidden-icons": {
@@ -414,6 +454,14 @@
   "h": 28,
   "bg": "rgba(136, 136, 136, 0.2)",
   "radius": "0px"
+ },
+ "win11.light.window.snap": {
+  "x": 1634,
+  "y": 28,
+  "w": 260,
+  "h": 130,
+  "bg": "rgb(249, 249, 249)",
+  "radius": "6px"
  },
  "win11.light.window.titlebar": {
   "x": 0,
