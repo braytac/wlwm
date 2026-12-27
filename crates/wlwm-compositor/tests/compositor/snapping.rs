@@ -18,6 +18,7 @@ const DOWN: u32 = 108;
 const KEY_D: u32 = 32;
 const F4: u32 = 62;
 const ENTER: u32 = 28;
+const ESC: u32 = 1;
 const SPACE: u32 = 57;
 
 fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect {
@@ -228,15 +229,14 @@ fn alt_tab_goes_through_recent_windows() {
     server.shortcut(&[ALT, TAB]);
     assert_eq!(widths(), [301, 302, 300]);
 
-    // Con Alt pulsado avanza de a una; recién al soltarlo cambia el orden.
+    // Con Alt pulsado solo se elige; recién al soltarlo se activa.
     server.key(ALT, true);
     server.shortcut(&[TAB]);
-    assert_eq!(active(), Some(302));
     server.shortcut(&[TAB]);
-    assert_eq!(active(), Some(300));
     server.shortcut(&[SHIFT, TAB]);
-    assert_eq!(active(), Some(302));
     server.shortcut(&[TAB]);
+    assert_eq!(active(), Some(301));
+    assert_eq!(widths(), [301, 302, 300]);
     server.key(ALT, false);
     assert_eq!(widths(), [300, 301, 302]);
     clients[0].0.wait(|events| events.active && events.has_keyboard);
@@ -255,6 +255,39 @@ fn alt_tab_goes_through_recent_windows() {
         .map(|info| info.content.size.w)
         .collect();
     assert_eq!(minimized, [300]);
+
+    // Escape la deja como estaba.
+    let before = server.all();
+    server.key(ALT, true);
+    server.shortcut(&[TAB]);
+    server.shortcut(&[ESC]);
+    server.key(ALT, false);
+    assert_eq!(server.all(), before);
+}
+
+#[test]
+fn task_view_is_used_with_the_keyboard() {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    let _windows = [300, 400].map(|width| client.open_window(true, width, 200));
+    let wide_is_active = || {
+        let active = server.all().into_iter().find(|info| info.active);
+        active.unwrap().content.size.w > 350
+    };
+    assert!(wide_is_active());
+
+    server.shortcut(&[SUPER, TAB]);
+    server.shortcut(&[RIGHT]);
+    assert!(wide_is_active());
+    server.shortcut(&[ENTER]);
+    assert!(!wide_is_active());
+
+    // El mismo atajo la cierra sin cambiar nada.
+    server.shortcut(&[SUPER, TAB]);
+    server.shortcut(&[SUPER, TAB]);
+    server.shortcut(&[RIGHT]);
+    server.shortcut(&[ENTER]);
+    assert!(!wide_is_active());
 }
 
 #[test]
