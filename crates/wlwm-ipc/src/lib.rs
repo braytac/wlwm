@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 pub const VERSION: u32 = 1;
 /// Una línea más larga corta la conexión.
 pub const MAX_LINE: usize = 64 * 1024;
+/// Variable de entorno que reciben los programas si wlwm corre en una ventana de otro escritorio.
+pub const NESTED: &str = "WLWM_NESTED";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

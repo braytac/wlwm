@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado: las Fases 1 a 4 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
+Estado: las Fases 1 a 5 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
 `wlwm-ui`, `wlwm-xdg`, `wlwm-ipc`, `wlwm-protocols`, `wlwm-desktop` y `wlwm-shell`. El resto es diseño.
 
 ## Procesos
@@ -77,13 +77,13 @@ Una skin es un directorio con `skin.toml` y SVG propios. La carga es:
 4. Entregar un `Skin` inmutable compartido.
 
 El código consulta tokens (`skin.taskbar.indicator`) y pide los diseños a un registro por
-nombre (`tiles`, `pinned-grid`). Una prueba busca comparaciones contra identificadores de skin
-en el código y falla si aparece alguna.
+nombre (`tiles`, `pinned-grid`). Una prueba busca nombres de skin en el código y falla si aparece
+alguno.
 
-**Cambio en caliente.** `wlwm-control` pide el cambio al compositor por IPC. Este valida la
-skin; si falla, no cambia nada y avisa. Si es válida, guarda la configuración y publica
-`skin-changed`. Cada proceso carga la nueva, la aplica en un solo cuadro y suelta la anterior.
-`wlwm-session` actualiza GSettings y `settings.ini`, y pcmanfm toma el tema sin reiniciarse.
+**Cambio en caliente.** Compositor, barra y escritorio vigilan el archivo de configuración y las
+carpetas de skins. Al cambiar algo, cada uno carga y valida la skin por su cuenta: si es inválida
+sigue la anterior y avisa en el registro; si es válida la aplica y suelta la otra. La barra lleva
+además los temas a los programas GTK, en un hilo aparte ([ADR 0013](adr/0013-temas-gtk.md)).
 
 ## Configuración
 
@@ -96,7 +96,7 @@ válida y se avisa con archivo, línea y campo.
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: medidos 176 MB en la Fase 4 a 1080p sin GPU, 47 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
+| Memoria de 120 MB PSS: medidos 165 MB al arrancar y 196 MB después de muchos cambios de skin, en la Fase 5, a 1080p sin GPU; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
@@ -162,3 +162,18 @@ Se acepta si:
   se informa con su causa.
 - El menú aparece en 50 ms o menos y en reposo no se usa CPU.
 - `fmt`, `clippy` y `test` pasan, con pruebas de imagen de la barra y el menú.
+
+## Plan y criterios de la Fase 5
+
+Plan: skin de Windows 11, menú con anclados y recomendado, esquinas y sombras, diseños de acople,
+cambio en caliente con temas GTK, y comparación con las capturas.
+
+Se acepta si:
+
+- Pasar de Windows 10 a 11 y volver no cierra ventanas ni reinicia procesos, y tarda 500 ms o menos.
+- pcmanfm abierto cambia de tema sin reiniciarse, y se puede restaurar la configuración GTK previa.
+- El menú se maneja entero con el teclado, y «Recomendado» sale de archivos recientes y programas
+  nuevos.
+- El código no pregunta qué skin está activa, y una skin inválida deja la anterior.
+- La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
+- `fmt`, `clippy` y `test` pasan, con pruebas de imagen de la skin nueva.

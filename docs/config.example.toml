@@ -6,7 +6,8 @@ version = 1
 [appearance]
 skin = "win10"          # carpeta de una skin; ver docs/skins.md
 mode = "light"          # light o dark
-gtk = true              # viste igual a los programas GTK; con false vuelven a como estaban
+gtk = true              # viste igual a los programas GTK; false los devuelve a como estaban.
+                        # Sin esta línea, los viste salvo que wlwm corra dentro de otro escritorio
 
 [desktop]
 wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el fondo de wlwm

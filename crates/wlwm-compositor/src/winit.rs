@@ -36,6 +36,7 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|error| anyhow!("{error}"))
         .context("no se pudo abrir la ventana del compositor")?;
 
+    state.nested = true;
     let output = state.add_virtual_output("winit", graphics.window_size(), Transform::Flipped180);
     let damage = OutputDamageTracker::from_output(&output);
     event_loop

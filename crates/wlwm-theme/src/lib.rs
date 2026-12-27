@@ -654,6 +654,40 @@ pub fn folders() -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
+    /// Una condición por skin obligaría a tocar código para sumar otra.
+    #[test]
+    fn the_code_does_not_name_skins() {
+        /// Acá está el valor de fábrica, y estos son solo para pruebas.
+        const ALLOWED: [&str; 4] = [
+            "wlwm-theme/src/lib.rs",
+            "wlwm-config/src/lib.rs",
+            "wlwm-shell/src/pictures.rs",
+            "wlwm-shell/src/testing.rs",
+        ];
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut folders: Vec<PathBuf> = fs::read_dir(&crates)
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("src"))
+            .collect();
+        let mut read = 0;
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if !ALLOWED.iter().any(|allowed| path.ends_with(allowed)) {
+                    let text = fs::read_to_string(&path).unwrap();
+                    let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+                    for (id, _) in BUILTIN {
+                        assert!(!code.contains(&format!("\"{id}\"")), "{}: {id}", path.display());
+                    }
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 50, "{read}");
+    }
+
     /// Carpeta con las skins `(id, texto)`.
     fn skins(files: &[(&str, &str)]) -> (tempfile::TempDir, Vec<PathBuf>) {
         let dir = tempfile::tempdir().unwrap();

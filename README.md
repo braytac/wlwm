@@ -2,8 +2,8 @@
 
 Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
 
-**Estado: Fase 4, barra y menú inicio.** Tiene gestor de ventanas, skins, escritorio, barra de
-tareas y menú inicio de Windows 10. Corre como sesión gráfica desde una terminal virtual, o dentro
+**Estado: Fase 5, Windows 11 y cambio de skin en caliente.** Tiene gestor de ventanas, escritorio,
+barra de tareas y menú inicio, con el aspecto de Windows 10 o de Windows 11. Corre como sesión gráfica desde una terminal virtual, o dentro
 de una ventana de tu sesión actual. Todavía no trae íconos de sistema, volumen, red ni
 notificaciones. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
@@ -43,7 +43,8 @@ Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
 - Doble clic en el título maximiza; clic derecho abre el menú de sistema.
 - En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
   un grupo; arrastrar cambia el orden y clic derecho ancla.
-- En el menú inicio, escribir busca. Los mosaicos se arrastran, cambian de tamaño con clic derecho, y
+- Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
+- En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 
 | Atajo | Acción |
@@ -57,12 +58,14 @@ Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
 | Alt+Espacio | menú de sistema |
 | Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |
 | Super+flechas | acoplar, maximizar, restaurar, minimizar |
+| Super+Z | diseños de acople, con la skin de Windows 11 |
 | Super+Shift+← → | mover a otro monitor |
 | Super+D | mostrar el escritorio |
 | Super+Ctrl+D, Super+Ctrl+F4 | crear y cerrar un escritorio virtual |
 | Super+Ctrl+← → | cambiar de escritorio virtual |
 | Super+E | abrir pcmanfm |
 
+Para cambiar de aspecto sin cerrar nada, poné `skin = "win11"` y `mode = "dark"` en `[appearance]`.
 La skin, el fondo, los atajos, el teclado, el mouse y los monitores se configuran en
 `~/.config/wlwm/config.toml`. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 

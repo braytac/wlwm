@@ -186,6 +186,8 @@ pub struct Wlwm {
     /// Parte del marco sobre la que se pulsó.
     pub(crate) pressed: Option<(Window, FramePart, u32)>,
     pub(crate) last_title_click: Option<(Window, Instant, Point<f64, Logical>)>,
+    /// Corre en una ventana de otro escritorio.
+    pub(crate) nested: bool,
     pub(crate) menu: Option<SystemMenu>,
     pub(crate) snap_panel: Option<SnapPanel>,
     /// El puntero está detenido sobre «maximizar».
@@ -251,6 +253,7 @@ impl Wlwm {
             hovered: None,
             pressed: None,
             last_title_click: None,
+            nested: false,
             menu: None,
             snap_panel: None,
             snap_waiting: None,
@@ -371,12 +374,16 @@ impl Wlwm {
         let (Some((program, args)), Some(socket)) = (command.split_first(), &self.socket_name) else {
             return;
         };
-        let child = std::process::Command::new(program)
+        let mut command = std::process::Command::new(program);
+        command
             .args(args)
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("DISPLAY")
-            .spawn();
-        match child {
+            .env_remove(wlwm_ipc::NESTED);
+        if self.nested {
+            command.env(wlwm_ipc::NESTED, "1");
+        }
+        match command.spawn() {
             // Se espera en un hilo aparte para no dejar un proceso zombi.
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
             Err(error) => error!(%error, program, "no se pudo abrir el programa"),

@@ -482,14 +482,15 @@ impl App {
             return;
         };
         let skin = &self.model.skin;
-        let request = if self.config.appearance.gtk {
-            gtk::Request::Apply(gtk::Look {
+        let request = match self.config.appearance.gtk {
+            Some(false) => gtk::Request::Restore,
+            // La configuración de GTK es la del otro escritorio.
+            None if std::env::var_os(wlwm_ipc::NESTED).is_some() => return,
+            _ => gtk::Request::Apply(gtk::Look {
                 themes: skin.themes.clone(),
                 fonts: skin.fonts.clone(),
                 dark: self.config.appearance.mode == ColorMode::Dark,
-            })
-        } else {
-            gtk::Request::Restore
+            }),
         };
         if gtk.send(request).is_err() {
             error!("el hilo que cambia los programas GTK terminó");
