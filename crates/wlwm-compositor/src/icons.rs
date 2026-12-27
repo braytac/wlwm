@@ -83,7 +83,7 @@ impl Wlwm {
     /// Ícono de la ventana con este `app_id`, si ya se encontró.
     pub(crate) fn icon(&mut self, app_id: &str, size: i32, scale: f64) -> Option<Image> {
         self.icons
-            .get(app_id, size, scale, &self.skin.icons.theme, &self.loop_handle)
+            .get(app_id, size, scale, &self.skin.themes.icons, &self.loop_handle)
     }
 }
 

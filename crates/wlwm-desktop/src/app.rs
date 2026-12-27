@@ -285,7 +285,7 @@ impl App {
 
     fn scan(&self) {
         if let Some(folder) = self.folder.clone().filter(|_| self.config.desktop.icons) {
-            let icon_themes = self.skin.icons.theme.clone();
+            let icon_themes = self.skin.themes.icons.clone();
             self.ask(Request::Scan { folder, icon_themes });
         }
     }
@@ -496,6 +496,7 @@ impl App {
             size,
             &self.skin.context_menu,
             &self.skin.colors,
+            &self.skin.radius,
             |row| row,
             |_| None,
             NO_ROW,

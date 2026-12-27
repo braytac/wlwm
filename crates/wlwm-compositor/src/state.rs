@@ -314,7 +314,7 @@ impl Wlwm {
             fonts.set_theme(&skin.fonts);
         }
         self.skin = skin;
-        self.icons.reset(&self.skin.icons.theme);
+        self.icons.reset(&self.skin.themes.icons);
         for window in &self.recent {
             window::data(window).frame.take();
         }

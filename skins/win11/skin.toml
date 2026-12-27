@@ -1,35 +1,90 @@
-# Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
-# Sin comentario: medido en una captura real (docs/visual-reference.md).
+# Formato: docs/skins.md. Las secciones de fases futuras guardan medidas ya tomadas.
+# Sin comentario: medido en una captura real de Windows 11 22H2 o 23H2 (docs/visual-reference.md).
 # "win11React": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
+# "propio": elegido para wlwm.
 id = "win11"
 name = "Windows 11"
 version = "0.0.1"
+inherits = "win10"
+
+[themes.light]                          # los de winlook-xfce; Adwaita si no están instalados
+gtk = ["Fluent-Light", "Adwaita"]
+icons = ["Win11", "Adwaita"]
+cursor = ["Fluent-cursors", "Adwaita"]
+
+[themes.dark]
+gtk = ["Fluent-Dark", "Adwaita-dark"]
+icons = ["Win11-dark", "Adwaita"]
+cursor = ["Fluent-dark-cursors", "Adwaita"]
+
+[radius]
+window = 8                              # guía de Microsoft
+panel = 8
+menu = 8
+control = 4                             # guía de Microsoft y win11React
+
+[shadow]
+window = { size = 24, offset = 8 }      # propio
+panel = { size = 16, offset = 4 }       # propio
 
 [taskbar]
 height = 48                             # incluye el borde superior de 1
-button_pitch = 44
-button_background = 40
+button_width = 44
+button_inset = [2, 4]
+task_margin = 0
+task_gap = 0
+icon_size = 24
+symbol_size = 24
 alignment = "center"
-indicator = { style = "pill", open_width = 6, active_width = 12, height = 3 } # win11React
-
-[radius]
-panel = 8
-control = 4                             # guía de Microsoft y win11React
+indicator = { open_width = 6, active_width = 16, height = 3, bottom = 5, rounded = true, split = false }
+clock_width = 84                        # propio
+clock_align = "right"
+show_desktop_width = 12                 # propio
+preview = { width = 232, height = 130, padding = 8, gap = 12 } # propio
 
 [start_menu]
 layout = "pinned-grid"
 width = 640
 height = 724
-margin_bottom = 13
+margin = 13
+top = 32
+side = 33
+heading_side = 63
+search_height = 32
+heading = 115
+pinned = { left = 32, top = 136, columns = 6, rows = 4, cell_width = 96, cell_height = 84, icon_size = 32 }
+recommended = { heading = 519, top = 547, left = 63, columns = 2, rows = 1, cell_width = 288, cell_height = 48, icon_size = 32 }
+list = { top = 141, row_height = 40, icon_size = 24, text_left = 108 }
 footer_height = 64
-search_width = 574
-search_height = 32                      # win11React
-pinned = { columns = 6, cell_width = 96, cell_height = 84, icon_size = 32 } # win11React
-all_apps_row_height = 42                # win11React
+footer_button = 40
 
 [window]
 caption_button_width = 46
-snap_layouts = { width = 260, height = 130, columns = 3, rows = 2, gap = 8, padding = 8 } # win11React
+titlebar_height = 30
+title_margin = 10
+snap_layouts = { width = 74, height = 50, columns = 3, gap = 12, padding = 12 } # propio; win11React: 3 columnas y 2 filas
+
+[context_menu]
+width = 268
+row_height = 32
+padding_y = 4
+separator_height = 9
+text_margin = 43
+icon_margin = 15
+inset = [5, 2]
+text_size = 14
+full_separator = true
+
+[panel_menu]
+width = 160
+row_height = 32
+padding_y = 2
+separator_height = 3
+text_margin = 43
+icon_margin = 15
+inset = [5, 2]
+text_size = 14
+full_separator = true
 
 [quick_settings]
 width = 358
@@ -47,31 +102,78 @@ width = 334
 [notification]
 width = 362
 
-[context_menu]
-row_height = 28                         # win11React
-row_margin = 6                          # win11React
-
 [colors.dark]
 accent = "#4cc2ff"                      # win11React
+shadow = "#00000080"                    # propio
+window_title_background = "#202020"     # propio; en la captura, mezclado: #0f1a24
+window_title_text = "#ffffff"
+window_title_text_inactive = "#999999"  # propio
+window_border = "#75757566"             # propio
+window_border_inactive = "#75757566"    # propio
+caption_button_hover = "#ffffff14"      # win11React
+close_button_hover = "#c42b1c"          # propio; win11React usa #ff0000cc
+menu_background = "#2c2c2c"             # propio
+menu_border = "#ffffff1a"               # propio
+menu_row_hover = "#ffffff14"            # win11React
+menu_text = "#ffffff"
+menu_text_disabled = "#6d6d6d"          # propio
+snap_preview = "#ffffff33"              # propio
 taskbar_background = "#202022"
+taskbar_border = "#ffffff14"            # propio
+taskbar_start = "accent"
+taskbar_text = "#ffffff"
 taskbar_button_hover = "#ffffff1a"      # win11React
+taskbar_button_active = "#ffffff1a"     # win11React
+taskbar_button_open = "#ffffff1a"       # win11React
+taskbar_indicator = "accent"
+taskbar_indicator_open = "#9a9a9a"      # propio
+taskbar_separator = "#00000000"
+panel_background = "#242424"
+panel_text = "#ffffff"
+panel_text_secondary = "#aaaaaa"        # win11React
+panel_border = "#ffffff1f"              # propio
+panel_footer = "#1f1f1f"                # propio
+control_background = "#313131"          # win11React
+control_border = "#ffffff12"            # propio
 row_hover = "#ffffff14"                 # win11React
-start_background = "#242424"
-panel_background = "#242424"            # win11React; captura real mezclada: #28282a
-control_background = "#313131"          # win11React; captura real mezclada: #353537
-search_box_background = "#191919"       # win11React
-close_button_hover = "#ff0000cc"        # win11React
-text_primary = "#ffffff"                # win11React
-text_secondary = "#aaaaaa"              # win11React
+row_selected = "#ffffff1a"              # propio
+rail_background = "#242424"
+search_card = "#2c2c2c"                 # propio
 
 [colors.light]
 accent = "#0067c0"
+shadow = "#00000047"                    # propio
+window_title_background = "#f3f3f3"
+window_title_text = "#000000"
+window_title_text_inactive = "#8a8a8a"  # propio
+window_border = "#75757566"             # propio
+window_border_inactive = "#75757566"    # propio
+caption_button_hover = "#0000000f"      # propio
+close_button_hover = "#c42b1c"          # propio; win11React usa #ff0000cc
+menu_background = "#f9f9f9"             # propio; en capturas, mezclado: #f6f6fa
+menu_border = "#0000001f"               # propio
+menu_row_hover = "#0000000a"            # propio; en capturas, mezclado: #efeef3
+menu_text = "#000000"
+menu_text_disabled = "#9d9d9d"          # propio
+snap_preview = "#ffffff59"              # propio
 taskbar_background = "#f3f3f3"          # win11React
+taskbar_border = "#0000001a"            # propio
+taskbar_start = "accent"
+taskbar_text = "#000000"
 taskbar_button_hover = "#ffffffab"      # win11React
-row_hover = "#00000014"                 # win11React
-start_background = "#f2f2f2"            # win11React
-panel_background = "#f2f2f2"            # win11React; captura real mezclada: #e8e4e5
+taskbar_button_active = "#ffffffd9"     # propio
+taskbar_button_open = "#ffffffd9"       # propio
+taskbar_indicator = "accent"
+taskbar_indicator_open = "#858585"      # propio
+taskbar_separator = "#00000000"
+panel_background = "#f2f2f2"            # win11React
+panel_text = "#000000"
+panel_text_secondary = "#555555"        # win11React
+panel_border = "#0000001f"              # propio
+panel_footer = "#e9e9e9"                # propio
 control_background = "#fbfbfb"          # win11React
-close_button_hover = "#ff0000cc"        # win11React
-text_primary = "#000000"                # win11React
-text_secondary = "#555555"              # win11React
+control_border = "#00000014"            # propio
+row_hover = "#0000000d"                 # propio; win11React usa #00000014
+row_selected = "#00000012"              # propio
+rail_background = "#f2f2f2"
+search_card = "#fafafa"                 # propio

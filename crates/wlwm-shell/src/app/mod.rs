@@ -34,7 +34,7 @@ use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
-use wlwm_theme::{Mode, Skin};
+use wlwm_theme::{Alignment, Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
 use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
@@ -309,9 +309,14 @@ fn mode(config: &Config) -> Mode {
 }
 
 fn load_skin(config: &Config) -> Option<(Skin, Box<dyn StartMenuLayout>)> {
-    let skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    let mut skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()?;
+    skin.taskbar.alignment = match config.taskbar.alignment {
+        wlwm_config::Alignment::Skin => skin.taskbar.alignment,
+        wlwm_config::Alignment::Left => Alignment::Left,
+        wlwm_config::Alignment::Center => Alignment::Center,
+    };
     let start = start::layout(&skin.start_menu)
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()?;
@@ -406,7 +411,7 @@ impl App {
 
     fn scan(&self) {
         self.worker.ask(Request::Scan {
-            icon_themes: self.model.skin.icons.theme.clone(),
+            icon_themes: self.model.skin.themes.icons.clone(),
             suggest: self.suggest.then(|| self.terminal()),
         });
     }
@@ -422,7 +427,8 @@ impl App {
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
-        if old.appearance != self.config.appearance
+        let looks = |config: &Config| (config.appearance.clone(), config.taskbar.alignment);
+        if looks(&old) != looks(&self.config)
             && let Some((skin, start)) = load_skin(&self.config)
         {
             self.fonts.set_theme(&skin.fonts);

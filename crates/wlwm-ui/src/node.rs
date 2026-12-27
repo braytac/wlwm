@@ -83,7 +83,34 @@ pub struct Border {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Style {
     pub fill: Option<Color>,
+    /// Se dibuja encima del contenido.
     pub border: Option<Border>,
+    /// Radio de las esquinas. El del nodo principal recorta toda la superficie.
+    pub radius: f32,
+}
+
+impl Style {
+    pub fn fill(color: Color) -> Self {
+        Self {
+            fill: Some(color),
+            ..Self::default()
+        }
+    }
+
+    pub fn filled(mut self, color: Color) -> Self {
+        self.fill = Some(color);
+        self
+    }
+
+    pub fn border(mut self, width: f32, color: Color) -> Self {
+        self.border = Some(Border { width, color });
+        self
+    }
+
+    pub fn radius(mut self, radius: i32) -> Self {
+        self.radius = radius as f32;
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -272,8 +299,9 @@ struct Item {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Kind {
-    Fill(Color),
-    Border(Border),
+    /// Color y radio.
+    Fill(Color, f32),
+    Border(Border, f32),
     Label(Label),
     Image(Image),
 }
@@ -291,8 +319,10 @@ impl Item {
 
     fn draw(&self, canvas: &mut Canvas, fonts: &mut Fonts) {
         match &self.kind {
-            Kind::Fill(color) => canvas.fill(self.rect, *color),
-            Kind::Border(border) => canvas.outline(self.rect, border.width, border.color),
+            Kind::Fill(color, radius) => canvas.fill_rounded(self.rect, *radius, *color),
+            Kind::Border(border, radius) => {
+                canvas.outline_rounded(self.rect, *radius, border.width, border.color);
+            }
             Kind::Label(label) => canvas.text(fonts, self.rect, label),
             Kind::Image(image) => canvas.image(self.rect, image),
         }
@@ -304,6 +334,8 @@ impl Item {
 pub struct Scene<M> {
     items: Vec<Item>,
     targets: Vec<(Rect, M)>,
+    /// Forma de la superficie y su radio, si tiene esquinas redondeadas.
+    shape: Option<(Rect, f32)>,
 }
 
 impl<M> Default for Scene<M> {
@@ -311,6 +343,7 @@ impl<M> Default for Scene<M> {
         Self {
             items: Vec::new(),
             targets: Vec::new(),
+            shape: None,
         }
     }
 }
@@ -324,7 +357,10 @@ impl<M> Scene<M> {
             pointer,
             scene: Self::default(),
         };
-        placer.place(root, Rect::new(0.0, 0.0, size.0, size.1));
+        let whole = Rect::new(0.0, 0.0, size.0, size.1);
+        let radius = root.style.radius;
+        placer.scene.shape = (radius > 0.0).then_some((whole, radius));
+        placer.place(root, whole);
         placer.scene
     }
 
@@ -410,6 +446,9 @@ impl<M> Scene<M> {
                 canvas.overlay(&part);
             }
         }
+        if let Some((rect, radius)) = self.shape {
+            canvas.cut_corners(rect, radius);
+        }
         Some(canvas)
     }
 }
@@ -449,10 +488,7 @@ impl<M> Placer<'_, M> {
         let hovered = self.pointer.is_some_and(|point| visible.contains(point));
         let style = node.hover.filter(|_| hovered).unwrap_or(node.style);
         if let Some(color) = style.fill {
-            self.item(rect, Kind::Fill(color));
-        }
-        if let Some(border) = style.border {
-            self.item(rect, Kind::Border(border));
+            self.item(rect, Kind::Fill(color, style.radius));
         }
         if let Some(message) = node.message {
             self.scene.targets.push((visible, message));
@@ -492,6 +528,9 @@ impl<M> Placer<'_, M> {
             }
             Content::Row(children) => self.line(children, true, node.gap, node.centered, inner),
             Content::Column(children) => self.line(children, false, node.gap, node.centered, inner),
+        }
+        if let Some(border) = style.border {
+            self.item(rect, Kind::Border(border, style.radius));
         }
     }
 
@@ -572,10 +611,7 @@ mod tests {
     }
 
     fn block(width: Length, height: Length, id: u32) -> Node<u32> {
-        let fill = |color| Style {
-            fill: Some(color),
-            border: None,
-        };
+        let fill = Style::fill;
         Node::row(Vec::new())
             .width(width)
             .height(height)
@@ -678,6 +714,23 @@ mod tests {
         // Una zona que toca a varias las junta.
         merge(&mut regions, Region::new(0, 0, 20_000, 5));
         assert_eq!(regions.len(), 1);
+    }
+
+    #[test]
+    fn rounded_surfaces_are_transparent_outside_their_corners() {
+        let child = Node::space(40.0, 40.0).style(Style::fill(BLUE));
+        let root = Node::<u32>::stack(vec![((0.0, 0.0), child)]).style(Style::fill(RED).radius(8));
+        let mut fonts = fonts();
+        let scene = Scene::new(root, (40.0, 40.0), &mut fonts, None);
+        // Da lo mismo dibujarla entera o por partes.
+        for region in [Region::new(0, 0, 80, 80), Region::new(60, 60, 20, 20)] {
+            let canvas = scene.draw(region, 2.0, &mut fonts).unwrap();
+            let alpha = |x: i32, y: i32| {
+                let index = (y - region.y) * region.width + x - region.x;
+                canvas.data()[index as usize * 4 + 3]
+            };
+            assert_eq!((alpha(79, 79), alpha(65, 65)), (0, 255));
+        }
     }
 
     #[test]

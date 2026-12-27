@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 use serde::Deserialize;
 use toml::Table;
-use wlwm_ui::{Align, Border, Fonts, Label, Node, Rect, Style};
+use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 
 use super::{Key, Outcome, StartMenuLayout, StartMsg};
 use crate::{
@@ -434,10 +434,7 @@ impl Tiles {
             let label = Label::new(name, colors.tile_text);
             children.push(((8.0, height - 22.0), text(label, width - 12.0, 18.0)));
         }
-        let border = |width, color| Style {
-            fill: Some(colors.tile_background),
-            border: Some(Border { width, color }),
-        };
+        let border = |width, color| Style::fill(colors.tile_background).border(width, color);
         let node = area(width, height, children)
             .hover(border(2.0, colors.tile_border_hover))
             .on(launch(app));
@@ -576,13 +573,7 @@ impl Tiles {
             box_height,
             vec![((12.0, 12.0), symbol), ((40.0, 0.0), input)],
         )
-        .style(Style {
-            fill: Some(colors.search_card),
-            border: Some(Border {
-                width: 1.0,
-                color: colors.accent,
-            }),
-        });
+        .style(Style::fill(colors.search_card).border(1.0, colors.accent));
         children.push(((0.0, height - box_height), input));
         area(width, height, children)
     }
@@ -1006,10 +997,7 @@ fn sized(node: Node<Msg>, width: f32, height: f32) -> Node<Msg> {
 }
 
 fn outline(color: wlwm_theme::Color) -> Style {
-    Style {
-        fill: None,
-        border: Some(Border { width: 1.0, color }),
-    }
+    Style::default().border(1.0, color)
 }
 
 /// Filas de la lista: las nuevas y después todas, por letra.

@@ -1,7 +1,7 @@
 //! Barra de tareas.
 
 use wlwm_config::Taskbar as Config;
-use wlwm_theme::Alignment;
+use wlwm_theme::{Alignment, ClockAlign, Color};
 use wlwm_ui::{Align, Label, Node};
 
 use crate::{
@@ -12,6 +12,8 @@ use crate::{
 
 /// Un botón no se achica más que esto a cada lado de su ícono.
 const LEAST_MARGIN: i32 = 4;
+/// Entre un reloj alineado a la derecha y «Mostrar escritorio».
+const CLOCK_MARGIN: f32 = 4.0;
 
 pub struct State<'a> {
     pub tasks: &'a [Task],
@@ -67,6 +69,10 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     let limit = (width - metrics.clock_width - metrics.show_desktop_width) as f32;
     let mut children = Vec::new();
 
+    if colors.taskbar_border.a > 0 {
+        let line = Node::space(width as f32, 1.0).style(fill(colors.taskbar_border));
+        children.push(((0.0, 0.0), line));
+    }
     let mut system = vec![(Symbol::Start, Msg::ToggleStart, state.start_open)];
     if state.config.search {
         system.push((Symbol::Search, Msg::Search, false));
@@ -76,19 +82,15 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     }
     let mut x = places.first - metrics.task_margin as f32 - side * system.len() as f32;
     for (symbol, msg, open) in system {
-        let icon = ctx.symbol(symbol, 16, colors.taskbar_text);
-        let mut node = area(
-            side,
-            height,
-            vec![(((side - 16.0) / 2.0, (height - 16.0) / 2.0), icon)],
-        )
-        .hover(fill(colors.taskbar_button_hover))
-        .on(msg);
-        if open {
-            let style = fill(colors.taskbar_button_open);
-            node = node.style(style).hover(style);
-        }
-        children.push(((x, 0.0), node));
+        let color = match symbol {
+            Symbol::Start => colors.taskbar_start,
+            _ => colors.taskbar_text,
+        };
+        let icon = ctx.symbol(symbol, metrics.symbol_size, color);
+        let size = metrics.symbol_size as f32;
+        let parts = vec![(((side - size) / 2.0, (height - size) / 2.0), icon)];
+        let lit = open.then_some(colors.taskbar_button_open);
+        children.push(((x, 0.0), button(parts, side, lit, ctx).on(msg)));
         x += side;
     }
 
@@ -111,9 +113,13 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
 
     let (time, date) = state.clock;
     let clock_width = metrics.clock_width as f32;
+    let (align, space) = match metrics.clock_align {
+        ClockAlign::Center => (Align::Center, 0.0),
+        ClockAlign::Right => (Align::End, CLOCK_MARGIN),
+    };
     let line = |content: &str| {
-        let label = Label::new(content, colors.taskbar_text).align(Align::Center);
-        text(label, clock_width, 16.0)
+        let label = Label::new(content, colors.taskbar_text).align(align);
+        text(label, clock_width - space, 16.0)
     };
     let top = (height - 36.0) / 2.0;
     let clock = area(
@@ -150,11 +156,20 @@ fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg
         // Con el botón achicado, la marca también se achica.
         let length = (length as f32 - (metrics.button_width as f32 - width)).max(0.0);
         let (left, thick) = ((width - length) / 2.0, mark.height as f32);
-        let mut piece = |x: f32, length: f32| {
-            let node = Node::space(length.max(0.0), thick).style(fill(colors.taskbar_indicator));
-            children.push(((x, height - thick), node));
+        let color = if active {
+            colors.taskbar_indicator
+        } else {
+            colors.taskbar_indicator_open
         };
-        if task.windows.len() > 1 && length > 16.0 {
+        let mut style = fill(color);
+        if mark.rounded {
+            style.radius = thick / 2.0;
+        }
+        let mut piece = |x: f32, length: f32| {
+            let node = Node::space(length.max(0.0), thick).style(style);
+            children.push(((x, height - thick - mark.bottom as f32), node));
+        };
+        if mark.split && task.windows.len() > 1 && length > 16.0 {
             // Un corte cerca del final distingue a un grupo.
             piece(left, length - 6.0);
             piece(left + length - 5.0, 5.0);
@@ -162,12 +177,22 @@ fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg
             piece(left, length);
         }
     }
-    let mut node = area(width, height, children)
-        .hover(fill(colors.taskbar_button_hover))
-        .on(Msg::Task(task.key.clone()));
-    if active {
-        let style = fill(colors.taskbar_button_active);
-        node = node.style(style).hover(style);
-    }
-    node
+    let lit = active.then_some(colors.taskbar_button_active);
+    button(children, width, lit, ctx).on(Msg::Task(task.key.clone()))
+}
+
+/// Botón de todo el alto de la barra, con el fondo del tamaño que pide la skin. `lit` es el
+/// color del que está en uso.
+fn button(parts: Vec<((f32, f32), Node<Msg>)>, width: f32, lit: Option<Color>, ctx: &Ctx) -> Node<Msg> {
+    let metrics = ctx.skin.taskbar;
+    let height = metrics.height as f32;
+    let (x, y) = (metrics.button_inset.0 as f32, metrics.button_inset.1 as f32);
+    let back = Node::space((width - 2.0 * x).max(0.0), (height - 2.0 * y).max(0.0));
+    let style = |color| fill(color).radius(ctx.skin.radius.control);
+    let back = match lit {
+        Some(color) => back.style(style(color)),
+        None => back.hover(style(ctx.skin.colors.taskbar_button_hover)),
+    };
+    let children = std::iter::once(((x, y), back)).chain(parts).collect();
+    area(width, height, children)
 }

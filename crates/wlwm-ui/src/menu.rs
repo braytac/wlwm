@@ -1,8 +1,8 @@
 //! Menú contextual: filas con ícono y texto, elegidas con el puntero o el teclado.
 
-use wlwm_theme::{Color, Colors, ContextMenu};
+use wlwm_theme::{Color, Colors, ContextMenu, Radius};
 
-use crate::{Border, Fonts, Label, Length, Node, Style};
+use crate::{Fonts, Label, Length, Node, Style};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -43,7 +43,10 @@ impl Menu {
             .iter()
             .map(|row| {
                 fonts
-                    .measure(&Label::new(row.label.as_str(), Color::rgb(0, 0, 0)), 400.0)
+                    .measure(
+                        &Label::new(row.label.as_str(), Color::rgb(0, 0, 0)).size(metrics.text_size),
+                        400.0,
+                    )
                     .0 as i32
             })
             .max()
@@ -61,14 +64,12 @@ impl Menu {
         (width, height): (i32, i32),
         metrics: &ContextMenu,
         colors: &Colors,
+        radius: &Radius,
         message: impl Fn(usize) -> M,
         mut icon: impl FnMut(usize) -> Option<Node<M>>,
         nothing: M,
     ) -> Node<M> {
-        let fill = |color| Style {
-            fill: Some(color),
-            border: None,
-        };
+        let row_fill = |color| Style::fill(color).radius(radius.control);
         let sized = |node: Node<M>, width: f32, height: f32| {
             node.width(Length::Fixed(width)).height(Length::Fixed(height))
         };
@@ -80,11 +81,13 @@ impl Menu {
         for (index, row) in self.rows.iter().enumerate() {
             if row.separated {
                 let gap = metrics.separator_height as f32;
-                let line = Node::space(width as f32 - margin - 1.0, 1.0).style(fill(colors.menu_border));
-                children.push(((margin, y + (gap / 2.0).floor()), line));
+                let start = if metrics.full_separator { 1.0 } else { margin };
+                let line =
+                    Node::space(width as f32 - start - 1.0, 1.0).style(Style::fill(colors.menu_border));
+                children.push(((start, y + (gap / 2.0).floor()), line));
                 y += gap;
             }
-            let label = Node::label(Label::new(row.label.as_str(), colors.menu_text));
+            let label = Node::label(Label::new(row.label.as_str(), colors.menu_text).size(metrics.text_size));
             let mut parts = vec![(
                 (margin - inset.0, 0.0),
                 sized(label, inner.0 + inset.0 - margin, inner.1),
@@ -94,22 +97,20 @@ impl Menu {
                 parts.push((place, icon));
             }
             let mut node = sized(Node::stack(parts), inner.0, inner.1)
-                .hover(fill(colors.menu_row_hover))
+                .hover(row_fill(colors.menu_row_hover))
                 .on(message(index));
             if self.selected == Some(index) {
-                node = node.style(fill(colors.menu_row_hover));
+                node = node.style(row_fill(colors.menu_row_hover));
             }
             children.push(((inset.0, y + inset.1), node));
             y += tall;
         }
         sized(Node::stack(children), width as f32, height as f32)
-            .style(Style {
-                fill: Some(colors.menu_background),
-                border: Some(Border {
-                    width: 1.0,
-                    color: colors.menu_border,
-                }),
-            })
+            .style(
+                Style::fill(colors.menu_background)
+                    .border(1.0, colors.menu_border)
+                    .radius(radius.menu),
+            )
             .on(nothing)
     }
 }

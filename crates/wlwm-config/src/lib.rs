@@ -116,6 +116,17 @@ pub struct Taskbar {
     /// Botones junto al de inicio.
     pub search: bool,
     pub task_view: bool,
+    pub alignment: Alignment,
+}
+
+/// Dónde van los botones de la barra y el menú inicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    /// Donde los pone la skin.
+    Skin,
+    Left,
+    Center,
 }
 
 impl Default for Taskbar {
@@ -125,6 +136,7 @@ impl Default for Taskbar {
             autohide: false,
             search: true,
             task_view: true,
+            alignment: Alignment::Skin,
         }
     }
 }

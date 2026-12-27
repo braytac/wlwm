@@ -18,7 +18,10 @@ pub use color::Color;
 
 /// Skin incluida en el programa. Es la que queda si las del disco fallan.
 pub const DEFAULT: &str = "win10";
-const BUILTIN: &[(&str, &str)] = &[(DEFAULT, include_str!("../../../skins/win10/skin.toml"))];
+const BUILTIN: &[(&str, &str)] = &[
+    (DEFAULT, include_str!("../../../skins/win10/skin.toml")),
+    ("win11", include_str!("../../../skins/win11/skin.toml")),
+];
 
 /// Una cadena de herencia más larga es un error.
 const MAX_DEPTH: usize = 8;
@@ -36,7 +39,6 @@ const PENDING: &[&str] = &[
     "notification",
     "notification_center",
     "quick_settings",
-    "radius",
     "volume_flyout",
 ];
 
@@ -65,7 +67,9 @@ pub struct Skin {
     pub id: String,
     pub name: String,
     pub fonts: Fonts,
-    pub icons: Icons,
+    pub themes: Themes,
+    pub radius: Radius,
+    pub shadow: Shadows,
     pub window: Window,
     pub context_menu: ContextMenu,
     /// Los de la barra y el menú inicio.
@@ -85,11 +89,45 @@ pub struct Fonts {
     pub size: f32,
 }
 
+/// Temas de otros programas y de íconos para el modo elegido. Cada lista va en orden de
+/// preferencia y gana el primero instalado.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Icons {
-    /// Temas de íconos en orden de preferencia; el primero instalado gana.
-    pub theme: Vec<String>,
+pub struct Themes {
+    pub gtk: Vec<String>,
+    pub icons: Vec<String>,
+    pub cursor: Vec<String>,
+}
+
+/// Radio de las esquinas. Cero las deja rectas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Radius {
+    /// Ventanas flotantes. Acopladas o maximizadas no se redondean.
+    pub window: i32,
+    /// Menú inicio, miniaturas y otros paneles.
+    pub panel: i32,
+    pub menu: i32,
+    /// Botones, filas y cuadros de texto.
+    pub control: i32,
+}
+
+/// Sombras que dibuja el compositor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shadows {
+    pub window: Shadow,
+    /// Paneles de la barra y menús.
+    pub panel: Shadow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shadow {
+    /// Cuánto se extiende. Cero: sin sombra.
+    pub size: i32,
+    /// Corrimiento hacia abajo.
+    pub offset: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -101,12 +139,27 @@ pub struct Window {
     pub title_margin: i32,
     /// Ícono del programa, antes del título.
     pub icon_size: i32,
+    /// Panel de diseños de acople al detenerse sobre «maximizar». Sin la sección, no aparece.
+    pub snap_layouts: Option<SnapLayouts>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapLayouts {
+    /// Cada diseño.
+    pub width: i32,
+    pub height: i32,
+    pub columns: i32,
+    /// Entre un diseño y otro.
+    pub gap: i32,
+    pub padding: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContextMenu {
     pub width: i32,
+    pub text_size: u16,
     pub row_height: i32,
     pub padding_y: i32,
     pub separator_height: i32,
@@ -115,6 +168,8 @@ pub struct ContextMenu {
     pub icon_margin: i32,
     /// Lo que se achica por lado el fondo de la fila elegida, a lo ancho y a lo alto.
     pub inset: (i32, i32),
+    /// Si la línea que separa cruza todo el menú o empieza donde el texto.
+    pub full_separator: bool,
 }
 
 /// Alt+Tab y vista de tareas.
@@ -148,14 +203,19 @@ pub struct Desktop {
 pub struct Taskbar {
     pub height: i32,
     pub button_width: i32,
+    /// Lo que se achica por lado el fondo de un botón, a lo ancho y a lo alto.
+    pub button_inset: (i32, i32),
     /// Entre los botones del sistema y los de programas.
     pub task_margin: i32,
     /// Entre un botón de programa y otro.
     pub task_gap: i32,
     pub icon_size: i32,
+    /// Ícono de inicio, búsqueda y vista de tareas.
+    pub symbol_size: i32,
     pub alignment: Alignment,
     pub indicator: Indicator,
     pub clock_width: i32,
+    pub clock_align: ClockAlign,
     /// Botón «Mostrar escritorio», en el extremo.
     pub show_desktop_width: i32,
     pub preview: Preview,
@@ -170,6 +230,15 @@ pub struct Preview {
     /// Alto de la imagen.
     pub height: i32,
     pub padding: i32,
+    /// Entre el panel y la barra.
+    pub gap: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockAlign {
+    Center,
+    Right,
 }
 
 /// Dónde van los botones de la barra.
@@ -180,13 +249,18 @@ pub enum Alignment {
     Center,
 }
 
-/// Marca de un programa abierto, apoyada en el borde de su botón.
+/// Marca de un programa abierto, abajo de su ícono.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Indicator {
     pub open_width: i32,
     pub active_width: i32,
     pub height: i32,
+    /// Distancia al borde de la barra.
+    pub bottom: i32,
+    pub rounded: bool,
+    /// Un corte distingue a un programa con varias ventanas.
+    pub split: bool,
 }
 
 /// Diseño del menú inicio y sus medidas, que valida el propio diseño.
@@ -222,6 +296,8 @@ colors! {
     window_title_text_inactive,
     window_border,
     window_border_inactive,
+    /// Con la opacidad máxima de la sombra.
+    shadow,
     caption_button_hover,
     close_button_hover,
     close_button_glyph_hover,
@@ -245,17 +321,27 @@ colors! {
     desktop_item_selected,
     desktop_item_border,
     taskbar_background,
+    /// Línea entre la barra y lo que tiene arriba.
+    taskbar_border,
     taskbar_text,
+    taskbar_start,
     taskbar_button_hover,
     taskbar_button_active,
     /// Botón inicio con el menú abierto.
     taskbar_button_open,
     taskbar_indicator,
+    /// El de un programa abierto que no está en uso.
+    taskbar_indicator_open,
     taskbar_separator,
     panel_background,
     panel_text,
     panel_text_secondary,
     panel_border,
+    /// Franja de abajo del menú inicio.
+    panel_footer,
+    /// Botones y cuadros de texto de los paneles.
+    control_background,
+    control_border,
     row_hover,
     /// Fila elegida con el teclado, o mejor resultado de una búsqueda.
     row_selected,
@@ -340,11 +426,21 @@ impl Skin {
     }
 
     fn build(mut table: Table, mode: Mode) -> Result<Self, String> {
+        let section = match mode {
+            Mode::Light => "light",
+            Mode::Dark => "dark",
+        };
         let skin = Self {
             id: field(&mut table, "id")?,
             name: field(&mut table, "name")?,
             fonts: field(&mut table, "fonts")?,
-            icons: field(&mut table, "icons")?,
+            themes: {
+                let mut both: BTreeMap<String, Themes> = field(&mut table, "themes")?;
+                both.remove(section)
+                    .ok_or_else(|| format!("falta themes.{section}"))?
+            },
+            radius: field(&mut table, "radius")?,
+            shadow: field(&mut table, "shadow")?,
             window: field(&mut table, "window")?,
             context_menu: field(&mut table, "context_menu")?,
             panel_menu: field(&mut table, "panel_menu")?,
@@ -354,12 +450,10 @@ impl Skin {
             start_menu: field(&mut table, "start_menu")?,
             colors: {
                 let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
-                let name = match mode {
-                    Mode::Light => "light",
-                    Mode::Dark => "dark",
-                };
-                let values = both.remove(name).ok_or_else(|| format!("falta colors.{name}"))?;
-                Colors::new(&format!("colors.{name}"), &values)?
+                let values = both
+                    .remove(section)
+                    .ok_or_else(|| format!("falta colors.{section}"))?;
+                Colors::new(&format!("colors.{section}"), &values)?
             },
         };
         let _version: String = field(&mut table, "version")?;
@@ -374,7 +468,38 @@ impl Skin {
         let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
         let panel = &self.panel_menu;
         let bar = &self.taskbar;
+        // Sin la sección se revisan valores que siempre son válidos.
+        let snap = window.snap_layouts.unwrap_or(SnapLayouts {
+            width: 80,
+            height: 60,
+            columns: 1,
+            gap: 0,
+            padding: 0,
+        });
         for (name, value, least) in [
+            ("radius.window", self.radius.window, 0),
+            ("radius.panel", self.radius.panel, 0),
+            ("radius.menu", self.radius.menu, 0),
+            ("radius.control", self.radius.control, 0),
+            ("shadow.window.size", self.shadow.window.size, 0),
+            ("shadow.window.offset", self.shadow.window.offset, 0),
+            ("shadow.panel.size", self.shadow.panel.size, 0),
+            ("shadow.panel.offset", self.shadow.panel.offset, 0),
+            ("window.snap_layouts.width", snap.width, 16),
+            ("window.snap_layouts.height", snap.height, 16),
+            ("window.snap_layouts.columns", snap.columns, 1),
+            ("window.snap_layouts.gap", snap.gap, 0),
+            ("window.snap_layouts.padding", snap.padding, 0),
+            ("context_menu.text_size", menu.text_size.into(), 4),
+            ("panel_menu.text_size", panel.text_size.into(), 4),
+            (
+                "taskbar.button_inset",
+                bar.button_inset.0.min(bar.button_inset.1),
+                0,
+            ),
+            ("taskbar.symbol_size", bar.symbol_size, 8),
+            ("taskbar.indicator.bottom", bar.indicator.bottom, 0),
+            ("taskbar.preview.gap", bar.preview.gap, 0),
             ("window.titlebar_height", window.titlebar_height, 8),
             ("window.caption_button_width", window.caption_button_width, 8),
             ("window.border_width", window.border_width, 0),
@@ -445,6 +570,12 @@ fn field<T: DeserializeOwned>(table: &mut Table, key: &str) -> Result<T, String>
 /// Completa `child` con lo que solo tiene `parent`.
 fn merge(child: &mut Table, parent: Table) {
     for (key, value) in parent {
+        // Las medidas de un diseño no sirven para otro.
+        if let Some(own) = child.get(&key).and_then(|own| own.get("layout"))
+            && value.get("layout") != Some(own)
+        {
+            continue;
+        }
         match (child.get_mut(&key), value) {
             (Some(Value::Table(child)), Value::Table(parent)) => merge(child, parent),
             (Some(_), _) => {}
@@ -526,6 +657,11 @@ mod tests {
 
     #[test]
     fn builtin_is_valid_in_both_modes() {
+        for (id, _) in BUILTIN {
+            for mode in [Mode::Light, Mode::Dark] {
+                Skin::load(id, mode, &[]).unwrap();
+            }
+        }
         let light = Skin::builtin(Mode::Light);
         let dark = Skin::builtin(Mode::Dark);
         assert_eq!(light.window.caption_button_width, 46);
@@ -552,6 +688,23 @@ mod tests {
         // El borde nombra al acento: cambia con él.
         assert_eq!(skin.colors.window_border, Color::rgb(255, 0, 0));
         assert_eq!(skin.colors.menu_text, base.colors.menu_text);
+    }
+
+    #[test]
+    fn another_start_layout_does_not_inherit_the_old_measures() {
+        let (_dir, folders) = skins(&[
+            (
+                "a",
+                "inherits = \"win10\"\n[start_menu]\nlayout = \"otro\"\nalto = 3\n",
+            ),
+            (
+                "b",
+                "inherits = \"win10\"\n[start_menu]\nlayout = \"tiles\"\nwidth = 3\n",
+            ),
+        ]);
+        let options = |id| Skin::load(id, Mode::Light, &folders).unwrap().start_menu.options;
+        assert_eq!(options("a").keys().collect::<Vec<_>>(), ["alto"]);
+        assert!(options("b").contains_key("rail_width"));
     }
 
     #[test]

@@ -118,10 +118,7 @@ fn image(image: Option<Image>, size: i32) -> Node<Msg> {
 }
 
 pub fn fill(color: Color) -> Style {
-    Style {
-        fill: Some(color),
-        border: None,
-    }
+    Style::fill(color)
 }
 
 /// Caja de tamaño fijo con cada hijo en su lugar.
