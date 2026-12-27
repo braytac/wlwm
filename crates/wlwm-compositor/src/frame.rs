@@ -17,6 +17,7 @@ use crate::{
     geometry::{Button, Rect, Shape, Trim, frame_rect, title_rect},
     paint::{Picture, solid},
     render::Element,
+    shapes::{Drawn, Plate},
 };
 
 /// Entre el ícono y el título.
@@ -31,6 +32,10 @@ pub struct Look {
     pub hovered: Option<Button>,
     pub shape: Shape,
     pub maximized: bool,
+    /// Ni acomodada ni maximizada.
+    pub floating: bool,
+    /// Radio de las esquinas de afuera.
+    pub radius: i32,
 }
 
 #[derive(Default)]
@@ -38,6 +43,8 @@ pub struct Frame {
     left: SolidColorBuffer,
     right: SolidColorBuffer,
     bottom: SolidColorBuffer,
+    /// Borde y sombra de una ventana suelta.
+    plate: Drawn,
     title: Option<Title>,
 }
 
@@ -65,10 +72,19 @@ impl Frame {
             return Ok(elements);
         }
         let color = if look.active {
-            solid(skin.colors.window_border)
+            skin.colors.window_border
         } else {
-            solid(skin.colors.window_border_inactive)
+            skin.colors.window_border_inactive
         };
+        let frame = frame_rect(content, trim);
+        let mut plate = Plate::new(frame, look.radius);
+        plate.border = (trim.border, color);
+        plate.shadow = (skin.shadow.window, skin.colors.shadow);
+        // Acomodada llega hasta el borde de su lugar: no hay dónde ver la sombra.
+        let plate = look
+            .floating
+            .then(|| self.plate.element(renderer, plate, scale))
+            .flatten();
         let physical =
             |loc: Point<i32, Logical>| -> Point<i32, Physical> { loc.to_physical_precise_round(scale) };
 
@@ -93,8 +109,10 @@ impl Frame {
         }
 
         let border = trim.border;
-        if border > 0 {
-            let frame = frame_rect(content, trim);
+        if let Some(plate) = plate {
+            elements.push(Element::Plate(plate));
+        } else if border > 0 {
+            let color = solid(color);
             let side: Size<i32, Logical> = (border, content.size.h).into();
             let right = content.loc.x + content.size.w;
             let bottom = content.loc.y + content.size.h;
@@ -144,6 +162,12 @@ fn draw_title(fonts: &mut Fonts, skin: &Skin, look: &Look, width: i32, scale: f6
         Area::new(left, 0.0, right - left - skin.window.title_margin as f32, height),
         &label,
     );
+    if look.radius > 0 {
+        // Las esquinas de abajo quedan fuera de la imagen.
+        let (border, radius) = (trim.border as f32, look.radius as f32);
+        let inside = Area::new(border, border, full - 2.0 * border, height + 2.0 * radius);
+        canvas.cut_corners(inside, (radius - border).max(0.0));
+    }
     Some(Picture::from_canvas(&canvas, (width, trim.title).into()))
 }
 

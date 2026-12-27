@@ -145,7 +145,13 @@ impl App {
 
     fn show(&mut self, content: Content, output: &WlOutput, origin: (i32, i32), size: (i32, i32)) {
         let (_, height) = self.output_size(output);
-        let panel = self.panel(output, Layer::Top, "wlwm-panel");
+        // El compositor le pone a cada uno la sombra de su forma.
+        let name = match content {
+            Content::Menu(_) => "wlwm-menu",
+            Content::Hover(Hover::Tip(_)) => "wlwm-tip",
+            _ => "wlwm-panel",
+        };
+        let panel = self.panel(output, Layer::Top, name);
         // Anclado abajo, el menú inicio puede crecer sin moverse.
         panel.layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
         panel.layer.set_margin(0, 0, height - origin.1 - size.1, origin.0);

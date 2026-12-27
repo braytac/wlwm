@@ -12,6 +12,7 @@ use crate::{
     geometry::{Layout, Rect},
     i18n,
     paint::Picture,
+    shapes::Drawn,
     window,
 };
 
@@ -44,6 +45,7 @@ pub struct SystemMenu {
     ///
     /// Sin esto, soltar el mismo clic que lo abrió elegiría lo que quedó debajo.
     pub armed: bool,
+    pub shadow: Drawn,
     drawn: Option<(f64, Option<usize>, Picture)>,
 }
 
@@ -84,6 +86,7 @@ impl SystemMenu {
             items,
             hovered: None,
             armed: false,
+            shadow: Drawn::default(),
             drawn: None,
         }
     }
@@ -146,26 +149,34 @@ impl SystemMenu {
         let (width, height) = (self.rect.size.w as f32, self.rect.size.h as f32);
         let mut canvas = Canvas::new(self.rect.size.w, self.rect.size.h, scale)?;
         let whole = Area::new(0.0, 0.0, width, height);
-        canvas.fill(whole, colors.menu_background);
-        canvas.outline(whole, 1.0, colors.menu_border);
+        let radius = skin.radius.menu as f32;
+        canvas.fill_rounded(whole, radius, colors.menu_background);
         for (index, (top, item)) in self.rows().enumerate() {
             let (top, row) = (top as f32, self.metrics.row_height as f32);
             let text_width = width - margin - RIGHT_MARGIN;
             if item.separated {
                 let y = top - self.metrics.separator_height as f32 / 2.0;
-                canvas.fill(Area::new(margin, y, text_width, 1.0), colors.menu_border);
+                let line = if self.metrics.full_separator {
+                    Area::new(1.0, y.floor(), width - 2.0, 1.0)
+                } else {
+                    Area::new(margin, y, text_width, 1.0)
+                };
+                canvas.fill(line, colors.menu_border);
             }
             if self.hovered == Some(index) {
-                canvas.fill(Area::new(1.0, top, width - 2.0, row), colors.menu_row_hover);
+                let (x, y) = (self.metrics.inset.0 as f32, self.metrics.inset.1 as f32);
+                let row = Area::new(x, top + y, width - 2.0 * x, row - 2.0 * y);
+                canvas.fill_rounded(row, skin.radius.control as f32, colors.menu_row_hover);
             }
             let color = if item.enabled {
                 colors.menu_text
             } else {
                 colors.menu_text_disabled
             };
-            let label = Label::new(item.label.as_str(), color);
+            let label = Label::new(item.label.as_str(), color).size(self.metrics.text_size);
             canvas.text(fonts, Area::new(margin, top, text_width, row), &label);
         }
+        canvas.outline_rounded(whole, radius, 1.0, colors.menu_border);
         Some(Picture::from_canvas(&canvas, self.rect.size))
     }
 }
