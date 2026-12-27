@@ -7,11 +7,11 @@ use wlwm_ui::{Fonts, Image, Label, Length, Node, Style};
 use wlwm_xdg::dirs::Dirs;
 
 use crate::{
+    bus::power::Power,
     catalog::Catalog,
     field::Field,
     i18n::Texts,
     images::{Images, Symbol},
-    power::Power,
     recent::Recent,
     start::StartMsg,
     store::{Store, TileSize},

@@ -75,6 +75,19 @@ pub fn decode(data: &[u8], width: u32, height: u32, fit: Fit) -> Result<Image, E
     }
 }
 
+/// Imagen de píxeles RGBA sueltos, achicada si un lado pasa de `most`.
+pub fn from_pixels(rgba: Vec<u8>, width: u32, height: u32, most: u32) -> Option<Image> {
+    let mut pixels = image::RgbaImage::from_raw(width, height, rgba)?;
+    premultiply(&mut pixels);
+    let longest = width.max(height);
+    if longest > most {
+        let side = |side: u32| (u64::from(side) * u64::from(most) / u64::from(longest)).max(1) as u32;
+        pixels = image::imageops::thumbnail(&pixels, side(width), side(height));
+    }
+    let (width, height) = pixels.dimensions();
+    Image::from_rgba(pixels.into_raw(), width, height)
+}
+
 /// Escala en cada sentido y desplazamiento para acomodar `size` en `target`.
 fn placement(size: (f32, f32), target: (u32, u32), fit: Fit) -> (f32, f32, f32, f32) {
     let target = (target.0 as f32, target.1 as f32);

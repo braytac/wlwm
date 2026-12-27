@@ -1,4 +1,4 @@
-//! Todo lo que lee del disco, abre programas o usa D-Bus, en hilos aparte del que dibuja.
+//! Todo lo que lee del disco o abre programas, en un hilo aparte del que dibuja.
 
 use std::{
     ffi::OsString,
@@ -28,7 +28,6 @@ use wlwm_xdg::{
 use crate::{
     catalog::{Catalog, DESKTOP},
     images::IconKey,
-    power::{self, Power},
     recent::Recent,
     store::{self, Store},
 };
@@ -68,12 +67,10 @@ pub enum Response {
     Recent(Vec<Recent>),
     /// Si se pudo abrir lo que se escribió en Ejecutar.
     Ran(bool),
-    Power(Vec<Power>),
 }
 
 pub struct Worker {
     requests: mpsc::Sender<Request>,
-    power: mpsc::Sender<Power>,
 }
 
 impl Worker {
@@ -82,15 +79,10 @@ impl Worker {
             tracing::error!("el hilo que lee archivos terminó");
         }
     }
-
-    pub fn power(&self, power: Power) {
-        let _ = self.power.send(power);
-    }
 }
 
 pub fn start(dirs: Dirs, store: Option<PathBuf>, responses: Sender<Response>) -> Worker {
     let (requests, receiver) = mpsc::channel();
-    let sender = responses.clone();
     thread::spawn(move || {
         let locale = Locale::from_env();
         let mut reader = Reader {
@@ -103,20 +95,13 @@ pub fn start(dirs: Dirs, store: Option<PathBuf>, responses: Sender<Response>) ->
         };
         while let Ok(request) = receiver.recv() {
             if let Some(response) = reader.handle(request)
-                && sender.send(response).is_err()
+                && responses.send(response).is_err()
             {
                 break;
             }
         }
     });
-    // logind puede tardar, por ejemplo mientras se escribe una contraseña.
-    let (power, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        if responses.send(Response::Power(power::available())).is_ok() {
-            receiver.iter().for_each(power::run);
-        }
-    });
-    Worker { requests, power }
+    Worker { requests }
 }
 
 struct Reader {

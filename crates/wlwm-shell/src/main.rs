@@ -1,7 +1,9 @@
 //! Barra de tareas y menú inicio.
 
 mod app;
+mod audio;
 mod bar;
+mod bus;
 mod catalog;
 mod field;
 mod gtk;
@@ -10,13 +12,13 @@ mod images;
 mod menu;
 #[cfg(test)]
 mod pictures;
-mod power;
 mod preview;
 mod recent;
 mod run;
 mod search;
 mod start;
 mod store;
+mod system;
 mod tasks;
 #[cfg(test)]
 mod testing;

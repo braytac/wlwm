@@ -3,6 +3,7 @@
 mod handlers;
 mod hover;
 mod panels;
+mod system;
 
 use std::{
     collections::VecDeque,
@@ -45,12 +46,13 @@ use self::{
     panels::{Bar, Content, Popup},
 };
 use crate::{
+    audio,
+    bus::{self, Bus, power::Power},
     catalog::Catalog,
     gtk,
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
-    power::Power,
     recent::Recent,
     run::Run,
     start::{self, Outcome, StartMenuLayout},
@@ -112,6 +114,8 @@ struct App {
     model: Model,
     fonts: Fonts,
     worker: Worker,
+    bus: Bus,
+    audio: Sender<audio::Command>,
     ipc: Option<wlwm_ipc::Client>,
     toplevels: Toplevels,
 
@@ -168,6 +172,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let recent = wlwm_xdg::recent::file(&dirs);
     let folders: Vec<PathBuf> = dirs.data.iter().map(|data| data.join("applications")).collect();
     let (responses, receiver) = channel::channel();
+    let (bus_updates, bus_receiver) = channel::channel();
+    let (audio_updates, audio_receiver) = channel::channel();
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -200,6 +206,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             .as_deref()
             .map(|path| gtk::start(dirs.clone(), gtk::backup_path(path))),
         worker: worker::start(dirs, store_path, responses),
+        bus: bus::start(bus_updates),
+        audio: audio::start(move |state| audio_updates.send(state).is_ok()),
         ipc: None,
         suggest,
         tasks: Vec::new(),
@@ -213,6 +221,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         hovering: Hovering::default(),
     };
     receive(&handle, receiver, |app, response| app.respond(response))?;
+    receive(&handle, bus_receiver, App::system_changed)?;
+    receive(&handle, audio_receiver, App::audio_changed)?;
     app.connect_ipc();
     app.start_clock();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
@@ -540,7 +550,6 @@ impl App {
                     }
                 }
             }
-            Response::Power(power) => self.power = power,
         }
     }
 
@@ -636,7 +645,7 @@ impl App {
                 self.close_popups();
                 match power {
                     Power::SignOut => self.tell(&IpcRequest::Quit),
-                    power => self.worker.power(power),
+                    power => self.bus.ask(bus::Request::Power(power)),
                 }
             }
             Msg::RunDialog => {
