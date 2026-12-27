@@ -36,6 +36,7 @@ pub struct Config {
     pub version: u32,
     pub appearance: Appearance,
     pub desktop: Desktop,
+    pub taskbar: Taskbar,
     pub programs: Programs,
     pub keyboard: Keyboard,
     pub mouse: Mouse,
@@ -50,6 +51,7 @@ impl Default for Config {
             version: VERSION,
             appearance: Appearance::default(),
             desktop: Desktop::default(),
+            taskbar: Taskbar::default(),
             programs: Programs::default(),
             keyboard: Keyboard::default(),
             mouse: Mouse::default(),
@@ -103,6 +105,35 @@ impl Default for Desktop {
             icons: true,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Taskbar {
+    pub monitors: Monitors,
+    /// Se esconde y vuelve al llevar el puntero al borde.
+    pub autohide: bool,
+    /// Botones junto al de inicio.
+    pub search: bool,
+    pub task_view: bool,
+}
+
+impl Default for Taskbar {
+    fn default() -> Self {
+        Self {
+            monitors: Monitors::All,
+            autohide: false,
+            search: true,
+            task_view: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Monitors {
+    All,
+    Primary,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

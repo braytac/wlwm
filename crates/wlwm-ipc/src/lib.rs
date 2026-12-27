@@ -48,6 +48,8 @@ pub enum Event {
         /// Monitor donde está el puntero.
         output: Option<String>,
     },
+    /// Un panel tenía el teclado y se hizo clic en otro programa: los menús se cierran.
+    ClickedOutside,
     /// El pedido no se entendió.
     Error(String),
 }

@@ -63,7 +63,7 @@ impl Shell {
                     assert_eq!(output.as_deref(), Some("test-0"));
                     Some(command)
                 }
-                Event::Error(_) => None,
+                Event::Error(_) | Event::ClickedOutside => None,
             }));
         }
         commands

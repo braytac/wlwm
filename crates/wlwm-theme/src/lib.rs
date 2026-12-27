@@ -218,6 +218,8 @@ colors! {
     tile_background,
     tile_text,
     tile_border_hover,
+    /// Detalle de un resultado de búsqueda y su cuadro de texto.
+    search_card,
 }
 
 /// Un color es un valor o el nombre de otro color de la misma sección.

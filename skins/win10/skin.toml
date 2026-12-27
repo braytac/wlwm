@@ -30,9 +30,14 @@ height = 640
 rail_width = 48
 rail_open_width = 256
 list_width = 260
+list_top = 7
 row_height = 36
 icon_size = 32
-tile = { small = 48, medium = 100, wide = 204, gap = 4, group_header = 48 }
+tile = { small = 48, medium = 100, wide = 204, gap = 4 }
+tiles_left = 324
+tiles_top = 9
+group_header = 40
+group_gap = 16
 
 [window]
 caption_button_width = 46
@@ -74,8 +79,7 @@ text_margin = 32                        # propio
 
 [colors.dark]
 accent = "#0063b1"
-search_background = "#2e2e2e"
-search_header = "#232323"
+search_card = "#4b4b4b"
 action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
 window_title_background = "#000000"
 window_title_text = "#ffffff"
@@ -154,3 +158,4 @@ rail_background = "#e4e4e4"             # propio
 tile_background = "#ffffff66"
 tile_text = "#000000"
 tile_border_hover = "#00000066"         # propio
+search_card = "#f2f2f2"                 # propio

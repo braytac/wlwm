@@ -1,0 +1,52 @@
+[bar]
+start = "Start"
+search = "Search"
+task_view = "Task View"
+show_desktop = "Show desktop"
+
+[start]
+title = "START"
+recent = "Recently added"
+best = "Best match"
+apps = "Apps"
+app = "App"
+nothing = "No results"
+hint = "Type to search"
+documents = "Documents"
+pictures = "Pictures"
+power = "Power"
+pinned = "Pinned"
+group_name = "Name group"
+
+[power]
+sign_out = "Sign out"
+suspend = "Sleep"
+shut_down = "Shut down"
+restart = "Restart"
+
+[menu]
+open = "Open"
+new_window = "New window"
+pin_start = "Pin to Start"
+unpin_start = "Unpin from Start"
+pin_taskbar = "Pin to taskbar"
+unpin_taskbar = "Unpin from taskbar"
+open_location = "Open file location"
+close = "Close window"
+close_all = "Close all windows"
+small = "Small size"
+medium = "Medium size"
+wide = "Wide size"
+terminal = "Terminal"
+files = "Files"
+search = "Search"
+run = "Run"
+desktop = "Desktop"
+
+[run]
+title = "Run"
+help = "Type the name of a program, folder, document, or Internet address."
+label = "Open:"
+ok = "OK"
+cancel = "Cancel"
+failed = "Couldn't open “{}”."

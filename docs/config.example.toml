@@ -12,6 +12,12 @@ wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el 
 fit = "fill"            # fill (recorta), contain (deja franjas), stretch o center
 icons = true            # muestra los archivos de la carpeta Escritorio
 
+[taskbar]
+monitors = "all"        # all o primary
+autohide = false        # se esconde hasta llevar el puntero al borde
+search = true           # botones de búsqueda y de vista de tareas
+task_view = true
+
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
 

@@ -11,11 +11,14 @@ use std::{
     path::PathBuf,
 };
 
-use smithay::reexports::calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic};
+use smithay::reexports::{
+    calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic},
+    wayland_server::Resource,
+};
 use tracing::{debug, warn};
 use wlwm_ipc::{Command, Decoder, Event, Request, encode};
 
-use crate::Wlwm;
+use crate::{Wlwm, state::Under};
 
 /// Conexiones a la vez. Las de más se cierran.
 const MAX_CLIENTS: usize = 32;
@@ -173,6 +176,24 @@ impl Wlwm {
             .and_then(|pointer| self.output_at(pointer.current_location()))
             .map(|output| output.name());
         self.broadcast(&Event::Shell { command, output });
+    }
+
+    /// Un panel con todo el teclado, como el menú inicio, no se entera de los clics en otro lado.
+    pub(crate) fn notify_click(&mut self, under: &Under) {
+        let focus = self
+            .seat
+            .get_keyboard()
+            .and_then(|keyboard| keyboard.current_focus());
+        let Some(panel) = focus.filter(|surface| self.layer_for(surface).is_some()) else {
+            return;
+        };
+        let clicked = match under {
+            Under::Window(_, surface, _) | Under::Layer(_, surface, _) => Some(surface),
+            Under::Frame(..) | Under::Nothing => None,
+        };
+        if clicked.is_none_or(|surface| !surface.id().same_client_as(&panel.id())) {
+            self.broadcast(&Event::ClickedOutside);
+        }
     }
 
     fn broadcast(&mut self, event: &Event) {

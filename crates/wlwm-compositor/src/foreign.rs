@@ -81,7 +81,12 @@ fn snapshot(state: &Wlwm, window: &Window) -> Snapshot {
             .into_iter()
             .filter_map(|(state, set)| set.then_some(state))
             .collect(),
-        outputs: state.space.outputs_for_element(window),
+        // Sin monitor está en otro escritorio virtual. Una minimizada conserva el suyo.
+        outputs: if data(window).desktop.get() == state.desktop {
+            state.output_of(window).into_iter().collect()
+        } else {
+            Vec::new()
+        },
         parent: window::parent(window),
     }
 }

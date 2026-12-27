@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
-use wlwm_xdg::apps::Apps;
+
+use crate::catalog::Catalog;
 
 /// Puntaje de una coincidencia con letras salteadas. El uso suma menos que lo que le falta para
 /// llegar a la siguiente.
@@ -48,14 +49,13 @@ fn score(text: &str, query: &str) -> Option<u32> {
 
 /// IDs de las aplicaciones que coinciden, de la mejor a la peor. `usage` cuenta las veces que se
 /// abrió cada una.
-pub fn search(query: &str, apps: &Apps, usage: &BTreeMap<String, u32>, desktops: &[&str]) -> Vec<String> {
+pub fn search(query: &str, catalog: &Catalog, usage: &BTreeMap<String, u32>) -> Vec<String> {
     let query = plain(query.trim());
     if query.is_empty() {
         return Vec::new();
     }
-    let mut found: Vec<(u32, String, &str)> = apps
-        .iter()
-        .filter(|(_, entry)| entry.shown_in(desktops))
+    let mut found: Vec<(u32, String, &str)> = catalog
+        .shown()
         .filter_map(|(id, entry)| {
             let name = plain(&entry.name);
             let by_name = score(&name, &query);
@@ -83,11 +83,11 @@ pub fn search(query: &str, apps: &Apps, usage: &BTreeMap<String, u32>, desktops:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::apps;
+    use crate::testing::catalog;
 
     #[test]
     fn best_match_first() {
-        let apps = apps(&[
+        let catalog = catalog(&[
             (
                 "calc.desktop",
                 "Name=Calculadora\nExec=calc\nKeywords=suma;cuentas;",
@@ -101,7 +101,7 @@ mod tests {
             ("kde.desktop", "Name=Calor\nExec=x\nOnlyShowIn=KDE;"),
         ]);
         let mut usage = BTreeMap::new();
-        let find = |query: &str, usage: &BTreeMap<_, _>| search(query, &apps, usage, &["wlwm"]);
+        let find = |query: &str, usage: &BTreeMap<_, _>| search(query, &catalog, usage);
         assert_eq!(find("CAL", &usage), ["calc.desktop", "cal.desktop"]);
         assert_eq!(find("calen", &usage), ["cal.desktop"]);
         assert_eq!(find("cuentas", &usage), ["calc.desktop"]);

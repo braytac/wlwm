@@ -17,3 +17,7 @@ pub fn apps(files: &[(&str, &str)]) -> Apps {
     dirs.data = vec![dir.path().to_owned()];
     Apps::scan(&dirs, &Locale::default())
 }
+
+pub fn catalog(files: &[(&str, &str)]) -> crate::catalog::Catalog {
+    crate::catalog::Catalog::new(apps(files))
+}

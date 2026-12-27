@@ -361,7 +361,9 @@ impl Wlwm {
         }
 
         if pressed && !pointer.is_grabbed() {
-            match self.under(location) {
+            let under = self.under(location);
+            self.notify_click(&under);
+            match under {
                 Under::Window(window, ..) => self.focus(Some(&window)),
                 Under::Frame(window, part) => {
                     self.focus(Some(&window));
