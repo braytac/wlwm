@@ -2,7 +2,6 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
     time::Duration,
 };
 
@@ -57,7 +56,7 @@ use wlwm_xdg::dirs::Dirs;
 use crate::{
     grid::{Direction, Grid},
     icons::{Icons, Modifiers},
-    worker::{self, Request, Response},
+    worker::{self, Request, Response, Wallpaper, Worker},
 };
 
 /// Al copiar o descomprimir llegan muchos cambios juntos.
@@ -93,7 +92,7 @@ struct App {
     config: Config,
     skin: Skin,
     fonts: Fonts,
-    worker: mpsc::Sender<Request>,
+    worker: Worker,
     folder: Option<PathBuf>,
 
     screens: Vec<Screen>,
@@ -224,7 +223,7 @@ fn load_skin(config: &Config) -> Option<Skin> {
 
 impl App {
     fn ask(&self, request: Request) {
-        if self.worker.send(request).is_err() {
+        if self.worker.files.send(request).is_err() {
             error!("el hilo que lee archivos terminó");
         }
     }
@@ -307,11 +306,14 @@ impl App {
     fn ask_wallpaper(&self, content: &Surface<usize>) {
         let pixels = content.pixels();
         if pixels.0 > 0 && pixels.1 > 0 {
-            self.ask(Request::Wallpaper {
+            let sent = self.worker.wallpapers.send(Wallpaper {
                 path: self.config.desktop.wallpaper.clone(),
                 fit: self.config.desktop.fit,
                 pixels,
             });
+            if sent.is_err() {
+                error!("el hilo que lee el fondo terminó");
+            }
         }
     }
 

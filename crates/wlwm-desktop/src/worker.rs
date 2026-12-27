@@ -26,7 +26,7 @@ use wlwm_xdg::{
 
 use crate::folder::{self, File, Generic, IconRef};
 
-const WALLPAPER: &[u8] = include_bytes!("../assets/wallpaper.svg");
+const OWN_WALLPAPER: &[u8] = include_bytes!("../assets/wallpaper.svg");
 const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
 const FILE: &[u8] = include_bytes!("../assets/file.svg");
 const APP: &[u8] = include_bytes!("../assets/app.svg");
@@ -43,16 +43,25 @@ pub enum Request {
         size: u32,
         pixels: u32,
     },
-    Wallpaper {
-        /// Vacía: el fondo propio.
-        path: PathBuf,
-        fit: Fit,
-        pixels: (u32, u32),
-    },
     Open {
         paths: Vec<PathBuf>,
         terminal: Vec<String>,
     },
+}
+
+/// Pedido de un fondo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wallpaper {
+    /// Vacía: el fondo propio.
+    pub path: PathBuf,
+    pub fit: Fit,
+    pub pixels: (u32, u32),
+}
+
+/// Hilos que atienden los pedidos. Terminan cuando se suelta.
+pub struct Worker {
+    pub files: mpsc::Sender<Request>,
+    pub wallpapers: mpsc::Sender<Wallpaper>,
 }
 
 pub enum Response {
@@ -65,36 +74,61 @@ pub enum Response {
     Wallpaper(Image),
 }
 
-/// Abre el hilo. Termina cuando se suelta el emisor.
-pub fn start(dirs: Dirs, responses: Sender<Response>) -> mpsc::Sender<Request> {
-    let (sender, requests) = mpsc::channel();
+pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
+    let (files, requests) = mpsc::channel();
+    let sender = responses.clone();
     thread::spawn(move || {
         let locale = Locale::from_env();
-        let mut worker = Worker {
+        let mut reader = Reader {
             types: Types::load(&dirs),
             icons: Icons::new(&dirs, &[]),
             dirs,
             locale,
         };
         while let Ok(request) = requests.recv() {
-            if let Some(response) = worker.handle(request)
-                && responses.send(response).is_err()
+            if let Some(response) = reader.handle(request)
+                && sender.send(response).is_err()
             {
                 break;
             }
         }
     });
-    sender
+    // Un fondo grande tarda, y mientras tanto los íconos tienen que responder.
+    let (wallpapers, requests) = mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(first) = requests.recv() {
+            let mut pending = vec![first];
+            pending.extend(requests.try_iter());
+            for request in newest(pending) {
+                if let Some(image) = draw_wallpaper(&request)
+                    && responses.send(Response::Wallpaper(image)).is_err()
+                {
+                    return;
+                }
+            }
+        }
+    });
+    Worker { files, wallpapers }
 }
 
-struct Worker {
+/// Deja el último pedido de cada tamaño: los anteriores ya no se van a ver.
+fn newest(requests: Vec<Wallpaper>) -> Vec<Wallpaper> {
+    let mut kept: Vec<Wallpaper> = Vec::new();
+    for request in requests {
+        kept.retain(|other| other.pixels != request.pixels);
+        kept.push(request);
+    }
+    kept
+}
+
+struct Reader {
     dirs: Dirs,
     locale: Locale,
     types: Types,
     icons: Icons,
 }
 
-impl Worker {
+impl Reader {
     fn handle(&mut self, request: Request) -> Option<Response> {
         match request {
             Request::Scan { folder, icon_themes } => {
@@ -105,9 +139,6 @@ impl Worker {
             Request::Icon { icon, size, pixels } => {
                 let image = self.icon(&icon, size, pixels)?;
                 Some(Response::Icon { icon, pixels, image })
-            }
-            Request::Wallpaper { path, fit, pixels } => {
-                wallpaper(&path, fit, pixels).map(Response::Wallpaper)
             }
             Request::Open { paths, terminal } => {
                 // Se leen al abrir: así no ocupan memoria y siempre están al día.
@@ -167,9 +198,11 @@ impl Worker {
     }
 }
 
-fn wallpaper(path: &Path, fit: Fit, (width, height): (u32, u32)) -> Option<Image> {
+fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
+    let (width, height) = request.pixels;
+    let path = &request.path;
     if !path.as_os_str().is_empty() {
-        let fit = match fit {
+        let fit = match request.fit {
             Fit::Fill => Placement::Fill,
             Fit::Contain => Placement::Contain,
             Fit::Stretch => Placement::Stretch,
@@ -180,7 +213,7 @@ fn wallpaper(path: &Path, fit: Fit, (width, height): (u32, u32)) -> Option<Image
             Err(error) => warn!(%error, "no se pudo usar el fondo elegido; queda el de wlwm"),
         }
     }
-    image::decode(WALLPAPER, width, height, Placement::Fill)
+    image::decode(OWN_WALLPAPER, width, height, Placement::Fill)
         .inspect_err(|error| warn!(%error, "no se pudo dibujar el fondo"))
         .ok()
 }
@@ -189,12 +222,26 @@ fn wallpaper(path: &Path, fit: Fit, (width, height): (u32, u32)) -> Option<Image
 mod tests {
     use super::*;
 
+    fn request(path: &str, side: u32) -> Wallpaper {
+        Wallpaper {
+            path: path.into(),
+            fit: Fit::Fill,
+            pixels: (side, side),
+        }
+    }
+
+    #[test]
+    fn only_the_last_wallpaper_of_each_size_is_drawn() {
+        let all = vec![request("/a", 1), request("/a", 2), request("/b", 1)];
+        assert_eq!(newest(all), [request("/a", 2), request("/b", 1)]);
+    }
+
     #[test]
     fn own_images_are_valid() {
-        for data in [WALLPAPER, FOLDER, FILE, APP] {
+        for data in [OWN_WALLPAPER, FOLDER, FILE, APP] {
             assert!(image::decode(data, 64, 64, Placement::Fill).is_ok());
         }
         // Un fondo que no se puede leer no deja la pantalla vacía.
-        assert!(wallpaper(Path::new("/no/existe.png"), Fit::Fill, (32, 18)).is_some());
+        assert!(draw_wallpaper(&request("/no/existe.png", 32)).is_some());
     }
 }
