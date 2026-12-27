@@ -15,7 +15,6 @@ hint = "Type to search"
 documents = "Documents"
 pictures = "Pictures"
 power = "Power"
-pinned = "Pinned"
 group_name = "Name group"
 
 [power]
@@ -26,7 +25,6 @@ restart = "Restart"
 
 [menu]
 open = "Open"
-new_window = "New window"
 pin_start = "Pin to Start"
 unpin_start = "Unpin from Start"
 pin_taskbar = "Pin to taskbar"

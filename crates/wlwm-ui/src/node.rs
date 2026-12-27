@@ -337,6 +337,15 @@ impl<M> Scene<M> {
             .map(|(_, message)| message)
     }
 
+    /// Dónde quedó el elemento de adelante que responde con `message`.
+    pub fn place_of(&self, message: &M) -> Option<Rect>
+    where
+        M: PartialEq,
+    {
+        let mut targets = self.targets.iter().rev();
+        targets.find(|(_, other)| other == message).map(|(rect, _)| *rect)
+    }
+
     /// Todo lo que toca `area`, en el orden en que se dibuja.
     pub fn within(&self, area: Rect) -> impl Iterator<Item = &M> {
         self.targets

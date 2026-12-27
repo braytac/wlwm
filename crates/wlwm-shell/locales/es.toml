@@ -15,7 +15,6 @@ hint = "Escribí para buscar"
 documents = "Documentos"
 pictures = "Imágenes"
 power = "Inicio/Apagado"
-pinned = "Anclados"
 group_name = "Nombre del grupo"
 
 [power]
@@ -26,7 +25,6 @@ restart = "Reiniciar"
 
 [menu]
 open = "Abrir"
-new_window = "Ventana nueva"
 pin_start = "Anclar a Inicio"
 unpin_start = "Desanclar de Inicio"
 pin_taskbar = "Anclar a la barra de tareas"

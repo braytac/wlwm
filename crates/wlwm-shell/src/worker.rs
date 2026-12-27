@@ -26,6 +26,7 @@ use wlwm_xdg::{
 use crate::{
     catalog::{Catalog, DESKTOP},
     images::IconKey,
+    matching,
     power::{self, Power},
     store::{self, Store},
 };
@@ -36,6 +37,8 @@ pub enum Request {
     /// Vuelve a leer las aplicaciones instaladas.
     Scan {
         icon_themes: Vec<String>,
+        /// Terminal configurada, si además hay que sugerir qué anclar.
+        suggest: Option<Vec<String>>,
     },
     Icon(IconKey),
     /// Abre una aplicación, o una de sus acciones.
@@ -58,7 +61,8 @@ pub enum Request {
 }
 
 pub enum Response {
-    Catalog(Catalog),
+    /// Aplicaciones, y las que conviene anclar si se pidió.
+    Catalog(Catalog, Vec<String>),
     Icon(IconKey, Image),
     /// Si se pudo abrir lo que se escribió en Ejecutar.
     Ran(bool),
@@ -126,10 +130,11 @@ struct Reader {
 impl Reader {
     fn handle(&mut self, request: Request) -> Option<Response> {
         match request {
-            Request::Scan { icon_themes } => {
+            Request::Scan { icon_themes, suggest } => {
                 self.icons = Icons::new(&self.dirs, &icon_themes);
                 self.catalog = Catalog::new(Apps::scan(&self.dirs, &self.locale));
-                return Some(Response::Catalog(self.catalog.clone()));
+                let suggested = suggest.map_or_else(Vec::new, |terminal| self.suggested(&terminal));
+                return Some(Response::Catalog(self.catalog.clone(), suggested));
             }
             Request::Icon(key) => {
                 let image = self.icon(&key)?;
@@ -188,6 +193,28 @@ impl Reader {
             }
         }
         image::decode(APP, key.pixels, key.pixels, Fit::Contain).ok()
+    }
+
+    /// Archivos, navegador y terminal, los que haya.
+    fn suggested(&mut self, terminal: &[String]) -> Vec<String> {
+        let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
+        let defaults = Defaults::load(&self.dirs, DESKTOP);
+        let mut suggested: Vec<String> = ["inode/directory", "x-scheme-handler/https"]
+            .iter()
+            .filter_map(|mime| defaults.app_for(mime, types, &self.catalog.apps))
+            .collect();
+        suggested.extend(
+            terminal
+                .first()
+                .and_then(|name| matching::find(name, &self.catalog.apps)),
+        );
+        let mut seen = Vec::new();
+        suggested.retain(|id| {
+            let new = !seen.contains(id) && self.catalog.shown().any(|(shown, _)| shown == id);
+            seen.push(id.clone());
+            new
+        });
+        suggested
     }
 
     fn open(&mut self, target: Target, terminal: &[String]) -> Result<(), launch::Error> {

@@ -162,6 +162,7 @@ impl Wlwm {
                     }
                 }
                 Request::ShowDesktop => self.toggle_show_desktop(),
+                Request::TaskView => {}
                 Request::Quit => self.stop(),
             }
         }

@@ -18,6 +18,7 @@ tracing-subscriber.workspace = true
 unicode-normalization.workspace = true
 wlwm-config.workspace = true
 wlwm-ipc.workspace = true
+wlwm-protocols = { workspace = true, features = ["client"] }
 wlwm-theme.workspace = true
 wlwm-ui = { workspace = true, features = ["client"] }
 wlwm-xdg.workspace = true

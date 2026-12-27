@@ -130,6 +130,18 @@ pub struct Taskbar {
     pub clock_width: i32,
     /// Botón «Mostrar escritorio», en el extremo.
     pub show_desktop_width: i32,
+    pub preview: Preview,
+}
+
+/// Miniatura de una ventana, con su título arriba.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preview {
+    /// Ancho total, con el margen de los dos lados.
+    pub width: i32,
+    /// Alto de la imagen.
+    pub height: i32,
+    pub padding: i32,
 }
 
 /// Dónde van los botones de la barra.
@@ -347,6 +359,9 @@ impl Skin {
             ("taskbar.indicator.height", bar.indicator.height, 0),
             ("taskbar.clock_width", bar.clock_width, 8),
             ("taskbar.show_desktop_width", bar.show_desktop_width, 0),
+            ("taskbar.preview.width", bar.preview.width, 80),
+            ("taskbar.preview.height", bar.preview.height, 8),
+            ("taskbar.preview.padding", bar.preview.padding, 0),
         ] {
             if !(least..=MAX_SIZE).contains(&value) {
                 return Err(format!(

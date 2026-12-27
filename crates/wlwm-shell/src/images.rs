@@ -36,7 +36,6 @@ symbols! {
     App = "app",
     Close = "close",
     Document = "document",
-    Expand = "expand",
     Folder = "folder",
     Menu = "menu",
     Open = "open",

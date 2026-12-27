@@ -3117,6 +3117,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wlwm-config",
  "wlwm-ipc",
+ "wlwm-protocols",
  "wlwm-theme",
  "wlwm-ui",
  "xcursor",
@@ -3158,6 +3159,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wlwm-protocols"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
+ "wayland-server",
+]
+
+[[package]]
 name = "wlwm-shell"
 version = "0.1.0"
 dependencies = [
@@ -3172,6 +3184,7 @@ dependencies = [
  "unicode-normalization",
  "wlwm-config",
  "wlwm-ipc",
+ "wlwm-protocols",
  "wlwm-theme",
  "wlwm-ui",
  "wlwm-xdg",

@@ -12,7 +12,7 @@ use crate::{
     field::Field,
     images::Symbol,
     search::search,
-    store::{Group, Store, TileSize},
+    store::{Group, TileSize},
     view::{Ctx, Msg, area, editable, fill, text},
 };
 
@@ -113,6 +113,8 @@ struct Drag {
 struct Tiles {
     options: Options,
     field: Field,
+    /// Se pidió buscar con el botón de la barra.
+    asked: bool,
     results: Vec<String>,
     selected: usize,
     focus: Focus,
@@ -129,6 +131,7 @@ impl Tiles {
         Self {
             options,
             field: Field::default(),
+            asked: false,
             results: Vec::new(),
             selected: 0,
             focus: Focus::None,
@@ -142,7 +145,7 @@ impl Tiles {
     }
 
     fn searching(&self) -> bool {
-        !self.field.is_empty()
+        self.asked || !self.field.is_empty()
     }
 
     /// Ancho de un grupo de mosaicos.
@@ -387,10 +390,7 @@ impl Tiles {
     fn view_tile(&self, app: &str, size: TileSize, focused: bool, ctx: &mut Ctx) -> Node<Msg> {
         let colors = ctx.skin.colors;
         let (width, height) = self.tile_size(size);
-        let icon_size = match size {
-            TileSize::Small => 24,
-            TileSize::Medium | TileSize::Wide => 36,
-        };
+        let icon_size = tile_icon(size);
         let place = (
             (width - icon_size) as f32 / 2.0,
             (height - icon_size) as f32 / 2.0,
@@ -424,7 +424,7 @@ impl Tiles {
         } else {
             side
         };
-        let mut item = |symbol, label: &str, msg, focused, ctx: &mut Ctx| {
+        let item = |symbol, label: &str, msg, focused, ctx: &mut Ctx| {
             let icon = ctx.symbol(symbol, 16, colors.panel_text);
             let mut children = vec![(((side - 16.0) / 2.0 + 1.0, (side - 16.0) / 2.0), icon)];
             if self.rail_open {
@@ -517,7 +517,12 @@ impl Tiles {
             y += row;
         }
         if self.results.is_empty() {
-            let label = Label::new(texts.nothing.as_str(), colors.panel_text).size(14);
+            let message = if self.field.is_empty() {
+                &texts.hint
+            } else {
+                &texts.nothing
+            };
+            let label = Label::new(message.as_str(), colors.panel_text).size(14);
             children.push(((11.0, 12.0), text(label, list, 24.0)));
         }
         if let Some(id) = self.results.get(self.selected) {
@@ -737,6 +742,29 @@ impl StartMenuLayout for Tiles {
         *self = Self::new(self.options.clone());
     }
 
+    fn search(&mut self) {
+        self.open();
+        self.asked = true;
+    }
+
+    fn preload(&self, ctx: &mut Ctx) {
+        let catalog = ctx.catalog;
+        for (id, _) in catalog.shown() {
+            ctx.app_icon(Some(id), self.options.icon_size);
+        }
+        let store = ctx.store;
+        for tile in store.groups.iter().flat_map(|group| &group.tiles) {
+            ctx.app_icon(Some(&tile.app), tile_icon(tile.size));
+        }
+    }
+
+    fn selected(&self, size: (i32, i32), ctx: &Ctx) -> Option<Msg> {
+        if self.searching() {
+            return self.results.get(self.selected).map(|id| launch(id));
+        }
+        self.activate(size, ctx)
+    }
+
     fn size(&self, wanted: Option<(i32, i32)>, room: (i32, i32)) -> (i32, i32) {
         let options = &self.options;
         let (width, height) = wanted.unwrap_or((options.width, options.height));
@@ -835,6 +863,7 @@ impl StartMenuLayout for Tiles {
                         None => Outcome::Nothing,
                     };
                 }
+                Key::Escape if self.asked => return Outcome::Close,
                 Key::Escape => self.open(),
                 key => {
                     if let Some(edit) = key.edit() {
@@ -912,7 +941,7 @@ impl StartMenuLayout for Tiles {
         true
     }
 
-    fn drop(&mut self, size: (i32, i32), ctx: &Ctx) -> Outcome {
+    fn finish_drag(&mut self, size: (i32, i32), ctx: &Ctx) -> Outcome {
         let Some(drag) = self.drag.take() else {
             return Outcome::Nothing;
         };
@@ -921,6 +950,13 @@ impl StartMenuLayout for Tiles {
         let target = target(&tiles, &headers, (drag.group, drag.tile), drag.to);
         move_tile(&mut store.groups, (drag.group, drag.tile), target);
         Outcome::Save(store)
+    }
+}
+
+fn tile_icon(size: TileSize) -> i32 {
+    match size {
+        TileSize::Small => 24,
+        TileSize::Medium | TileSize::Wide => 36,
     }
 }
 
@@ -1146,7 +1182,13 @@ mod tests {
     use wlwm_theme::{Mode, Skin};
 
     use super::*;
-    use crate::{i18n::Texts, images::Images, store::Tile, testing::catalog, view::User};
+    use crate::{
+        i18n::Texts,
+        images::Images,
+        store::{Store, Tile},
+        testing::catalog,
+        view::User,
+    };
 
     const SIZE: (i32, i32) = (648, 640);
 
@@ -1271,7 +1313,7 @@ mod tests {
             ((at(0.0).0, 500.0), vec!["bc", "a"]),
         ] {
             assert!(menu.drag(at(0.0), to, SIZE, &ctx));
-            assert_eq!(order(&menu.drop(SIZE, &ctx)), expected, "{to:?}");
+            assert_eq!(order(&menu.finish_drag(SIZE, &ctx)), expected, "{to:?}");
         }
         assert!(!menu.drag((100.0, 100.0), at(0.0), SIZE, &ctx));
 

@@ -69,6 +69,15 @@ pub trait StartMenuLayout {
     /// El menú se abre: vuelve a su estado inicial.
     fn open(&mut self);
 
+    /// Muestra la búsqueda aunque todavía no se haya escrito nada.
+    fn search(&mut self);
+
+    /// Pide los íconos de todo lo que se puede llegar a ver, para que el menú abra completo.
+    fn preload(&self, ctx: &mut Ctx);
+
+    /// Lo que está elegido con el teclado.
+    fn selected(&self, size: (i32, i32), ctx: &Ctx) -> Option<Msg>;
+
     /// Tamaño del menú si dispone de `room`. `wanted` es el que eligió el usuario.
     fn size(&self, wanted: Option<(i32, i32)>, room: (i32, i32)) -> (i32, i32);
 
@@ -87,7 +96,7 @@ pub trait StartMenuLayout {
     fn drag(&mut self, from: (f64, f64), to: (f64, f64), size: (i32, i32), ctx: &Ctx) -> bool;
 
     /// Se soltó lo que se arrastraba.
-    fn drop(&mut self, size: (i32, i32), ctx: &Ctx) -> Outcome;
+    fn finish_drag(&mut self, size: (i32, i32), ctx: &Ctx) -> Outcome;
 }
 
 type Build = fn(&Table) -> Result<Box<dyn StartMenuLayout>, toml::de::Error>;

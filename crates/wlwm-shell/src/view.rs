@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use wlwm_theme::{Color, Skin};
 use wlwm_ui::{Fonts, Image, Label, Length, Node, Style};
+use wlwm_xdg::dirs::Dirs;
 
 use crate::{
     catalog::Catalog,
@@ -48,6 +49,25 @@ pub enum Msg {
     MenuItem(usize),
     Terminal,
     Start(StartMsg),
+}
+
+impl User {
+    pub fn from_env(dirs: &Dirs) -> Self {
+        let login = std::env::var("USER").unwrap_or_default();
+        let users = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+        Self {
+            name: full_name(&users, &login).unwrap_or(login),
+            documents: dirs.user("DOCUMENTS", "Documents"),
+            pictures: dirs.user("PICTURES", "Pictures"),
+        }
+    }
+}
+
+/// Nombre completo de `login`, según el formato de `/etc/passwd`.
+fn full_name(users: &str, login: &str) -> Option<String> {
+    let line = users.lines().find(|line| line.split(':').next() == Some(login))?;
+    let name = line.split(':').nth(4)?.split(',').next()?.trim();
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// Quién usa la sesión y sus carpetas.
@@ -150,4 +170,17 @@ pub fn editable(
         ),
     ];
     area(width, height, children)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_from_passwd() {
+        let users = "root:x:0:0:root:/root:/bin/sh\nana:x:1000:1000:Ana Paz,,,:/home/ana:/bin/sh\nluz:x:1001:1001::/:\n";
+        assert_eq!(full_name(users, "ana").as_deref(), Some("Ana Paz"));
+        assert_eq!(full_name(users, "luz"), None);
+        assert_eq!(full_name(users, "otro"), None);
+    }
 }

@@ -28,11 +28,11 @@ macro_rules! texts {
 texts! {
     bar: Bar { start, search, task_view, show_desktop }
     start: Start {
-        title, recent, best, apps, app, nothing, hint, documents, pictures, power, pinned, group_name,
+        title, recent, best, apps, app, nothing, hint, documents, pictures, power, group_name,
     }
     power: Power { sign_out, suspend, shut_down, restart }
     menu: Menu {
-        open, new_window, pin_start, unpin_start, pin_taskbar, unpin_taskbar, open_location, close,
+        open, pin_start, unpin_start, pin_taskbar, unpin_taskbar, open_location, close,
         close_all, small, medium, wide, terminal, files, search, run, desktop,
     }
     run: Run { title, help, label, ok, cancel, failed }

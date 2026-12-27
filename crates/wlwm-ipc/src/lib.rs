@@ -34,6 +34,8 @@ pub enum Request {
     Subscribe,
     /// Minimizar todo, o deshacerlo.
     ShowDesktop,
+    /// Abrir o cerrar la vista de tareas.
+    TaskView,
     /// Terminar wlwm.
     Quit,
 }
