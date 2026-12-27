@@ -79,6 +79,14 @@ impl Exec {
         }
     }
 
+    /// Nombre del programa, sin su carpeta.
+    pub fn program(&self) -> Option<&str> {
+        match self.0.first()?.first()? {
+            Piece::Text(text) => text.rsplit('/').next(),
+            Piece::Code(_) => None,
+        }
+    }
+
     /// Verdadero si un solo proceso recibe todos los archivos.
     fn takes_many(&self) -> bool {
         self.has(&['F', 'U'])

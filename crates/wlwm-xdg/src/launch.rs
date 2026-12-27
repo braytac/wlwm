@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    entry::{Entry, Kind},
+    entry::{Action, Entry, Kind},
     exec::{Context, Target},
 };
 
@@ -29,6 +29,15 @@ pub fn open(entry: &Entry, targets: &[Target], terminal: &[String]) -> Result<()
         spawn(&command.0, command.1)?;
     }
     Ok(())
+}
+
+/// Ejecuta una de las acciones extra de `entry`, como «Ventana nueva».
+pub fn open_action(entry: &Entry, action: &Action, terminal: &[String]) -> Result<(), Error> {
+    let mut variant = entry.clone();
+    if let Kind::Application { exec, .. } = &mut variant.kind {
+        exec.clone_from(&action.exec);
+    }
+    open(&variant, &[], terminal)
 }
 
 type Prepared<'a> = (Vec<OsString>, Option<&'a Path>);

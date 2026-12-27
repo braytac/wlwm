@@ -61,10 +61,15 @@ impl Dirs {
     /// Carpeta Escritorio, según `user-dirs.dirs`. `None` si apunta a la carpeta personal, que es
     /// como se indica que no hay.
     pub fn desktop(&self) -> Option<PathBuf> {
+        self.user("DESKTOP", "Desktop")
+    }
+
+    /// Otra carpeta del usuario, como `DOCUMENTS`. Sin configurar, es `default`.
+    pub fn user(&self, name: &str, default: &str) -> Option<PathBuf> {
         let configured = read_text(&self.config.join("user-dirs.dirs"), MAX_BYTES)
             .ok()
-            .and_then(|text| user_dir(&text, "XDG_DESKTOP_DIR", &self.home));
-        let path = configured.unwrap_or_else(|| self.home.join("Desktop"));
+            .and_then(|text| user_dir(&text, &format!("XDG_{name}_DIR"), &self.home));
+        let path = configured.unwrap_or_else(|| self.home.join(default));
         (path != self.home).then_some(path)
     }
 }
