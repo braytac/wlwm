@@ -180,6 +180,14 @@ impl Tiles {
             // Va en la columna más corta, y entre iguales en la primera.
             let column = (0..columns).min_by_key(|column| bottoms[*column]).unwrap_or(0);
             let (x, y) = (column as i32 * pitch, bottoms[column]);
+            // Los de programas que ya no están conservan su lugar por si vuelven, como al actualizar.
+            let installed = |index: &usize| ctx.catalog.apps.get(&content.tiles[*index].app).is_some();
+            let shown: Vec<usize> = (0..content.tiles.len()).filter(installed).collect();
+            if shown.is_empty() {
+                // Sin nada que mostrar no ocupa lugar; el ancho 0 lo deja fuera del dibujo y del arrastre.
+                headers.push(Rect::new(x as f32, y as f32, 0.0, 0.0));
+                continue;
+            }
             headers.push(Rect::new(
                 x as f32,
                 y as f32,
@@ -187,9 +195,6 @@ impl Tiles {
                 options.group_header as f32,
             ));
             let top = y + options.group_header;
-            // Los de programas que ya no están conservan su lugar por si vuelven, como al actualizar.
-            let installed = |index: &usize| ctx.catalog.apps.get(&content.tiles[*index].app).is_some();
-            let shown: Vec<usize> = (0..content.tiles.len()).filter(installed).collect();
             let sizes: Vec<_> = shown.iter().map(|index| content.tiles[*index].size).collect();
             let mut rows = 0;
             for ((tile, size), (left, row)) in shown.into_iter().zip(&sizes).zip(pack(&sizes)) {
@@ -343,6 +348,9 @@ impl Tiles {
         });
         let mut children = Vec::new();
         for (index, (group, rect)) in store.groups.iter().zip(headers).enumerate() {
+            if rect.width == 0.0 {
+                continue;
+            }
             let header = match &self.renaming {
                 Some((renamed, field)) if *renamed == index => area(
                     rect.width,
@@ -1376,6 +1384,24 @@ mod tests {
             panic!("se aceptó un diseño que no existe");
         };
         assert!(error.contains("no-existe"), "{error}");
+    }
+
+    #[test]
+    fn a_group_without_installed_apps_takes_no_room() {
+        let mut fixture = Fixture::new();
+        let gone = Group {
+            name: "Vacío".into(),
+            tiles: vec![Tile {
+                app: "borrada.desktop".into(),
+                size: TileSize::Medium,
+            }],
+        };
+        fixture.store.groups.insert(0, gone);
+        let mut menu = tiles(&fixture);
+        let mut fonts = Fonts::new(&fixture.skin.fonts);
+        let node = menu.view(SIZE, &mut fixture.ctx(), &mut fonts);
+        let scene = wlwm_ui::Scene::new(node, (648.0, 640.0), &mut fonts, None);
+        assert_eq!(scene.at((374.0, 100.0)), Some(&launch("a.desktop")));
     }
 
     #[test]
