@@ -6,8 +6,8 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 |---|---|---|
 | 0 | Investigación y referencias visuales | terminada |
 | 1 | Compositor mínimo, anidado | terminada |
-| 2 | Hardware real, decoraciones, acople, atajos, varios monitores, layer-shell | siguiente |
-| 3 | `wlwm-ui`, `wlwm-theme`, `wlwm-xdg`, fondo e íconos de escritorio | |
+| 2 | Hardware real, decoraciones, acople, atajos, varios monitores, layer-shell | terminada |
+| 3 | `wlwm-ui`, `wlwm-theme`, `wlwm-xdg`, fondo e íconos de escritorio | siguiente |
 | 4 | Barra y menú inicio de Windows 10 | |
 | 5 | Skin de Windows 11 y cambio en caliente | |
 | 6 | Systray, flyouts y notificaciones | |
@@ -15,15 +15,30 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 | 8 | Sesión, bloqueo, portales y paquetes | |
 | 9 | Optimización y prueba con una skin de Windows 7 | |
 
-## Lo que la Fase 1 deja para después
-
-**Fase 2**
-- Backend DRM/KMS, libinput y libseat. Hoy `wlwm` solo corre dentro de otra sesión.
-- Barra de título definitiva: texto, ícono, minimizar, maximizar, menú de sistema y colores de la skin.
-- Maximizar, minimizar, pantalla completa y acople.
-- Atajos configurables. Hoy el único es Alt+F4.
-- Escala por monitor, dmabuf, selección primaria, cursor-shape, activación y los demás protocolos.
+## Lo que la Fase 2 deja para después
 
 **Fase 3**
-- Textos en español e inglés fuera del código. Hoy el único texto es el de `wlwm --help`, en español.
+- Colores y medidas del marco leídos de la skin. Hoy son los de Windows 10, en `theme.rs`.
 - Color de fondo reemplazado por el fondo de pantalla.
+- Ícono de la aplicación en la barra de título.
+- Textos de `wlwm --help` y del registro en inglés; hoy están en español.
+
+**Fase 4**
+- Selector visual de Alt+Tab y vista de tareas. Hoy Alt+Tab cambia de ventana directamente.
+- Super solo, Super+1 a 9, Super+Tab y los demás atajos de la barra y el menú inicio.
+
+**Fase 5**
+- Menú de diseños de acople de Windows 11.
+
+**Fase 6**
+- Aviso en pantalla de configuración inválida. Hoy va al registro.
+
+**Fases 7 y 8**
+- Cambiar los monitores desde otro programa (`wlr-output-management`). Hoy, desde el archivo.
+- Métodos de entrada (`text-input`, `input-method`), captura de pantalla y bloqueo de sesión.
+- Arrancar con greetd, GDM o SDDM.
+
+**Sin fase asignada**
+- Más de una GPU, y cambio de GPU en caliente.
+- «Mover» y «Tamaño» con el teclado en el menú de sistema.
+- Cursores animados: se muestra el primer cuadro.
