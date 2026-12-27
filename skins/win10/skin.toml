@@ -11,6 +11,9 @@ version = "0.0.1"
 family = ["Selawik", "Inter", "Noto Sans", "DejaVu Sans"]
 size = 12                               # 9 puntos
 
+[icons]
+theme = ["Windows-10-Icons", "Adwaita"] # el primero es el de winlook-xfce
+
 [taskbar]
 height = 40
 button_width = 48

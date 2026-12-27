@@ -15,7 +15,7 @@ use std::{
 use serde::Deserialize;
 
 pub use shortcuts::{Action, Binding, Shortcut};
-pub use watch::{Watcher, watch};
+pub use watch::{Watcher, watch, watch_folders};
 
 /// Versión del formato que entiende este programa.
 pub const VERSION: u32 = 1;
@@ -36,6 +36,7 @@ pub struct Config {
     pub version: u32,
     pub appearance: Appearance,
     pub desktop: Desktop,
+    pub programs: Programs,
     pub keyboard: Keyboard,
     pub mouse: Mouse,
     pub touchpad: Touchpad,
@@ -49,6 +50,7 @@ impl Default for Config {
             version: VERSION,
             appearance: Appearance::default(),
             desktop: Desktop::default(),
+            programs: Programs::default(),
             keyboard: Keyboard::default(),
             mouse: Mouse::default(),
             touchpad: Touchpad::default(),
@@ -99,6 +101,21 @@ impl Default for Desktop {
             wallpaper: PathBuf::new(),
             fit: Fit::Fill,
             icons: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Programs {
+    /// Comando que abre los programas de consola; el programa va al final.
+    pub terminal: Vec<String>,
+}
+
+impl Default for Programs {
+    fn default() -> Self {
+        Self {
+            terminal: vec!["foot".into()],
         }
     }
 }

@@ -12,6 +12,9 @@ wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el 
 fit = "fill"            # fill (recorta), contain (deja franjas), stretch o center
 icons = true            # muestra los archivos de la carpeta Escritorio
 
+[programs]
+terminal = ["foot"]     # comando que abre los programas de consola
+
 [keyboard]
 layout = "latam"        # varias, separadas por coma: "latam,us"
 variant = ""

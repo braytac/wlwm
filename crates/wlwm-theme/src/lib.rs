@@ -67,6 +67,7 @@ pub struct Skin {
     pub id: String,
     pub name: String,
     pub fonts: Fonts,
+    pub icons: Icons,
     pub window: Window,
     pub context_menu: ContextMenu,
     pub desktop: Desktop,
@@ -79,6 +80,13 @@ pub struct Fonts {
     /// En orden de preferencia; la primera instalada gana.
     pub family: Vec<String>,
     pub size: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Icons {
+    /// Temas de íconos en orden de preferencia; el primero instalado gana.
+    pub theme: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -230,6 +238,7 @@ impl Skin {
             id: field(&mut table, "id")?,
             name: field(&mut table, "name")?,
             fonts: field(&mut table, "fonts")?,
+            icons: field(&mut table, "icons")?,
             window: field(&mut table, "window")?,
             context_menu: field(&mut table, "context_menu")?,
             desktop: field(&mut table, "desktop")?,
