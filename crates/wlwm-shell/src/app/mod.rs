@@ -5,6 +5,7 @@ mod hover;
 mod panels;
 
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -12,6 +13,7 @@ use std::{
 use anyhow::Context;
 use jiff::{Timestamp, ZonedDateTime};
 use smithay_client_toolkit::{
+    activation::{ActivationState, RequestData},
     compositor::CompositorState,
     output::OutputState,
     reexports::{
@@ -34,7 +36,7 @@ use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
 use wlwm_theme::{Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
-use wlwm_xdg::{dirs::Dirs, matching};
+use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
 use self::{
     handlers::{Input, Previews},
@@ -53,7 +55,7 @@ use crate::{
     tasks::{self, Click, Task},
     toplevels::Toplevels,
     view::{Ctx, Msg, User},
-    worker::{self, Request, Response, Worker},
+    worker::{self, Request, Response, Start, Worker},
 };
 
 /// Al instalar un paquete llegan muchos cambios juntos.
@@ -92,6 +94,9 @@ struct App {
     shm: Shm,
     ui: Globals,
     cursor_shapes: Option<CursorShapeManager>,
+    activation: Option<ActivationState>,
+    /// A la espera de su permiso.
+    starting: VecDeque<Start>,
     previews: Option<WlwmPreviewManagerV1>,
     qh: QueueHandle<Self>,
     handle: LoopHandle<'static, Self>,
@@ -163,6 +168,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         shm: Shm::bind(&globals, &qh).context("falta wl_shm")?,
         ui: Globals::bind(&globals, &qh),
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
+        activation: ActivationState::bind(&globals, &qh).ok(),
+        starting: VecDeque::new(),
         // Sin miniaturas queda el título de cada ventana.
         previews: globals.bind(&qh, 1..=1, Previews).ok(),
         toplevels: Toplevels::bind::<App>(&globals, &qh),
@@ -519,14 +526,10 @@ impl App {
                 }
             }
             Msg::Launch { app, action } => {
-                self.close_popups();
                 *self.model.store.usage.entry(app.clone()).or_default() += 1;
                 self.save();
-                self.worker.ask(Request::Launch {
-                    app,
-                    action,
-                    terminal: self.terminal(),
-                });
+                self.launch(Start::App { id: app, action });
+                self.close_popups();
             }
             Msg::Activate(id) => {
                 self.close_popups();
@@ -543,11 +546,8 @@ impl App {
                     .for_each(|tile| tile.size = size);
             }),
             Msg::OpenFolder(path) => {
+                self.launch(Start::Path(path));
                 self.close_popups();
-                self.worker.ask(Request::OpenPath {
-                    path,
-                    terminal: self.terminal(),
-                });
             }
             Msg::PowerMenu | Msg::UserMenu => self.open_power_menu(&msg),
             Msg::Power(power) => {
@@ -568,10 +568,7 @@ impl App {
                     _ => None,
                 });
                 if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
-                    self.worker.ask(Request::Run {
-                        text,
-                        terminal: self.terminal(),
-                    });
+                    self.launch(Start::Typed(text));
                 }
             }
             Msg::CloseRun => self.close_popups(),
@@ -583,13 +580,10 @@ impl App {
                 }
             }
             Msg::Terminal => {
-                self.close_popups();
                 if let Some(program) = self.config.programs.terminal.first().cloned() {
-                    self.worker.ask(Request::Run {
-                        text: program,
-                        terminal: Vec::new(),
-                    });
+                    self.launch(Start::Typed(program));
                 }
+                self.close_popups();
             }
             Msg::Start(msg) => {
                 if let Some(size) = self.start_size() {
@@ -598,6 +592,31 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Abre algo con permiso para pasar al frente.
+    ///
+    /// Va antes de cerrar los paneles: sin el teclado, el compositor no da el permiso.
+    fn launch(&mut self, start: Start) {
+        let (Some(activation), Some(seat)) = (&self.activation, self.seats.seats().next()) else {
+            return self.start_program(start, None);
+        };
+        self.starting.push_back(start);
+        let request = RequestData {
+            app_id: None,
+            seat_and_serial: Some((seat, self.input.press_serial)),
+            surface: None,
+            udata: (),
+        };
+        activation.request_token(&self.qh, request);
+    }
+
+    fn start_program(&self, start: Start, token: Option<String>) {
+        let how = How {
+            terminal: self.terminal(),
+            token,
+        };
+        self.worker.ask(Request::Start(start, how));
     }
 
     fn edit_store(&mut self, edit: impl FnOnce(&mut Store)) {

@@ -1,0 +1,6 @@
+Uso: wlwm-shell [--config ARCHIVO]
+
+Muestra la barra de tareas y el menú inicio.
+
+  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
+  -h, --help        muestra esta ayuda

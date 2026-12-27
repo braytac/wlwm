@@ -1,12 +1,14 @@
 //! Conexión con el compositor: monitores, superficies y entrada.
 
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use anyhow::Context;
 use smithay_client_toolkit::{
+    activation::{ActivationHandler, ActivationState, RequestData},
     compositor::{CompositorHandler, CompositorState},
     delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
@@ -35,7 +37,8 @@ use smithay_client_toolkit::{
         Capability, SeatHandler, SeatState,
         keyboard::{self, KeyEvent, KeyboardHandler, Keysym, RawModifiers},
         pointer::{
-            BTN_LEFT, PointerEvent, PointerEventKind, PointerHandler, cursor_shape::CursorShapeManager,
+            BTN_LEFT, BTN_RIGHT, PointerEvent, PointerEventKind, PointerHandler,
+            cursor_shape::CursorShapeManager,
         },
     },
     shell::{
@@ -50,12 +53,14 @@ use smithay_client_toolkit::{
 use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Watcher};
 use wlwm_theme::{Mode, Skin};
-use wlwm_ui::{Fonts, Globals, ScaleHandler, Surface};
-use wlwm_xdg::dirs::Dirs;
+use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
+use wlwm_xdg::{dirs::Dirs, launch::How};
 
 use crate::{
     grid::{Direction, Grid},
+    i18n::Texts,
     icons::{Icons, Modifiers},
+    menu::{self, Action},
     worker::{self, Request, Response, Wallpaper, Worker},
 };
 
@@ -73,6 +78,17 @@ struct Screen {
     output: WlOutput,
     wallpaper: Panel,
 }
+
+struct OpenMenu {
+    menu: Menu,
+    actions: Vec<Action>,
+    panel: Panel,
+    dirty: bool,
+    pointer: Option<(f64, f64)>,
+}
+
+/// Lo que manda la parte del menú que no es una fila.
+const NO_ROW: usize = usize::MAX;
 
 struct App {
     registry: RegistryState,
@@ -94,6 +110,13 @@ struct App {
     fonts: Fonts,
     worker: Worker,
     folder: Option<PathBuf>,
+    texts: Texts,
+    activation: Option<ActivationState>,
+    /// A la espera de su permiso para pasar al frente.
+    starting: VecDeque<Action>,
+    /// Última pulsación.
+    serial: u32,
+    menu: Option<OpenMenu>,
 
     screens: Vec<Screen>,
     /// Los íconos van en un solo monitor, como en Windows.
@@ -134,6 +157,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         shm: Shm::bind(&globals, &qh).context("falta wl_shm")?,
         ui: Globals::bind(&globals, &qh),
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
+        activation: ActivationState::bind(&globals, &qh).ok(),
         qh,
         pointer: None,
         keyboard: None,
@@ -143,12 +167,17 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         skin,
         worker: worker::start(dirs, responses),
         folder,
+        texts: Texts::from_env(),
+        starting: VecDeque::new(),
+        serial: 0,
+        menu: None,
         screens: Vec::new(),
         icons_panel: None,
         icons: Icons::default(),
         dirty: false,
     };
     receive(&handle, receiver, |app, response| app.respond(response))?;
+    watch_clicks(&handle);
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _folder_watcher = app
         .folder
@@ -174,6 +203,32 @@ fn receive<T: 'static>(
         .map_err(|error| error.error)
         .context("no se pudo atender a otro hilo")?;
     Ok(())
+}
+
+/// El menú se cierra con un clic en cualquier otro programa, que solo ve el compositor.
+fn watch_clicks(handle: &LoopHandle<'static, App>) {
+    let connected = wlwm_ipc::Client::connect().and_then(|mut client| {
+        client.send(&wlwm_ipc::Request::Subscribe)?;
+        Ok(client)
+    });
+    let client = match connected {
+        Ok(client) => client,
+        Err(error) => return warn!(%error, "el menú se cierra solo con un clic en el escritorio"),
+    };
+    let (sender, receiver) = channel::channel();
+    let received = receive(handle, receiver, |app, event| {
+        if matches!(event, wlwm_ipc::Event::ClickedOutside) {
+            app.menu = None;
+        }
+    });
+    if let Err(error) = received {
+        return warn!(%error, "no se pudo escuchar al compositor");
+    }
+    std::thread::spawn(move || {
+        if let Err(error) = client.listen(|event| sender.send(event).is_ok()) {
+            warn!(%error, "se cortó la conexión con wlwm");
+        }
+    });
 }
 
 fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watcher> {
@@ -377,6 +432,7 @@ impl App {
 
     /// Dibuja los íconos si cambió algo y el compositor está listo.
     fn draw(&mut self) {
+        self.draw_menu();
         let Some((_, panel)) = &mut self.icons_panel else {
             return;
         };
@@ -392,6 +448,13 @@ impl App {
 
     /// Cambió el tamaño o la escala de una superficie.
     fn resized(&mut self, surface: &WlSurface, change: impl FnOnce(&mut Surface<usize>)) {
+        if let Some(open) = &mut self.menu
+            && open.panel.content.wl_surface() == surface
+        {
+            change(&mut open.panel.content);
+            open.dirty = true;
+            return;
+        }
         if let Some((_, panel)) = &mut self.icons_panel
             && panel.content.wl_surface() == surface
         {
@@ -418,14 +481,154 @@ impl App {
         }
     }
 
-    fn open(&self, paths: Vec<PathBuf>) {
-        if !paths.is_empty() {
-            let terminal = self.config.programs.terminal.clone();
-            self.ask(Request::Open { paths, terminal });
+    fn draw_menu(&mut self) {
+        let Some(open) = &mut self.menu else {
+            return;
+        };
+        let content = &mut open.panel.content;
+        if !open.dirty || !content.ready() {
+            return;
+        }
+        open.dirty = false;
+        let (width, height) = content.size();
+        let size = (width as i32, height as i32);
+        let node = open.menu.view(size, &self.skin, |row| row, |_| None, NO_ROW);
+        let scene = Scene::new(node, (width as f32, height as f32), &mut self.fonts, open.pointer);
+        if let Err(error) = content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
+            warn!(%error, "no se pudo dibujar el menú");
         }
     }
 
+    /// Abre el menú de lo que hay bajo `at`, en el monitor de los íconos.
+    fn open_menu(&mut self, target: Option<usize>, at: (f64, f64)) {
+        self.menu = None;
+        self.dirty = true;
+        let selected = self.icons.context(target);
+        let (Some(folder), Some((output, icons))) = (&self.folder, &self.icons_panel) else {
+            return;
+        };
+        let (menu, actions) = menu::build(selected, folder, &self.texts);
+        let (width, height) = menu.size(&self.skin, &mut self.fonts);
+        let room = icons.content.size();
+        let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
+        let (left, top) = (place(at.0, width, room.0), place(at.1, height, room.1));
+        let panel = self.panel(output, Layer::Top, "wlwm-menu");
+        panel.layer.set_anchor(Anchor::TOP | Anchor::LEFT);
+        panel.layer.set_margin(top, 0, 0, left);
+        panel.layer.set_size(width as u32, height as u32);
+        panel
+            .layer
+            .set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        panel.layer.commit();
+        self.menu = Some(OpenMenu {
+            menu,
+            actions,
+            panel,
+            dirty: true,
+            pointer: None,
+        });
+    }
+
+    fn choose(&mut self, row: usize) {
+        let action = self.menu.as_ref().and_then(|open| open.actions.get(row)).cloned();
+        match action {
+            Some(Action::Refresh) => self.scan(),
+            Some(Action::NewFolder(folder)) => {
+                let name = self.texts.new_folder.clone();
+                self.ask(Request::NewFolder { folder, name });
+            }
+            Some(action) => self.start(action),
+            None => return,
+        }
+        // Después de pedir el permiso: sin el teclado no se obtiene.
+        self.menu = None;
+    }
+
+    fn menu_key(&mut self, key: Keysym) {
+        let Some(open) = &mut self.menu else {
+            return;
+        };
+        open.dirty = true;
+        match key {
+            Keysym::Up => open.menu.step(false),
+            Keysym::Down | Keysym::Tab => open.menu.step(true),
+            Keysym::Escape => self.menu = None,
+            Keysym::Return | Keysym::KP_Enter => {
+                if let Some(row) = open.menu.selected {
+                    self.choose(row);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Abre algo con permiso para pasar al frente.
+    fn start(&mut self, action: Action) {
+        let (Some(activation), Some(seat)) = (&self.activation, self.seats.seats().next()) else {
+            return self.start_now(action, None);
+        };
+        self.starting.push_back(action);
+        let request = RequestData {
+            app_id: None,
+            seat_and_serial: Some((seat, self.serial)),
+            surface: None,
+            udata: (),
+        };
+        activation.request_token(&self.qh, request);
+    }
+
+    fn start_now(&self, action: Action, token: Option<String>) {
+        let how = How {
+            terminal: self.config.programs.terminal.clone(),
+            token,
+        };
+        match action {
+            Action::Open(paths) => self.ask(Request::Open { paths, how }),
+            Action::Terminal(folder) => self.ask(Request::Terminal { folder, how }),
+            Action::Refresh | Action::NewFolder(_) => {}
+        }
+    }
+
+    fn open(&mut self, paths: Vec<PathBuf>) {
+        if !paths.is_empty() {
+            self.start(Action::Open(paths));
+        }
+    }
+
+    /// Verdadero si el evento era para el menú.
+    fn menu_pointer(&mut self, event: &PointerEvent) -> bool {
+        let Some(open) = &mut self.menu else {
+            return false;
+        };
+        let here = open.panel.content.wl_surface() == &event.surface;
+        match event.kind {
+            PointerEventKind::Press { .. } if !here => {
+                self.menu = None;
+                return false;
+            }
+            _ if !here => return false,
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                open.pointer = Some(event.position);
+                open.dirty = true;
+            }
+            PointerEventKind::Leave { .. } => {
+                open.pointer = None;
+                open.dirty = true;
+            }
+            PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
+                if let Some(row) = open.panel.content.scene().at(event.position).copied() {
+                    self.choose(row);
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
     fn key(&mut self, key: Keysym) {
+        if self.menu.is_some() {
+            return self.menu_key(key);
+        }
         let Some((_, panel)) = &self.icons_panel else {
             return;
         };
@@ -469,7 +672,8 @@ impl CompositorHandler for App {
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
         let icons = self.icons_panel.iter_mut().map(|(_, panel)| panel);
         let wallpapers = self.screens.iter_mut().map(|screen| &mut screen.wallpaper);
-        for panel in icons.chain(wallpapers) {
+        let menu = self.menu.iter_mut().map(|open| &mut open.panel);
+        for panel in icons.chain(wallpapers).chain(menu) {
             if panel.content.wl_surface() == surface {
                 panel.content.frame_done();
             }
@@ -509,6 +713,7 @@ impl OutputHandler for App {
 impl LayerShellHandler for App {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         // Se fue el monitor.
+        self.menu.take_if(|open| open.panel.layer == *layer);
         self.screens.retain(|screen| screen.wallpaper.layer != *layer);
         if self
             .icons_panel
@@ -609,6 +814,12 @@ impl PointerHandler for App {
             {
                 shape.set_shape(serial, Shape::Default);
             }
+            if let PointerEventKind::Press { serial, .. } = event.kind {
+                self.serial = serial;
+            }
+            if self.menu_pointer(event) {
+                continue;
+            }
             let Some((_, panel)) = &self.icons_panel else {
                 continue;
             };
@@ -627,6 +838,10 @@ impl PointerHandler for App {
                     let paths = self.icons.press(target, at, time, self.modifiers, delay);
                     self.dirty = true;
                     self.open(paths);
+                }
+                PointerEventKind::Press { button, .. } if button == BTN_RIGHT => {
+                    let target = scene.at(at).copied();
+                    self.open_menu(target, at);
                 }
                 PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
                     self.icons.release();
@@ -653,7 +868,15 @@ impl KeyboardHandler for App {
 
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: &WlSurface, _: u32) {}
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        serial: u32,
+        event: KeyEvent,
+    ) {
+        self.serial = serial;
         self.key(event.keysym);
     }
 
@@ -680,6 +903,17 @@ impl KeyboardHandler for App {
             ctrl: modifiers.ctrl,
             shift: modifiers.shift,
         };
+    }
+}
+
+impl ActivationHandler for App {
+    type RequestUdata = ();
+
+    fn new_token(&mut self, token: String, _: &RequestData<()>) {
+        // Los permisos llegan en el orden en que se piden.
+        if let Some(action) = self.starting.pop_front() {
+            self.start_now(action, Some(token));
+        }
     }
 }
 

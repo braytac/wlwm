@@ -1,0 +1,6 @@
+Usage: wlwm-desktop [--config FILE]
+
+Shows the wallpaper and the icons of the Desktop folder.
+
+  --config FILE  configuration; by default, ~/.config/wlwm/config.toml
+  -h, --help     shows this help

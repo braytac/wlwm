@@ -1,0 +1,6 @@
+Uso: wlwm-desktop [--config ARCHIVO]
+
+Muestra el fondo de pantalla y los íconos de la carpeta Escritorio.
+
+  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
+  -h, --help        muestra esta ayuda

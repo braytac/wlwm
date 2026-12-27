@@ -1,6 +1,7 @@
 //! Eventos de Wayland: monitores, superficies, puntero y teclado.
 
 use smithay_client_toolkit::{
+    activation::{ActivationHandler, RequestData},
     compositor::CompositorHandler,
     delegate_dispatch2, delegate_registry,
     dispatch2::Dispatch2,
@@ -63,6 +64,8 @@ pub struct Input {
     /// Superficie bajo el puntero, y dónde.
     pub pointer_at: Option<(WlSurface, (f64, f64))>,
     enter_serial: u32,
+    /// Última pulsación, que autoriza a pasar el foco a otro programa.
+    pub press_serial: u32,
     press: Option<Press>,
     /// Rueda que todavía no completó un paso.
     wheel: i32,
@@ -403,10 +406,10 @@ impl App {
         match &mut popup.content {
             Content::Hover(_) => {}
             Content::Menu(menu) => match key {
-                Some(Key::Up) => menu.step(false),
-                Some(Key::Down | Key::Tab) => menu.step(true),
+                Some(Key::Up) => menu.list.step(false),
+                Some(Key::Down | Key::Tab) => menu.list.step(true),
                 Some(Key::Enter) => {
-                    if let Some(index) = menu.selected {
+                    if let Some(index) = menu.list.selected {
                         self.act(Msg::MenuItem(index));
                     }
                 }
@@ -485,7 +488,10 @@ impl PointerHandler for App {
                         panel.dirty = true;
                     }
                 }
-                PointerEventKind::Press { button, .. } => self.pressed(surface, at, button),
+                PointerEventKind::Press { button, serial, .. } => {
+                    self.input.press_serial = serial;
+                    self.pressed(surface, at, button);
+                }
                 PointerEventKind::Release { button, .. } if button == BTN_LEFT => self.released(at),
                 PointerEventKind::Axis { vertical, .. } => self.wheel(surface, at, vertical),
                 _ => {}
@@ -509,7 +515,15 @@ impl KeyboardHandler for App {
 
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: &WlSurface, _: u32) {}
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        serial: u32,
+        event: KeyEvent,
+    ) {
+        self.input.press_serial = serial;
         self.key(&event);
     }
 
@@ -684,6 +698,17 @@ impl ToplevelHandler for App {
 
     fn toplevels_changed(&mut self) {
         self.refresh_tasks();
+    }
+}
+
+impl ActivationHandler for App {
+    type RequestUdata = ();
+
+    fn new_token(&mut self, token: String, _: &RequestData<()>) {
+        // Los permisos llegan en el orden en que se piden.
+        if let Some(start) = self.starting.pop_front() {
+            self.start_program(start, Some(token));
+        }
     }
 }
 

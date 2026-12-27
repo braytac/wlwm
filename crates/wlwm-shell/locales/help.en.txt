@@ -1,0 +1,6 @@
+Usage: wlwm-shell [--config FILE]
+
+Shows the taskbar and the start menu.
+
+  --config FILE  configuration; by default, ~/.config/wlwm/config.toml
+  -h, --help     shows this help

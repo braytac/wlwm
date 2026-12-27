@@ -43,6 +43,11 @@ impl Locale {
         Self { suffixes }
     }
 
+    /// Código del idioma, como `es`. Vacío si no hay ninguno.
+    pub fn language(&self) -> &str {
+        self.suffixes.last().map_or("", String::as_str)
+    }
+
     /// Valor de `key` en el mejor idioma disponible.
     pub(crate) fn pick<'a>(&self, group: &'a crate::ini::Group, key: &str) -> Option<&'a String> {
         self.suffixes

@@ -8,6 +8,7 @@
 mod draw;
 #[cfg(feature = "images")]
 pub mod image;
+pub mod menu;
 mod node;
 #[cfg(feature = "client")]
 mod surface;

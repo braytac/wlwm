@@ -2,6 +2,7 @@
 
 use jiff::ZonedDateTime;
 use serde::Deserialize;
+use wlwm_xdg::locale::Locale;
 
 const ES: &str = include_str!("../locales/es.toml");
 const EN: &str = include_str!("../locales/en.toml");
@@ -58,13 +59,12 @@ impl Texts {
                 .unwrap_or_default()
         };
         Self::new(
-            &value(&["LC_ALL", "LC_MESSAGES", "LANG"]),
+            Locale::from_env().language(),
             &value(&["LC_ALL", "LC_TIME", "LANG"]),
         )
     }
 
     pub fn new(language: &str, time: &str) -> Self {
-        let language = language.split(['_', '.', '@']).next().unwrap_or_default();
         let text = if language == "es" { ES } else { EN };
         // Los archivos van dentro del programa y una prueba los valida.
         let mut texts: Self = toml::from_str(text).unwrap_or_default();
@@ -93,8 +93,8 @@ mod tests {
         for text in [ES, EN] {
             toml::from_str::<Texts>(text).unwrap();
         }
-        assert_eq!(Texts::new("es_AR.UTF-8", "").bar.start, "Inicio");
-        assert_eq!(Texts::new("de_DE", "").bar.start, "Start");
+        assert_eq!(Texts::new("es", "").bar.start, "Inicio");
+        assert_eq!(Texts::new("de", "").bar.start, "Start");
     }
 
     #[test]

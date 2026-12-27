@@ -18,7 +18,7 @@ use wlwm_xdg::{
     dirs::Dirs,
     exec::{Context, Exec, Target},
     icons::Icons,
-    launch,
+    launch::{self, How},
     locale::Locale,
     matching,
     mime::{Defaults, Types},
@@ -41,23 +41,19 @@ pub enum Request {
         suggest: Option<Vec<String>>,
     },
     Icon(IconKey),
-    /// Abre una aplicación, o una de sus acciones.
-    Launch {
-        app: String,
-        action: Option<String>,
-        terminal: Vec<String>,
-    },
-    /// Abre una carpeta o un archivo con su programa.
-    OpenPath {
-        path: PathBuf,
-        terminal: Vec<String>,
-    },
-    /// Lo que se escribió en Ejecutar.
-    Run {
-        text: String,
-        terminal: Vec<String>,
-    },
+    /// Abre algo, con el comando de la terminal y el permiso para pasar al frente.
+    Start(Start, How),
     Save(Store),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Start {
+    /// Una aplicación, o una de sus acciones.
+    App { id: String, action: Option<String> },
+    /// Una carpeta o un archivo, con su programa.
+    Path(PathBuf),
+    /// Lo que se escribió en Ejecutar.
+    Typed(String),
 }
 
 pub enum Response {
@@ -140,29 +136,25 @@ impl Reader {
                 let image = self.icon(&key)?;
                 return Some(Response::Icon(key, image));
             }
-            Request::Launch {
-                app,
-                action,
-                terminal,
-            } => {
-                let entry = self.catalog.apps.get(&app)?;
+            Request::Start(Start::App { id, action }, how) => {
+                let entry = self.catalog.apps.get(&id)?;
                 let action = action.and_then(|id| entry.actions.iter().find(|action| action.id == id));
-                info!(app, action = action.map(|action| action.id.as_str()), "abriendo");
+                info!(id, action = action.map(|action| action.id.as_str()), "abriendo");
                 let result = match action {
-                    Some(action) => launch::open_action(entry, action, &terminal),
-                    None => launch::open(entry, &[], &terminal),
+                    Some(action) => launch::open_action(entry, action, &how),
+                    None => launch::open(entry, &[], &how),
                 };
                 if let Err(error) = result {
-                    warn!(app, %error, "no se pudo abrir");
+                    warn!(id, %error, "no se pudo abrir");
                 }
             }
-            Request::OpenPath { path, terminal } => {
-                if let Err(error) = self.open(Target::File(path), &terminal) {
+            Request::Start(Start::Path(path), how) => {
+                if let Err(error) = self.open(Target::File(path), &how) {
                     warn!(%error, "no se pudo abrir");
                 }
             }
-            Request::Run { text, terminal } => {
-                let result = self.run(&text, &terminal);
+            Request::Start(Start::Typed(text), how) => {
+                let result = self.run(&text, &how);
                 if let Err(error) = &result {
                     warn!(text, %error, "no se pudo ejecutar");
                 }
@@ -217,7 +209,7 @@ impl Reader {
         suggested
     }
 
-    fn open(&mut self, target: Target, terminal: &[String]) -> Result<(), launch::Error> {
+    fn open(&mut self, target: Target, how: &How) -> Result<(), launch::Error> {
         let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
         let mime = match &target {
             Target::File(path) => types.of(path),
@@ -228,15 +220,15 @@ impl Reader {
         };
         let app = Defaults::load(&self.dirs, DESKTOP).app_for(&mime, types, &self.catalog.apps);
         match app.and_then(|id| self.catalog.apps.get(&id)) {
-            Some(app) => launch::open(app, &[target], terminal),
+            Some(app) => launch::open(app, &[target], how),
             None => Err(launch::Error::NoApp(mime)),
         }
     }
 
-    fn run(&mut self, text: &str, terminal: &[String]) -> Result<(), launch::Error> {
+    fn run(&mut self, text: &str, how: &How) -> Result<(), launch::Error> {
         match interpret(text, &self.dirs.home) {
-            Some(Typed::Target(target)) => self.open(target, terminal),
-            Some(Typed::Command(command)) => launch::spawn(&command, None),
+            Some(Typed::Target(target)) => self.open(target, how),
+            Some(Typed::Command(command)) => launch::spawn(&command, None, how.token.as_deref()),
             None => Err(launch::Error::NoApp(text.to_owned())),
         }
     }

@@ -1,0 +1,9 @@
+Usage: wlwm [--config FILE] [--socket NAME] [-- PROGRAM [ARGUMENTS...]]
+
+From a virtual terminal, starts the graphical session. Built with dev-winit and run from
+another desktop, it opens inside a window.
+
+  --config FILE  configuration; by default, ~/.config/wlwm/config.toml
+  --socket NAME  Wayland socket name; by default, the first free one
+  -- PROGRAM     program to run inside the compositor
+  -h, --help     shows this help

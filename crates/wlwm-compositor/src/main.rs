@@ -7,17 +7,15 @@ use tracing_subscriber::EnvFilter;
 use wlwm_compositor::{Wlwm, drm};
 use wlwm_config::{ColorMode, Config, Watcher};
 use wlwm_theme::{Mode, Skin};
+use wlwm_xdg::locale::Locale;
 
-const USAGE: &str = "\
-Uso: wlwm [--config ARCHIVO] [--socket NOMBRE] [-- PROGRAMA [ARGUMENTOS...]]
-
-Desde una terminal virtual, abre la sesión gráfica. Compilado con dev-winit y desde otro
-escritorio, se abre dentro de una ventana.
-
-  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
-  --socket NOMBRE   nombre del socket Wayland; por defecto, el primero libre
-  -- PROGRAMA       programa que se abre dentro del compositor
-  -h, --help        muestra esta ayuda";
+/// Ayuda en el idioma de la sesión.
+fn help() -> &'static str {
+    match Locale::from_env().language() {
+        "es" => include_str!("../locales/help.es.txt"),
+        _ => include_str!("../locales/help.en.txt"),
+    }
+}
 
 #[derive(Debug, Default, PartialEq)]
 struct Options {
@@ -34,17 +32,17 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Options> {
             "-h" | "--help" => options.help = true,
             "--config" => match args.next() {
                 Some(path) => options.config = Some(path.into()),
-                None => bail!("falta el archivo después de --config"),
+                None => bail!("{arg}\n\n{}", help()),
             },
             "--socket" => match args.next() {
                 Some(name) => options.socket = Some(name),
-                None => bail!("falta el nombre después de --socket"),
+                None => bail!("{arg}\n\n{}", help()),
             },
             "--" => {
                 options.command = args.collect();
                 break;
             }
-            other => bail!("opción desconocida: {other}\n\n{USAGE}"),
+            other => bail!("{other}\n\n{}", help()),
         }
     }
     Ok(options)
@@ -53,7 +51,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Options> {
 fn main() -> anyhow::Result<()> {
     let options = parse(std::env::args().skip(1))?;
     if options.help {
-        println!("{USAGE}");
+        print!("{}", help());
         return Ok(());
     }
     let filter = EnvFilter::try_from_default_env()
