@@ -23,31 +23,47 @@ pub struct State<'a> {
     pub dragged: Option<(&'a str, f32)>,
 }
 
-/// Dónde empieza el primer botón de programa y cuánto mide cada uno, en una barra de `width`.
-pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> (f32, f32) {
+/// Lugar de los botones de programas.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Places {
+    /// Dónde empieza el primero.
+    pub first: f32,
+    pub width: f32,
+    /// Del comienzo de uno al del siguiente.
+    pub step: f32,
+}
+
+/// Reparte `count` botones de programas en una barra de `width`.
+pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> Places {
     let metrics = &ctx.skin.taskbar;
     let fixed = 1 + i32::from(config.search) + i32::from(config.task_view);
-    let before = fixed * metrics.button_width;
+    let before = fixed * metrics.button_width + metrics.task_margin;
     let after = metrics.clock_width + metrics.show_desktop_width;
     let room = (width - before - after).max(0);
     let least = metrics.icon_size + 2 * LEAST_MARGIN;
     let button = match i32::try_from(count) {
-        Ok(count) if count > 0 => (room / count).clamp(least, metrics.button_width.max(least)),
+        Ok(count) if count > 0 => {
+            (room / count - metrics.task_gap).clamp(least, metrics.button_width.max(least))
+        }
         _ => metrics.button_width,
     };
-    let used = before + button * count as i32;
+    let used = before + (button + metrics.task_gap) * count as i32;
     let left = match metrics.alignment {
         Alignment::Left => 0,
         Alignment::Center => ((width - used) / 2).clamp(0, (width - after - used).max(0)),
     };
-    ((left + before) as f32, button as f32)
+    Places {
+        first: (left + before) as f32,
+        width: button as f32,
+        step: (button + metrics.task_gap) as f32,
+    }
 }
 
 pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     let metrics = ctx.skin.taskbar;
     let colors = ctx.skin.colors;
     let (height, side) = (metrics.height as f32, metrics.button_width as f32);
-    let (first, button) = places(width, state.tasks.len(), ctx, state.config);
+    let places = places(width, state.tasks.len(), ctx, state.config);
     let limit = (width - metrics.clock_width - metrics.show_desktop_width) as f32;
     let mut children = Vec::new();
 
@@ -58,7 +74,7 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     if state.config.task_view {
         system.push((Symbol::TaskView, Msg::TaskView, false));
     }
-    let mut x = first - side * system.len() as f32;
+    let mut x = places.first - metrics.task_margin as f32 - side * system.len() as f32;
     for (symbol, msg, open) in system {
         let icon = ctx.symbol(symbol, 16, colors.taskbar_text);
         let mut node = area(
@@ -78,11 +94,13 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
 
     let mut dragged = None;
     for (index, task) in state.tasks.iter().enumerate() {
-        let x = first + button * index as f32;
-        if x + button > limit {
+        let x = places.first + places.step * index as f32;
+        if x + places.width > limit {
             break;
         }
-        let node = task_button(task, button, ctx);
+        // Con el menú abierto, ninguna ventana se muestra en uso.
+        let active = task.active() && !state.start_open;
+        let node = task_button(task, active, places.width, ctx);
         match state.dragged {
             Some((key, shift)) if key == task.key => dragged = Some(((x + shift, 0.0), node)),
             _ => children.push(((x, 0.0), node)),
@@ -115,14 +133,13 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     area(width as f32, height, children).style(fill(colors.taskbar_background))
 }
 
-fn task_button(task: &Task, width: f32, ctx: &mut Ctx) -> Node<Msg> {
+fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg> {
     let metrics = ctx.skin.taskbar;
     let colors = ctx.skin.colors;
     let (height, size) = (metrics.height as f32, metrics.icon_size as f32);
     let icon = ctx.app_icon(task.known.then_some(&task.key), metrics.icon_size);
     let mut children = vec![(((width - size) / 2.0, (height - size) / 2.0), icon)];
 
-    let active = task.active();
     if !task.windows.is_empty() {
         let mark = metrics.indicator;
         let length = if active {

@@ -492,7 +492,14 @@ impl App {
         open.dirty = false;
         let (width, height) = content.size();
         let size = (width as i32, height as i32);
-        let node = open.menu.view(size, &self.skin, |row| row, |_| None, NO_ROW);
+        let node = open.menu.view(
+            size,
+            &self.skin.context_menu,
+            &self.skin.colors,
+            |row| row,
+            |_| None,
+            NO_ROW,
+        );
         let scene = Scene::new(node, (width as f32, height as f32), &mut self.fonts, open.pointer);
         if let Err(error) = content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
             warn!(%error, "no se pudo dibujar el menú");
@@ -508,7 +515,7 @@ impl App {
             return;
         };
         let (menu, actions) = menu::build(selected, folder, &self.texts);
-        let (width, height) = menu.size(&self.skin, &mut self.fonts);
+        let (width, height) = menu.size(&self.skin.context_menu, &mut self.fonts);
         let room = icons.content.size();
         let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
         let (left, top) = (place(at.0, width, room.0), place(at.1, height, room.1));

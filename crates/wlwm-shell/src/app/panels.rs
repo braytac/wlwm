@@ -239,7 +239,7 @@ impl App {
     pub fn open_menu(&mut self, menu: Menu, output: &WlOutput, at: (i32, i32), above: bool) {
         self.close_menu();
         self.stop_hovering();
-        let size = menu.list.size(&self.model.skin, &mut self.fonts);
+        let size = menu.list.size(&self.model.skin.panel_menu, &mut self.fonts);
         let room = self.room(output);
         let y = if above { at.1.min(room.1) - size.1 } else { at.1 };
         let x = at.0.min(room.0 - size.0).max(0);

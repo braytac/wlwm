@@ -200,7 +200,7 @@ impl Tiles {
                 tiles.push(Placed { group, tile, rect });
                 rows = rows.max(row + span(sizes[tile]).1);
             }
-            bottoms[column] = top + rows as i32 * cell;
+            bottoms[column] = top + (rows as i32 * cell - options.tile.gap).max(0);
         }
         let bottom = bottoms.into_iter().max().unwrap_or(0) + options.group_gap;
         (tiles, headers, bottom as f32)
@@ -225,6 +225,9 @@ impl Tiles {
         let first = (self.list_offset / row_height).floor() as usize;
         let count = (view / row_height).ceil() as usize + 1;
         let label = |content: &str| Label::new(content, colors.panel_text);
+        // Las letras van centradas sobre la columna de íconos.
+        let size = options.icon_size as f32;
+        let letter_label = |letter: char| label(&letter.to_string()).align(Align::Center);
         let mut children = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(first).take(count) {
             let node = match row {
@@ -239,12 +242,11 @@ impl Tiles {
                 Row::Letter(letter) => area(
                     width,
                     row_height,
-                    vec![((18.0, 2.0), text(label(&letter.to_string()), 40.0, row_height))],
+                    vec![((16.0, 2.0), text(letter_label(*letter), size, row_height))],
                 )
                 .hover(fill(colors.row_hover))
                 .on(Msg::Start(StartMsg::Letters)),
                 Row::App(id) => {
-                    let size = options.icon_size as f32;
                     let name = catalog.apps.get(id).map_or("", |entry| entry.name.as_str());
                     let icon = ctx.app_icon(Some(id), options.icon_size);
                     area(
@@ -332,6 +334,10 @@ impl Tiles {
         let colors = ctx.skin.colors;
         let store = ctx.store;
         let (tiles, headers, total) = self.place(width, &store.groups);
+        let pointer = ctx.pointer.map(|(x, y)| {
+            let left = f64::from(self.options.tiles_left);
+            (x - left, y + f64::from(self.tiles_offset))
+        });
         let mut children = Vec::new();
         for (index, (group, rect)) in store.groups.iter().zip(headers).enumerate() {
             let header = match &self.renaming {
@@ -346,12 +352,15 @@ impl Tiles {
                 .style(outline(colors.accent)),
                 _ => {
                     // Sin nombre, la invitación a ponerlo aparece solo con el puntero encima.
-                    let (name, color) = if group.name.is_empty() {
-                        (&ctx.texts.start.group_name, colors.panel_text_secondary)
-                    } else {
-                        (&group.name, colors.panel_text)
+                    let hovered = pointer.is_some_and(|(x, y)| {
+                        (rect.x..rect.x + rect.width).contains(&(x as f32))
+                            && (rect.y..rect.y + 28.0).contains(&(y as f32))
+                    });
+                    let (name, color) = match group.name.as_str() {
+                        "" if hovered => (ctx.texts.start.group_name.as_str(), colors.panel_text_secondary),
+                        name => (name, colors.panel_text),
                     };
-                    let label = Label::new(name.as_str(), color);
+                    let label = Label::new(name, color);
                     area(
                         rect.width,
                         28.0,
@@ -481,7 +490,8 @@ impl Tiles {
         let colors = ctx.skin.colors;
         let texts = &ctx.texts.start;
         let (width, height) = (width as f32, height as f32);
-        let list = (width * 0.44).round();
+        // El ancho de Windows, o su proporción si el menú es más angosto.
+        let list = (width * 0.44).round().min(343.0);
         let box_height = 40.0;
         let mut children = Vec::new();
         let header = |content: &str| Label::new(content, colors.panel_text).bold();
@@ -1063,13 +1073,12 @@ fn span(size: TileSize) -> (usize, usize) {
 }
 
 /// Columna y fila de cada mosaico: el primer hueco en el que entra. Los medianos y anchos van
-/// alineados de a dos, como en Windows.
+/// alineados de a dos, y cuatro chicos seguidos ocupan el lugar de un mediano, como en Windows.
 fn pack(sizes: &[TileSize]) -> Vec<(usize, usize)> {
     let mut used: Vec<[bool; COLUMNS]> = Vec::new();
     let mut places = Vec::with_capacity(sizes.len());
     for size in sizes {
         let (width, height) = span(*size);
-        let step = height;
         let free = |used: &[[bool; COLUMNS]], column: usize, row: usize| {
             (row..row + height).all(|y| {
                 used.get(y)
@@ -1077,13 +1086,14 @@ fn pack(sizes: &[TileSize]) -> Vec<(usize, usize)> {
             })
         };
         // Siempre hay lugar: abajo de todo está vacío.
+        let inside: &[(usize, usize)] = match size {
+            TileSize::Small => &[(0, 0), (1, 0), (0, 1), (1, 1)],
+            TileSize::Medium | TileSize::Wide => &[(0, 0)],
+        };
         let place = (0..)
-            .step_by(step)
-            .flat_map(|row| {
-                (0..=COLUMNS - width)
-                    .step_by(step)
-                    .map(move |column| (column, row))
-            })
+            .step_by(2)
+            .flat_map(|row| (0..=COLUMNS - width).step_by(2).map(move |column| (column, row)))
+            .flat_map(|(column, row)| inside.iter().map(move |(x, y)| (column + x, row + y)))
             .find(|(column, row)| free(&used, *column, *row))
             .unwrap_or_default();
         let (column, row) = place;
@@ -1264,7 +1274,7 @@ mod tests {
         use TileSize::{Medium, Small, Wide};
         assert_eq!(
             pack(&[Medium, Wide, Small, Small, Medium, Small, Small, Small]),
-            [(0, 0), (2, 0), (0, 2), (1, 2), (2, 2), (4, 2), (5, 2), (0, 3)]
+            [(0, 0), (2, 0), (0, 2), (1, 2), (2, 2), (0, 3), (1, 3), (4, 2)]
         );
         assert_eq!(pack(&[Wide, Wide, Medium]), [(0, 0), (0, 2), (4, 0)]);
     }

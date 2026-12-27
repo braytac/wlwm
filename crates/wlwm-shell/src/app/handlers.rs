@@ -316,7 +316,7 @@ impl App {
             return;
         };
         let ctx = self.model.ctx();
-        let (_, button) = bar::places(width as i32, self.tasks.len(), &ctx, &self.config.taskbar);
+        let button = bar::places(width as i32, self.tasks.len(), &ctx, &self.config.taskbar).step;
         let steps = (shift / f64::from(button)).round() as isize;
         let Some(from) = self.tasks.iter().position(|task| task.key == key) else {
             return;

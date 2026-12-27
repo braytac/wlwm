@@ -68,6 +68,8 @@ pub struct Skin {
     pub icons: Icons,
     pub window: Window,
     pub context_menu: ContextMenu,
+    /// Los de la barra y el menú inicio.
+    pub panel_menu: ContextMenu,
     pub overview: Overview,
     pub desktop: Desktop,
     pub taskbar: Taskbar,
@@ -109,6 +111,10 @@ pub struct ContextMenu {
     pub padding_y: i32,
     pub separator_height: i32,
     pub text_margin: i32,
+    /// Espacio antes del ícono de una fila.
+    pub icon_margin: i32,
+    /// Lo que se achica por lado el fondo de la fila elegida, a lo ancho y a lo alto.
+    pub inset: (i32, i32),
 }
 
 /// Alt+Tab y vista de tareas.
@@ -142,6 +148,10 @@ pub struct Desktop {
 pub struct Taskbar {
     pub height: i32,
     pub button_width: i32,
+    /// Entre los botones del sistema y los de programas.
+    pub task_margin: i32,
+    /// Entre un botón de programa y otro.
+    pub task_gap: i32,
     pub icon_size: i32,
     pub alignment: Alignment,
     pub indicator: Indicator,
@@ -337,6 +347,7 @@ impl Skin {
             icons: field(&mut table, "icons")?,
             window: field(&mut table, "window")?,
             context_menu: field(&mut table, "context_menu")?,
+            panel_menu: field(&mut table, "panel_menu")?,
             overview: field(&mut table, "overview")?,
             desktop: field(&mut table, "desktop")?,
             taskbar: field(&mut table, "taskbar")?,
@@ -361,6 +372,7 @@ impl Skin {
 
     fn validate(&self) -> Result<(), String> {
         let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
+        let panel = &self.panel_menu;
         let bar = &self.taskbar;
         for (name, value, least) in [
             ("window.titlebar_height", window.titlebar_height, 8),
@@ -379,12 +391,23 @@ impl Skin {
             ("context_menu.padding_y", menu.padding_y, 0),
             ("context_menu.separator_height", menu.separator_height, 1),
             ("context_menu.text_margin", menu.text_margin, 0),
+            ("context_menu.icon_margin", menu.icon_margin, 0),
+            ("context_menu.inset", menu.inset.0.min(menu.inset.1), 0),
+            ("panel_menu.width", panel.width, 32),
+            ("panel_menu.row_height", panel.row_height, 8),
+            ("panel_menu.padding_y", panel.padding_y, 0),
+            ("panel_menu.separator_height", panel.separator_height, 1),
+            ("panel_menu.text_margin", panel.text_margin, 0),
+            ("panel_menu.icon_margin", panel.icon_margin, 0),
+            ("panel_menu.inset", panel.inset.0.min(panel.inset.1), 0),
             ("desktop.cell_width", desktop.cell_width, 16),
             ("desktop.cell_height", desktop.cell_height, 16),
             ("desktop.icon_size", desktop.icon_size, 8),
             ("desktop.label_lines", desktop.label_lines, 1),
             ("taskbar.height", bar.height, 8),
             ("taskbar.button_width", bar.button_width, 8),
+            ("taskbar.task_margin", bar.task_margin, 0),
+            ("taskbar.task_gap", bar.task_gap, 0),
             ("taskbar.icon_size", bar.icon_size, 8),
             ("taskbar.indicator.open_width", bar.indicator.open_width, 0),
             ("taskbar.indicator.active_width", bar.indicator.active_width, 0),

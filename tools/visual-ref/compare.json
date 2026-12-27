@@ -1,0 +1,44 @@
+[
+ {"image": "dark.png", "reference": "win10/dark/start-context.jpeg",
+  "edges": [
+   {"name": "menú: arriba", "axis": "y", "line": [235, 300], "at": [78], "tol": 1},
+   {"name": "menú: derecha", "axis": "x", "line": [600, 700], "at": [648]},
+   {"name": "barra: arriba", "axis": "y", "line": [700, 1000], "at": [718]},
+   {"name": "botón inicio: derecha", "axis": "x", "line": [722, 728], "at": [48]},
+   {"name": "mosaicos medianos y anchos, x", "axis": "x", "line": [129, 133], "at": [324, 424, 428, 632]},
+   {"name": "mosaicos y grupos, y", "axis": "y", "line": [327, 331], "at": [127, 227, 231, 331, 371, 471]},
+   {"name": "mosaicos chicos, x", "axis": "x", "line": [373, 377], "at": [428, 476, 480, 528]},
+   {"name": "mosaicos chicos, y", "axis": "y", "line": [430, 434], "at": [371, 419, 423, 471]},
+   {"name": "marcas de abierto, x", "axis": "x", "line": [756, 758], "at": [151, 191, 200, 240]},
+   {"name": "marca de abierto, y", "axis": "y", "line": [157, 185], "at": [756]}],
+  "colors": [
+   {"name": "marca de abierto", "rect": [156, 757, 186, 758]},
+   {"name": "fondo del menú", "rect": [240, 100, 310, 700]},
+   {"name": "fondo de la barra", "rect": [600, 722, 1000, 754]},
+   {"name": "botón inicio, abierto", "rect": [3, 721, 12, 755]}]},
+ {"image": "dark-menu.png", "reference": "win10/dark/start-context.jpeg",
+  "edges": [
+   {"name": "menú contextual: ancho", "axis": "x", "line": [331, 336], "at": [577, 835]},
+   {"name": "fila elegida, y", "axis": "y", "line": [770, 800], "at": [392, 422], "mine": {"at": [360, 390], "line": [770, 800]}}]},
+ {"image": "light.png", "reference": "win10/light/start.jpeg",
+  "edges": [
+   {"name": "menú: arriba", "axis": "y", "line": [235, 300], "at": [168]},
+   {"name": "menú: derecha", "axis": "x", "line": [600, 700], "at": [972]},
+   {"name": "mosaicos, x", "axis": "x", "line": [219, 226], "at": [324, 424, 428, 528, 532, 632, 648, 748, 752, 852, 856, 956]},
+   {"name": "mosaicos, y", "axis": "y", "line": [326, 331], "at": [217, 317, 321, 421, 425, 525, 529, 629]},
+   {"name": "marca de abierto, x", "axis": "x", "line": [818, 820], "at": [55, 95], "mine": {"at": [151, 191]}},
+   {"name": "marca de abierto, y", "axis": "y", "line": [60, 90], "at": [818], "mine": {"at": [818], "line": [157, 185]}}],
+  "colors": [
+   {"name": "marca de abierto", "rect": [60, 818, 90, 820], "mine": [156, 818, 186, 820]},
+   {"name": "fondo del menú", "rect": [660, 330, 960, 760]},
+   {"name": "fondo de la barra", "rect": [850, 784, 1015, 816]},
+   {"name": "mosaico", "rect": [326, 220, 422, 240]}]},
+ {"image": "light-menu.png", "reference": "win10/light/start-context.jpeg",
+  "edges": [
+   {"name": "menú contextual: ancho", "axis": "x", "line": [240, 246], "at": [372, 629], "tol": 1, "mine": {"at": [372, 630], "line": [392, 397]}},
+   {"name": "fila elegida, y", "axis": "y", "line": [540, 560], "at": [303, 333], "mine": {"at": [423, 453], "line": [600, 620]}}]},
+ {"image": "dark-search.png", "reference": "win10/dark/search.jpeg",
+  "colors": [
+   {"name": "fondo de la búsqueda", "rect": [200, 180, 340, 210], "mine": [150, 222, 280, 244]},
+   {"name": "tarjeta del resultado", "rect": [380, 80, 500, 230], "mine": [320, 140, 420, 290]}]}
+]

@@ -1,6 +1,6 @@
 //! Menú contextual: filas con ícono y texto, elegidas con el puntero o el teclado.
 
-use wlwm_theme::Skin;
+use wlwm_theme::{Color, Colors, ContextMenu};
 
 use crate::{Border, Fonts, Label, Length, Node, Style};
 
@@ -37,13 +37,15 @@ impl Menu {
         }
     }
 
-    pub fn size(&self, skin: &Skin, fonts: &mut Fonts) -> (i32, i32) {
-        let metrics = &skin.context_menu;
-        let color = skin.colors.menu_text;
+    pub fn size(&self, metrics: &ContextMenu, fonts: &mut Fonts) -> (i32, i32) {
         let widest = self
             .rows
             .iter()
-            .map(|row| fonts.measure(&Label::new(row.label.as_str(), color), 400.0).0 as i32)
+            .map(|row| {
+                fonts
+                    .measure(&Label::new(row.label.as_str(), Color::rgb(0, 0, 0)), 400.0)
+                    .0 as i32
+            })
             .max()
             .unwrap_or(0);
         let separators = self.rows.iter().filter(|row| row.separated).count() as i32;
@@ -57,13 +59,12 @@ impl Menu {
     pub fn view<M>(
         &self,
         (width, height): (i32, i32),
-        skin: &Skin,
+        metrics: &ContextMenu,
+        colors: &Colors,
         message: impl Fn(usize) -> M,
         mut icon: impl FnMut(usize) -> Option<Node<M>>,
         nothing: M,
     ) -> Node<M> {
-        let metrics = skin.context_menu;
-        let colors = skin.colors;
         let fill = |color| Style {
             fill: Some(color),
             border: None,
@@ -72,29 +73,33 @@ impl Menu {
             node.width(Length::Fixed(width)).height(Length::Fixed(height))
         };
         let (tall, margin) = (metrics.row_height as f32, metrics.text_margin as f32);
-        let inner = width as f32 - 2.0;
+        let inset = (metrics.inset.0 as f32, metrics.inset.1 as f32);
+        let inner = (width as f32 - 2.0 * inset.0, tall - 2.0 * inset.1);
         let mut y = metrics.padding_y as f32;
         let mut children = Vec::new();
         for (index, row) in self.rows.iter().enumerate() {
             if row.separated {
                 let gap = metrics.separator_height as f32;
-                let line = Node::space(inner - margin, 1.0).style(fill(colors.menu_border));
+                let line = Node::space(width as f32 - margin - 1.0, 1.0).style(fill(colors.menu_border));
                 children.push(((margin, y + (gap / 2.0).floor()), line));
                 y += gap;
             }
             let label = Node::label(Label::new(row.label.as_str(), colors.menu_text));
-            let mut parts = vec![((margin - 1.0, 0.0), sized(label, inner - margin, tall))];
+            let mut parts = vec![(
+                (margin - inset.0, 0.0),
+                sized(label, inner.0 + inset.0 - margin, inner.1),
+            )];
             if let Some(icon) = icon(index) {
-                let place = (((margin - ICON) / 2.0).floor(), (tall - ICON) / 2.0);
+                let place = (metrics.icon_margin as f32 - inset.0, (inner.1 - ICON) / 2.0);
                 parts.push((place, icon));
             }
-            let mut node = sized(Node::stack(parts), inner, tall)
+            let mut node = sized(Node::stack(parts), inner.0, inner.1)
                 .hover(fill(colors.menu_row_hover))
                 .on(message(index));
             if self.selected == Some(index) {
                 node = node.style(fill(colors.menu_row_hover));
             }
-            children.push(((1.0, y), node));
+            children.push(((inset.0, y + inset.1), node));
             y += tall;
         }
         sized(Node::stack(children), width as f32, height as f32)

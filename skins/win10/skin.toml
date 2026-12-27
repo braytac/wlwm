@@ -17,6 +17,8 @@ theme = ["Windows-10-Icons", "Adwaita"] # el primero es el de winlook-xfce
 [taskbar]
 height = 40
 button_width = 48
+task_margin = 3
+task_gap = 1
 icon_size = 24
 alignment = "left"
 indicator = { open_width = 40, active_width = 48, height = 2 }
@@ -33,7 +35,7 @@ rail_open_width = 256
 list_width = 260
 list_top = 7
 row_height = 36
-icon_size = 32
+icon_size = 24                          # 20H2; en 19H1, 32 con una placa de color
 tile = { small = 48, medium = 100, wide = 204, gap = 4 }
 tiles_left = 324
 tiles_top = 9
@@ -86,6 +88,17 @@ row_height = 24                         # Win10online
 padding_y = 5                           # Win10online
 separator_height = 9                    # propio
 text_margin = 32                        # propio
+icon_margin = 8                         # propio
+inset = [1, 0]                          # propio
+
+[panel_menu]
+width = 258
+row_height = 32
+padding_y = 6
+separator_height = 9                    # propio
+text_margin = 43
+icon_margin = 15
+inset = [2, 1]
 
 [colors.dark]
 accent = "#0063b1"
@@ -129,7 +142,7 @@ panel_border = "#434343"                # propio
 row_hover = "#ffffff1a"                 # propio; Win10online usa #ffffff33
 row_selected = "#0063b180"              # propio
 rail_background = "#2b2b2b"
-tile_background = "accent"
+tile_background = "#ffffff1a"           # 20H2; en 19H1, el color de acento
 tile_text = "#ffffff"
 tile_border_hover = "#ffffffb3"         # propio
 

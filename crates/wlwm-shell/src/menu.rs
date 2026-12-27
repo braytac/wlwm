@@ -82,6 +82,9 @@ impl Menu {
             Icon::Symbol(symbol) => Some(ctx.symbol(*symbol, 16, skin.colors.menu_text)),
             Icon::App(id) => Some(ctx.app_icon(Some(id), 16)),
         };
-        self.list.view(size, skin, Msg::MenuItem, icon, Msg::Nothing)
+        let mut colors = skin.colors;
+        colors.menu_border = colors.panel_border;
+        self.list
+            .view(size, &skin.panel_menu, &colors, Msg::MenuItem, icon, Msg::Nothing)
     }
 }
