@@ -236,9 +236,11 @@ impl App {
         let ctx = self.model.ctx();
         let calendar = ctx.skin.calendar.height;
         // Las notificaciones van arriba del calendario.
+        let above = ctx.skin.notification_center.map_or(margin, |center| center.gap);
+        let above = room.1 - margin - calendar - above;
         let (free, floor) = match flyout.kind {
             Kind::Center => (room.1, room.1),
-            Kind::Notices => (room.1 - calendar - 3 * margin, room.1 - calendar - 2 * margin),
+            Kind::Notices => (above - margin, above),
             _ => (room.1 - 2 * margin, room.1 - margin),
         };
         let size = flyout.size((room.0 - 2 * margin, free.max(1)), &ctx, &mut self.fonts);

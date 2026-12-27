@@ -335,6 +335,8 @@ pub struct QuickButton {
 #[serde(deny_unknown_fields)]
 pub struct NotificationCenter {
     pub width: i32,
+    /// Hasta el calendario, que va abajo.
+    pub gap: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -410,6 +412,8 @@ pub struct Notification {
     pub line: i32,
     pub text_size: u16,
     pub button_height: i32,
+    /// Entre el texto y los botones.
+    pub button_margin: i32,
     pub button_gap: i32,
     /// Debajo de lo último.
     pub padding: i32,
@@ -683,6 +687,7 @@ impl Skin {
             ("notification.line", toast.line, 8),
             ("notification.text_size", toast.text_size.into(), 4),
             ("notification.button_height", toast.button_height, 16),
+            ("notification.button_margin", toast.button_margin, 0),
             ("notification.button_gap", toast.button_gap, 0),
             ("notification.padding", toast.padding, 0),
             ("on_screen_display.width", display.width, 40),
@@ -703,7 +708,10 @@ impl Skin {
             ]);
         }
         if let Some(center) = &self.notification_center {
-            sizes.push(("notification_center.width", center.width, 200));
+            sizes.extend([
+                ("notification_center.width", center.width, 200),
+                ("notification_center.gap", center.gap, 0),
+            ]);
         }
         if let Some(center) = &self.action_center {
             sizes.extend([

@@ -68,5 +68,51 @@
   "colors": [
    {"name": "fondo del menú", "rect": [330, 250, 590, 480], "mine": [330, 690, 590, 700]},
    {"name": "cuadro de búsqueda", "rect": [450, 26, 580, 50], "mine": [450, 150, 580, 174]},
-   {"name": "botón", "rect": [545, 98, 552, 102], "mine": [565, 221, 572, 225]}]}
+   {"name": "botón", "rect": [545, 98, 552, 102], "mine": [565, 221, 572, 225]}]},
+ {"image": "win10-dark-center.png", "reference": "win10/dark/action-center.jpeg",
+  "edges": [
+   {"name": "centro de actividades: izquierda", "axis": "x", "line": [470, 476], "at": [706]},
+   {"name": "mosaicos del centro, x", "axis": "x", "line": [470, 476], "at": [722, 810, 814, 902, 906, 994], "mine": {"at": [722, 810, 814, 902, 906, 994], "line": [492, 498]}},
+   {"name": "mosaicos del centro, alto", "axis": "y", "line": [775, 790], "at": [536, 600], "mine": {"at": [488, 552], "line": [775, 790]}},
+   {"name": "barra: arriba", "axis": "y", "line": [775, 790], "at": [604]}],
+  "colors": [
+   {"name": "mosaico encendido", "rect": [935, 540, 985, 546], "mine": [750, 490, 800, 496]}]},
+ {"image": "win10-dark-calendar.png", "reference": "win10/dark/calendar.jpeg",
+  "colors": [
+   {"name": "fondo del calendario", "rect": [660, 200, 1030, 212], "mine": [700, 540, 1030, 550]},
+   {"name": "día de hoy", "rect": [932, 297, 942, 327], "mine": [990, 716, 1000, 748]}]},
+ {"image": "win10-dark-toast-2x.png", "reference": "win10/dark/toast-2x.jpeg", "note": "200 %",
+  "edges": [
+   {"name": "notificación: costados", "axis": "x", "line": [390, 400], "at": [359, 1087]},
+   {"name": "notificación, y", "axis": "y", "line": [600, 630], "at": [324, 642]},
+   {"name": "botón de la notificación, y", "axis": "y", "line": [600, 630], "at": [546, 610]}]},
+ {"image": "win11-light-quick.png", "reference": "win11/light/quick-settings.jpeg",
+  "edges": [
+   {"name": "ajustes rápidos: costados", "axis": "x", "line": [95, 104], "at": [450, 808], "mine": {"at": [450, 808], "line": [240, 249]}},
+   {"name": "botones, x", "axis": "x", "line": [95, 104], "at": [474, 570, 583, 677, 691, 785], "mine": {"at": [474, 570, 582, 678, 691, 785], "line": [240, 249]}},
+   {"name": "botón, alto", "axis": "y", "line": [520, 532], "at": [62, 110], "mine": {"at": [200, 248], "line": [545, 560]}},
+   {"name": "ajustes rápidos: arriba al botón", "axis": "y", "line": [520, 532], "at": [38, 62], "mine": {"at": [176, 200], "line": [545, 560]}},
+   {"name": "volumen, pie, borde de abajo y barra", "axis": "y", "line": [690, 694], "at": [375, 379, 418, 466, 480]}],
+  "colors": [
+   {"name": "botón encendido", "rect": [480, 68, 510, 76], "mine": [480, 212, 510, 220]}]},
+ {"image": "win11-dark-quick.png", "reference": "win11/dark/quick-settings-21h2.jpeg",
+  "edges": [
+   {"name": "botones, x", "axis": "x", "line": [250, 258], "at": [131, 227, 239, 335], "mine": {"at": [582, 678, 690, 786], "line": [240, 249]}},
+   {"name": "botón, alto", "axis": "y", "line": [150, 165], "at": [217, 265], "mine": {"at": [200, 248], "line": [600, 615]}}],
+  "colors": [
+   {"name": "fondo de los ajustes rápidos", "rect": [100, 492, 300, 508], "mine": [600, 285, 780, 300]},
+   {"name": "botón apagado", "rect": [30, 222, 60, 228], "mine": [700, 212, 730, 220]},
+   {"name": "volumen", "rect": [60, 534, 200, 536], "mine": [520, 376, 600, 378]}]},
+ {"image": "win11-light-toast.png", "reference": "win11/light/toast.jpeg",
+  "edges": [
+   {"name": "notificación: costados", "axis": "x", "line": [160, 168], "at": [452, 814], "mine": {"at": [452, 814], "line": [195, 203]}},
+   {"name": "notificación: abajo, y barra", "axis": "y", "line": [600, 640], "at": [337, 352]}]},
+ {"image": "win11-light-notices.png", "reference": "win11/light/notifications-calendar.jpeg",
+  "edges": [
+   {"name": "notificaciones y calendario: costados", "axis": "x", "line": [625, 632], "at": [1333, 1667]},
+   {"name": "notificaciones: abajo; calendario, y barra", "axis": "y", "line": [1520, 1580], "at": [571, 586, 636, 989, 1002]},
+   {"name": "día de hoy, ancho", "axis": "x", "line": [797, 801], "at": [1479, 1520], "mine": {"at": [1621, 1661], "line": [881, 885]}},
+   {"name": "día de hoy, alto", "axis": "y", "line": [1498, 1501], "at": [779, 820], "mine": {"at": [863, 903], "line": [1640, 1643]}}],
+  "colors": [
+   {"name": "fondo del calendario", "rect": [1345, 684, 1660, 700]}]}
 ]

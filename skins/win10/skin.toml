@@ -130,6 +130,7 @@ content = 50
 line = 20
 text_size = 15
 button_height = 32
+button_margin = 21
 button_gap = 4
 padding = 16
 

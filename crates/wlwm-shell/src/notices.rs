@@ -102,7 +102,7 @@ fn content(
         y = y.max(top + PICTURE as f32);
     }
     if !notice.actions.is_empty() {
-        y += 16.0;
+        y += metrics.button_margin as f32;
         // De a tres por fila.
         let (tall, gap) = (metrics.button_height as f32, metrics.button_gap as f32);
         for row in notice.actions.chunks(3) {

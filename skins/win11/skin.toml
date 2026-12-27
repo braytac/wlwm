@@ -105,8 +105,8 @@ hidden_columns = 3                      # propio
 width = 358
 side = 24
 button = { width = 96, height = 48, pitch_x = 108, pitch_y = 96 }
-slider_height = 48                      # win11React separa dos barras 51
-slider_margin = 20
+slider_height = 54                      # win11React separa dos barras 51
+slider_margin = 14
 footer = 48
 
 [network_flyout]                        # dentro de los ajustes rápidos
@@ -131,6 +131,7 @@ filled_arrows = true
 
 [notification_center]
 width = 334
+gap = 15
 
 [notification]
 width = 362
@@ -141,6 +142,7 @@ header = 22
 content = 46                            # propio
 line = 19
 text_size = 14
+button_margin = 16                      # propio
 
 [on_screen_display]                     # propio; medidas de Windows 11 22H2 a ojo
 width = 192
