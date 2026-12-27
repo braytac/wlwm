@@ -1,6 +1,7 @@
 # Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
-# Cada valor viene de docs/visual-reference.md. "provisorio": mezclado con el fondo de
-# pantalla por la transparencia, o sin segunda captura que lo confirme.
+# Sin comentario: medido en una captura real (docs/visual-reference.md).
+# "mezclado": captura real, pero la transparencia lo mezcla con el fondo de pantalla.
+# "Win10online": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
 id = "win10"
 name = "Windows 10"
 version = "0.0.1"
@@ -19,19 +20,35 @@ row_height = 36
 icon_size = 32
 tile = { small = 48, medium = 100, wide = 204, gap = 4 }
 
+[window]
+caption_button_width = 46
+titlebar_height = 34                    # Win10online
+
 [action_center]
 width = 396
 tile = { width = 88, height = 64, gap = 4 }
 
+[volume_flyout]
+width = 350                             # Win10online
+height = 120                            # Win10online
+
 [notification]
 width = 364
+
+[context_menu]
+row_height = 24                         # Win10online
+padding_y = 5                           # Win10online
 
 [colors.dark]
 accent = "#0063b1"
 search_background = "#2e2e2e"
 search_header = "#232323"
-taskbar_background = "#222322"          # provisorio
-action_center_tile = "#574e47"          # provisorio
+taskbar_background = "#222322"          # mezclado
+taskbar_button_hover = "#ffffff33"      # Win10online
+taskbar_button_active = "#ffffff44"     # Win10online
+panel_background = "#101010"            # Win10online, sin su transparencia
+action_center_tile = "#574e47"          # mezclado
 
 [colors.light]
-taskbar_background = "#dadddc"          # provisorio
+taskbar_background = "#dadddc"          # mezclado
+caption_button_hover = "#eeeeee"        # Win10online

@@ -143,5 +143,8 @@ Esas pruebas necesitan tu equipo o una máquina virtual.
   tienen otro menú Inicio, de una sola página, que no es el que describe la sección 7.2.
 - **Windows XP Professional**, Luna azul.
 
+Los huecos de capturas se cubren con dos recreaciones web y los tokens de WinUI, con la
+precedencia del [ADR 0004](adr/0004-recreaciones-como-referencia.md).
+
 Varias capturas aceptadas son de versiones anteriores de la misma interfaz (1903 a 20H2 y
 21H2/22H2). Cada una indica la suya en [visual-reference.md](visual-reference.md).

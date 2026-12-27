@@ -1,6 +1,7 @@
 # Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
-# Cada valor viene de docs/visual-reference.md. "provisorio": mezclado con el fondo de
-# pantalla por la transparencia, o sin segunda captura que lo confirme.
+# Sin comentario: medido en una captura real (docs/visual-reference.md).
+# "WinUI": token publicado por Microsoft para aplicaciones, no medido en la barra o los paneles.
+# "win11React": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
 id = "win11"
 name = "Windows 11"
 version = "0.0.1"
@@ -10,10 +11,11 @@ height = 48                             # incluye el borde superior de 1
 button_pitch = 44
 button_background = 40
 alignment = "center"
+indicator = { style = "pill", open_width = 6, active_width = 12, height = 3 } # win11React
 
 [radius]
 panel = 8
-control = 4                             # guía de Microsoft, sin confirmar midiendo
+control = 4                             # guía de Microsoft y win11React
 
 [start_menu]
 layout = "pinned-grid"
@@ -22,6 +24,12 @@ height = 724
 margin_bottom = 13
 footer_height = 64
 search_width = 574
+search_height = 32                      # win11React
+pinned = { columns = 6, cell_width = 96, cell_height = 84, icon_size = 32 } # win11React
+all_apps_row_height = 42                # win11React
+
+[window]
+caption_button_width = 46
 
 [quick_settings]
 width = 358
@@ -33,13 +41,29 @@ width = 334
 [notification]
 width = 362
 
+[context_menu]
+row_height = 28                         # win11React
+row_margin = 6                          # win11React
+
 [colors.dark]
+accent = "#4cc2ff"                      # win11React
 taskbar_background = "#202022"
+taskbar_button_hover = "#ffffff0f"      # WinUI, SubtleFillColorSecondary
 start_background = "#242424"
-panel_background = "#28282a"            # provisorio
-control_background = "#353537"          # provisorio
-accent = "#5fbbf0"                      # provisorio
+panel_background = "#242424"            # win11React; captura real mezclada: #28282a
+control_background = "#313131"          # win11React; captura real mezclada: #353537
+search_box_background = "#191919"       # win11React
+close_button_hover = "#c42b1c"          # WinUI, SystemFillColorCritical del modo claro
+text_primary = "#ffffff"                # WinUI
+text_secondary = "#ffffffc5"            # WinUI
 
 [colors.light]
 accent = "#0067c0"
-panel_background = "#e8e4e5"            # provisorio
+taskbar_background = "#f3f3f3"          # WinUI y win11React
+taskbar_button_hover = "#ffffffab"      # win11React
+start_background = "#f2f2f2"            # win11React
+panel_background = "#f2f2f2"            # win11React; captura real mezclada: #e8e4e5
+control_background = "#fbfbfb"          # win11React
+close_button_hover = "#c42b1c"          # WinUI, SystemFillColorCritical
+text_primary = "#000000e4"              # WinUI
+text_secondary = "#0000009e"            # WinUI

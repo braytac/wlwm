@@ -6,7 +6,8 @@ Las miré todas antes de aceptarlas. Fecha de descarga: 2026-12-27.
 ## Resultado
 
 - **53 capturas aceptadas.** Las de Windows 10 y 11 son casi todas JPEG; las de XP son PNG.
-- **La cobertura mínima no está completa.** La tabla de huecos dice qué falta.
+- **La cobertura mínima con Windows real no está completa.** Los huecos se cubren con dos
+  recreaciones web, y cada valor indica de dónde salió.
 - Google Imágenes no entregó resultados a la descarga automática, y Wikimedia Commons,
   TenForums y Pureinfotech rechazaron los pedidos. No intenté evadirlos.
 - Todas las de Windows 10 son de Windows Central, y las de Windows 11 de Windows Central y
@@ -38,21 +39,63 @@ no sirve para geometría.
 Windows XP: vista por categorías, vista clásica y cinco diálogos, todos PNG al 100 % de una
 sola fuente. Falta una segunda fuente.
 
-### Capturas que faltan
+### Cómo se cubren los huecos
 
-PNG, 1920x1080, al 100 %, con los efectos de transparencia desactivados, sin color de acento
-en la barra y con fondo liso:
+No se van a conseguir más capturas reales. Los huecos se cubren con dos recreaciones web, con la
+precedencia del [ADR 0004](adr/0004-recreaciones-como-referencia.md). La tabla de arriba cuenta
+solo capturas de Windows real y no cambia.
 
-1. **Windows 10 22H2, claro:** volumen, red, calendario, íconos ocultos, una notificación.
-2. **Windows 10 22H2, oscuro:** volumen, red, íconos ocultos.
-3. **Windows 11 23H2, claro:** búsqueda, lista de redes, íconos ocultos.
-4. **Windows 11 23H2, oscuro:** menú inicio, todas las aplicaciones, búsqueda, volumen, lista
-   de redes, calendario con notificaciones, menú contextual del escritorio.
-5. **Las cuatro combinaciones:** cursor sobre un botón de la barra; ventana activa e inactiva,
-   y con el cursor sobre minimizar, maximizar y cerrar.
+| Proyecto | Revisión | Licencia | Modos |
+|---|---|---|---|
+| [Win10online](https://github.com/siquan001/Win10online) | `0d15ba8` | propia, pide atribución | barra y paneles oscuros; ventanas y menú contextual claros |
+| [win11React](https://github.com/blueedgetechno/win11React) | `afb02e7` | CC0 | claro y oscuro |
 
-Los grupos 4 y 5 son los más importantes. La Fase 2 usa las ventanas del 5; las Fases 4 y 5,
-barra, menú y búsqueda; la 6, systray y flyouts. Ninguno bloquea la Fase 1.
+| Hueco | Con qué se cubre |
+|---|---|
+| Hover de la barra | Win10online (oscuro), win11React y WinUI |
+| Hover de los botones de ventana | Win10online, win11React y WinUI |
+| Volumen, Windows 10 | Win10online (oscuro); Windows 11 usa los ajustes rápidos |
+| Búsqueda, Windows 11 | win11React |
+| Íconos ocultos, Windows 11 claro | win11React y la captura real oscura |
+| Inicio y todas las aplicaciones, Windows 11 oscuro | win11React y la geometría real del claro |
+| Volumen, calendario y menú contextual, Windows 11 oscuro | win11React |
+
+**Lo que sigue sin ninguna fuente**, porque las recreaciones no lo traen (en Win10online el
+panel de red y el de íconos ocultos están vacíos):
+
+- lista de redes, en ambos Windows y modos;
+- íconos ocultos de Windows 10;
+- hover, volumen, calendario y notificación de Windows 10 en claro;
+- una segunda fuente para Windows XP.
+
+Esos elementos se derivan de los paneles ya medidos y quedan marcados como tales.
+
+### Qué tan fieles son las recreaciones
+
+| Medida | Windows real | Recreación |
+|---|---|---|
+| Windows 11: alto de barra | 48 | 48 |
+| Windows 11: separación de botones | 44 | 44 |
+| Windows 11: menú Inicio | 640x724 | 640x720 |
+| Windows 11: pie del menú | 64 | 64 |
+| Windows 11: caja de búsqueda, ancho | 574 | 576 |
+| Windows 11: ajustes rápidos | 358x428 | 360x391 |
+| Windows 11: botón de ventana, ancho | 46 | 48 |
+| Windows 11 oscuro: barra | `#202022` | `#202020` |
+| Windows 11 oscuro: Inicio | `#242424` | `#242424` |
+| Windows 10: alto de barra | 40 | 45 |
+| Windows 10: botón de la barra | 48 | 50 |
+| Windows 10: menú Inicio | 648x640 | 600x600 |
+| Windows 10: fila de la lista | 36 | 50 |
+| Windows 10: centro de actividades | 396 | 400 |
+| Windows 10: botón de ventana, ancho | 46 | 50 |
+
+win11React es una buena aproximación. Win10online no sirve para geometría fina: de él se toman
+solo valores sin medida real. Los colores de la recreación son los de su CSS sin la opacidad.
+
+Los valores salen de ejecutar ambos proyectos con `tools/visual-ref/recreations.js` a 1920x1080
+y están en `tools/visual-ref/recreations.json`. Sus capturas van en `reference/win10-recreacion/`
+y `reference/win11-recreacion/`, también fuera del repositorio.
 
 ## Qué confirman las medidas
 
@@ -62,6 +105,8 @@ barra, menú y búsqueda; la 6, systray y flyouts. Ninguno bloquea la Fase 1.
 | Botón de Windows 10 de 48 | 48 |
 | Barra de Windows 11 de 48 | 47 o 48, según el borde superior de 1 px se distinga o no |
 | Botón de Windows 11 de ~44 | 44 de separación entre botones (a ojo sobre la captura), con fondo visible de 39 a 40 |
+
+El botón de ventana mide 46 de ancho en los dos Windows (45,5 a 46,7 en cuatro capturas).
 
 Otros valores: menú de Windows 11 de 640x724 a 13 px de la barra; ajustes rápidos de 358 de
 ancho; centro de actividades de Windows 10 de 396; mosaicos de 48, 100 y 204 con 4 de
@@ -73,8 +118,8 @@ esa guía y la medición no alcanza para confirmarlos.
 
 La transparencia mezcla el fondo de pantalla: la barra clara de Windows 11 midió `#cfeef2` y
 `#d7eac1` en dos capturas. Solo la barra oscura de Windows 11 coincide en tres (`#201f24`,
-`#212123`, `#202022`). Por eso `skin.toml` marca como provisorios los demás fondos. Con
-capturas sin transparencia se cierran.
+`#212123`, `#202022`). En `skin.toml`, los fondos de Windows 11 salen de las recreaciones y WinUI,
+y los de Windows 10 medidos en capturas quedan marcados como "mezclado".
 
 ## Capturas
 
@@ -91,11 +136,11 @@ capturas sin transparencia se cierran.
 | `win10/dark/start-ac.jpeg` | Win10 19H2 | reescalada | barra,inicio,centro de actividades | 3:2 reescalada: solo color | [ver](https://cdn.mos.cms.futurecdn.net/q2Mg6pY7WiZT7KVnjMZ9Mm.jpg) | [ver](https://www.windowscentral.com/windows-10-november-2019-update-review) |
 | `win10/dark/start-20h2.jpeg` | Win10 20H2 | reescalada | barra,inicio,lista | 3:2 reescalada: solo color | [ver](https://cdn.mos.cms.futurecdn.net/tWBuLA7AceRw9tdmqDULN.jpg) | [ver](https://www.windowscentral.com/windows-10-october-2020-update-review) |
 | `win10/dark/taskbar-window.jpeg` | Win10 22H2 | 100 % | barra,ventana clara |  | [ver](https://cdn.mos.cms.futurecdn.net/YK9pMzFSuRMhCZyJsEZLLe.jpg) | [ver](https://www.windowscentral.com/whats-new-start-menu-windows-10-may-2019-update) |
-| `win10/dark/explorer.png` | Win10 1903 | 100 % | ventana |  | [ver](https://cdn.mos.cms.futurecdn.net/nUrNMgrdgZW3JB9xJnMF4d.png) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
+| `win10/dark/explorer.png` | Win10 1903 | 175 % | ventana | 175 % | [ver](https://cdn.mos.cms.futurecdn.net/nUrNMgrdgZW3JB9xJnMF4d.png) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
 | `win10/light/start-ac.jpeg` | Win10 1903 | 125 % | barra,inicio,lista,centro de actividades | 125 % | [ver](https://cdn.mos.cms.futurecdn.net/iEeMmoVrzq6DcqdUREcKx9.jpg) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
 | `win10/light/search.jpeg` | Win10 1903 | 125 % | búsqueda,barra | 125 % | [ver](https://cdn.mos.cms.futurecdn.net/xfoCaF56Vypp2ADFCkaJ9R.jpg) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
 | `win10/light/search-home.jpeg` | Win10 1903 | 125 % | búsqueda,barra | 125 % | [ver](https://cdn.mos.cms.futurecdn.net/rTiQ2bondc25nJyjHJU37m.jpg) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
-| `win10/light/window.jpeg` | Win10 1903 | 125 % | ventana,barra | 125 % | [ver](https://cdn.mos.cms.futurecdn.net/qWXDB6LM28MwXE8S3kNwYN.jpg) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
+| `win10/light/window.jpeg` | Win10 1903 | 150 % | ventana,barra | 150 % | [ver](https://cdn.mos.cms.futurecdn.net/qWXDB6LM28MwXE8S3kNwYN.jpg) | [ver](https://www.windowscentral.com/windows-10-may-2019-update-review) |
 | `win10/light/taskbar.jpeg` | Win10 vista previa 19H1 | 125 % | barra,systray | 125 % | [ver](https://cdn.mos.cms.futurecdn.net/2QmdPcuDvhD2DhekEPRK2T.jpg) | [ver](https://www.windowscentral.com/microsoft-introduces-system-wide-light-theme-windows-10-19h1) |
 | `win10/light/start-context.jpeg` | Win10 1903 | 100 % | inicio,lista,contextual |  | [ver](https://cdn.mos.cms.futurecdn.net/LhFtLN9gZrQHCT7RET88uV.jpg) | [ver](https://www.windowscentral.com/whats-new-start-menu-windows-10-may-2019-update) |
 | `win10/light/start-context-18282.jpeg` | Win10 vista previa 19H1 (18282) | 100 % | barra,inicio,contextual |  | [ver](https://cdn.mos.cms.futurecdn.net/CqFUwWLrr9mqbBpPGkBC84.jpg) | [ver](https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know) |
@@ -124,7 +169,7 @@ capturas sin transparencia se cierran.
 | `win11/dark/notifications-calendar.webp` | Win11 | reescalada | notificaciones,calendario | reescalada: solo color; marca de agua | [ver](https://www.elevenforum.com/attachments/notification_center-webp.147541/) | [ver](https://www.elevenforum.com/t/open-notification-center-in-windows-11.6444/latest) |
 | `win11/dark/tray-overflow.png` | Win11 (22572) | 125 % | systray,íconos ocultos | 125 %; anotada | [ver](https://www.elevenforum.com/attachments/hidden_icon_menu-on-png.23917/) | [ver](https://www.elevenforum.com/t/turn-on-or-off-hidden-icon-menu-on-taskbar-system-tray-in-windows-11.5132/post-100874) |
 | `win11/dark/tray.png` | Win11 21H2 | 100 % | systray |  | [ver](https://www.elevenforum.com/attachments/drag-2-png.3600/) | [ver](https://www.elevenforum.com/t/hide-or-show-notification-icons-on-taskbar-system-tray-in-windows-11.415/post-294203) |
-| `win11/dark/window.png` | Win11 | 100 % | ventana |  | [ver](https://cdn.mos.cms.futurecdn.net/WVRbcBdgsZGFaV5nJpsCH9.png) | [ver](https://www.windowscentral.com/software-apps/windows-11/its-2022-and-windows-11s-dark-mode-is-still-frustratingly-incomplete) |
+| `win11/dark/window.png` | Win11 | 150 % | ventana | 150 % | [ver](https://cdn.mos.cms.futurecdn.net/WVRbcBdgsZGFaV5nJpsCH9.png) | [ver](https://www.windowscentral.com/software-apps/windows-11/its-2022-and-windows-11s-dark-mode-is-still-frustratingly-incomplete) |
 | `winxp/luna/desktop_full.png` | Windows XP Professional | 100 % | escritorio | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/desktop/full/winxppro.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
 | `winxp/luna/appearance-1-1.png` | Windows XP Professional | 100 % | diálogo | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/settings/appearance/winxppro-1-1.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
 | `winxp/luna/keyboard-1-1.png` | Windows XP Professional | 100 % | diálogo | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/settings/keyboard/winxppro-1-1.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
@@ -140,7 +185,7 @@ La suma SHA-256 de cada archivo está en `tools/visual-ref/captures.json`.
 
 Generadas con `tools/visual-ref/measure.py --md`. Longitudes en px lógicos al 100 %. "Calidad"
 es la fuerza del borde más débil en las longitudes (más es mejor) y la dispersión en los
-colores (menos es mejor).
+colores y separaciones (menos es mejor).
 
 | Medida | Valor | Calidad | Captura |
 |---|---|---|---|
@@ -193,6 +238,8 @@ colores (menos es mejor).
 | win10.taskbar.height (claro) | 40.0 | 94 | `win10/light/start-context-18282.jpeg` |
 | win10.light.taskbar.bg (3) | #f4e7d5 | 3.1 | `win10/light/start-context-18282.jpeg` |
 | win10.light.search.list.bg | #d6eaf1 | 9.0 | `win10/light/search.jpeg` |
+| win10.caption_button.pitch (150%) | 46.0 | 0.0 | `win10/light/window.jpeg` |
+| win10.caption_button.pitch (175%) | 46.3 | 0.0 | `win10/dark/explorer.png` |
 | win11.taskbar.height | 47.0 | 146 | `win11/light/start.jpeg` |
 | win11.start.width | 640.0 | 410 | `win11/light/start.jpeg` |
 | win11.start.height | 724.0 | 269 | `win11/light/start.jpeg` |
@@ -235,6 +282,8 @@ colores (menos es mejor).
 | win11.taskbar.height (oscuro) | 48.0 | 83 | `win11/dark/tray.png` |
 | win11.dark.taskbar.bg (2) | #212123 | 0.8 | `win11/dark/tray.png` |
 | win11.dark.taskbar.bg (3) | #202022 | 0.8 | `win11/dark/tray-overflow.png` |
+| win11.caption_button.pitch | 45.5 | 1.0 | `win11/light/windows.jpeg` |
+| win11.caption_button.pitch (150%) | 46.7 | 2.0 | `win11/dark/window.png` |
 | xp.titlebar.height | 30.0 | 439 | `winxp/luna/menu-1-1.png` |
 | xp.sidebar.width | 211.0 | 43 | `winxp/luna/menu-1-1.png` |
 | xp.menubar.height | 23.0 | 150 | `winxp/luna/menu-1-1.png` |
