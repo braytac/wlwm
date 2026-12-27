@@ -68,7 +68,7 @@ impl Shell {
                     assert_eq!(output.as_deref(), Some("test-0"));
                     Some(command)
                 }
-                Event::Error(_) | Event::ClickedOutside => None,
+                _ => None,
             }));
         }
         commands
@@ -157,4 +157,69 @@ fn clicks_outside_a_panel_are_announced() {
     ));
     server.click(BTN_LEFT, (600, 100));
     assert!(matches!(shell.next().as_slice(), [Event::ClickedOutside]));
+}
+
+#[test]
+fn volume_keys_repeat_until_they_are_released() {
+    const VOLUME_UP: u32 = 115;
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    server.key(VOLUME_UP, true);
+    assert_eq!(shell.commands(4), [Command::VolumeUp; 4]);
+    server.key(VOLUME_UP, false);
+    server.shortcut(&[SUPER]);
+    let last = std::iter::repeat_with(|| shell.commands(1)[0])
+        .take(20)
+        .find(|command| *command != Command::VolumeUp);
+    assert_eq!(last, Some(Command::StartMenu));
+}
+
+#[test]
+fn keyboard_layouts_are_announced_and_changed() {
+    const SPACE: u32 = 57;
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    let layouts = |list: &'static str| {
+        server.run(move |state| {
+            let mut config = state.config().clone();
+            config.keyboard.layout = list.into();
+            state.apply_config(config);
+        });
+    };
+    layouts("us,latam");
+    let mut keyboard = || match shell.next().as_slice() {
+        [Event::Keyboard { layouts, active }] => (layouts.len(), *active),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(keyboard(), (2, 0));
+    server.shortcut(&[SUPER, SPACE]);
+    assert_eq!(keyboard(), (2, 1));
+    server.shortcut(&[SUPER, SPACE]);
+    assert_eq!(keyboard(), (2, 0));
+    // Quien llega después también se entera. Un número que no existe no hace nada.
+    let mut late = Shell::new(&server);
+    for request in [
+        Request::Subscribe,
+        Request::KeyboardLayout(7),
+        Request::KeyboardLayout(1),
+    ] {
+        late.stream.write_all(&encode(&request).unwrap()).unwrap();
+    }
+    let mut seen = Vec::new();
+    while seen.len() < 2 {
+        seen.extend(late.next().into_iter().map(|event| match event {
+            Event::Keyboard { active, .. } => active,
+            other => panic!("{other:?}"),
+        }));
+    }
+    assert_eq!(seen, [0, 1]);
+}
+
+#[test]
+fn what_could_not_be_opened_is_announced() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    let request = encode(&Request::NotOpened("nada".into())).unwrap();
+    shell.stream.write_all(&request).unwrap();
+    assert_eq!(shell.next(), [Event::NotOpened("nada".into())]);
 }

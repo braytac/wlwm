@@ -27,7 +27,7 @@ use smithay::{
     output::Output,
     reexports::{
         calloop::{
-            EventLoop, Interest, LoopHandle, LoopSignal, Mode as PollMode, PostAction,
+            EventLoop, Interest, LoopHandle, LoopSignal, Mode as PollMode, PostAction, RegistrationToken,
             generic::Generic,
             timer::{TimeoutAction, Timer},
         },
@@ -56,7 +56,7 @@ use crate::{
     grab::Dropped,
     i18n::Texts,
     icons::Icons,
-    ipc::Ipc,
+    ipc::{Ipc, KeyboardLayouts},
     menu::SystemMenu,
     overview::Overview,
     protocols::Protocols,
@@ -209,6 +209,9 @@ pub struct Wlwm {
     pub(crate) logo_alone: Option<Keycode>,
 
     pub(crate) ipc: Ipc,
+    pub(crate) keyboard_layouts: KeyboardLayouts,
+    /// Tecla de volumen o brillo que se mantiene apretada.
+    pub(crate) repeating: Option<(Keycode, RegistrationToken)>,
     pub(crate) protocols: Protocols,
 }
 
@@ -268,6 +271,8 @@ impl Wlwm {
             drag_icon: None,
             logo_alone: None,
             ipc: Ipc::default(),
+            keyboard_layouts: KeyboardLayouts::default(),
+            repeating: None,
         };
         state.apply_config(config);
         Ok(state)
@@ -290,6 +295,7 @@ impl Wlwm {
                     warn!(%error, layout = new.layout, "se mantiene la distribución de teclado anterior");
                 }
             }
+            self.notice_keyboard_layout();
         }
         self.bindings = config
             .bindings()
@@ -370,7 +376,7 @@ impl Wlwm {
     }
 
     /// Abre un programa dentro del compositor, sin pasar por una shell.
-    pub fn spawn(&self, command: &[String]) {
+    pub fn spawn(&mut self, command: &[String]) {
         let (Some((program, args)), Some(socket)) = (command.split_first(), &self.socket_name) else {
             return;
         };
@@ -386,7 +392,10 @@ impl Wlwm {
         match command.spawn() {
             // Se espera en un hilo aparte para no dejar un proceso zombi.
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-            Err(error) => error!(%error, program, "no se pudo abrir el programa"),
+            Err(error) => {
+                error!(%error, program, "no se pudo abrir el programa");
+                self.broadcast(&wlwm_ipc::Event::NotOpened(program.clone()));
+            }
         }
     }
 

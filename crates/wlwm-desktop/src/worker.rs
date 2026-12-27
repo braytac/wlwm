@@ -123,6 +123,15 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
     Worker { files, wallpapers }
 }
 
+/// Le pide a la barra que avise que algo no se pudo abrir.
+fn not_opened(name: &str) {
+    let request = wlwm_ipc::Request::NotOpened(name.to_owned());
+    let sent = wlwm_ipc::Client::connect().and_then(|mut client| client.send(&request));
+    if let Err(error) = sent {
+        warn!(%error, "no se pudo avisar en pantalla");
+    }
+}
+
 /// Deja el último pedido de cada tamaño: los anteriores ya no se van a ver.
 fn newest(requests: Vec<Wallpaper>) -> Vec<Wallpaper> {
     let mut kept: Vec<Wallpaper> = Vec::new();
@@ -159,6 +168,7 @@ impl Reader {
                 for path in paths {
                     if let Err(error) = self.open(&path, &apps, &defaults, &how) {
                         warn!(path = %path.display(), %error, "no se pudo abrir");
+                        not_opened(&path.file_name().unwrap_or_default().to_string_lossy());
                     }
                 }
                 None
@@ -168,6 +178,7 @@ impl Reader {
                 let command: Vec<_> = program.into_iter().collect();
                 if let Err(error) = launch::spawn(&command, Some(&folder), how.token.as_deref()) {
                     warn!(%error, "no se pudo abrir la terminal");
+                    not_opened(&how.terminal.join(" "));
                 }
                 None
             }

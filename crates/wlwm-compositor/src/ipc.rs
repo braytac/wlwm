@@ -9,6 +9,7 @@ use std::{
         net::{UnixListener, UnixStream},
     },
     path::PathBuf,
+    sync::PoisonError,
 };
 
 use smithay::reexports::{
@@ -73,6 +74,16 @@ impl Client {
                 Err(_) => return None,
             }
         }
+    }
+}
+
+/// Distribuciones de teclado y la que está en uso.
+pub(crate) type KeyboardLayouts = (Vec<String>, usize);
+
+fn keyboard_event((layouts, active): &KeyboardLayouts) -> Event {
+    Event::Keyboard {
+        layouts: layouts.clone(),
+        active: *active,
     }
 }
 
@@ -157,12 +168,19 @@ impl Wlwm {
             debug!(?request, "pedido");
             match request {
                 Request::Subscribe => {
+                    let keyboard = &self.keyboard_layouts;
                     if let Some(client) = self.ipc.clients.get_mut(index) {
                         client.subscribed = true;
+                        if keyboard.0.len() > 1 && client.send(&keyboard_event(keyboard)).is_err() {
+                            self.ipc.clients.remove(index);
+                            return false;
+                        }
                     }
                 }
                 Request::ShowDesktop => self.toggle_show_desktop(),
                 Request::TaskView => self.toggle_task_view(),
+                Request::KeyboardLayout(index) => self.set_keyboard_layout(index),
+                Request::NotOpened(name) => self.broadcast(&Event::NotOpened(name)),
                 Request::Quit => self.stop(),
             }
         }
@@ -195,6 +213,36 @@ impl Wlwm {
         };
         if clicked.is_none_or(|surface| !surface.id().same_client_as(&panel.id())) {
             self.broadcast(&Event::ClickedOutside);
+        }
+    }
+
+    /// Cuenta la distribución de teclado, si cambió.
+    pub(crate) fn notice_keyboard_layout(&mut self) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let current = keyboard.with_xkb_state(self, |state| {
+            let xkb = state.xkb().lock().unwrap_or_else(PoisonError::into_inner);
+            let active = xkb.active_layout();
+            let names = xkb.layouts().map(|layout| xkb.layout_name(layout).to_owned());
+            let position = xkb.layouts().position(|layout| layout == active);
+            (names.collect(), position.unwrap_or_default())
+        });
+        if current != self.keyboard_layouts {
+            self.broadcast(&keyboard_event(&current));
+            self.keyboard_layouts = current;
+        }
+    }
+
+    pub(crate) fn set_keyboard_layout(&mut self, index: usize) {
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.with_xkb_state(self, |mut state| {
+                let layout = state.xkb().lock().ok().and_then(|xkb| xkb.layouts().nth(index));
+                if let Some(layout) = layout {
+                    state.set_layout(layout);
+                }
+            });
+            self.notice_keyboard_layout();
         }
     }
 
