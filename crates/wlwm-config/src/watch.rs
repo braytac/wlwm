@@ -83,26 +83,6 @@ mod tests {
     fn notices_new_replaced_and_linked_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wlwm/config.toml");
-        let real = fs::canonicalize(path).ok();
-        let mut folders: Vec<_> = [Some(path), real.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter_map(Path::parent)
-            .collect();
-        folders.dedup();
-        for folder in &folders {
-            fs::create_dir_all(folder)?;
-        }
-        watch_folders(&folders, QUIET, changed)
-    }
-
-    /// Llama a `changed` desde otro hilo cuando cambia algo de `folders`, sin sus subcarpetas, y
-    /// pasa `quiet` sin que cambie nada más.
-    pub fn watch_folders(
-        folders: &[&Path],
-        quiet: Duration,
-        changed: impl Fn() + Send + 'static,
-    ) -> notify::Result<Watcher> {
         let (sender, receiver) = mpsc::channel();
         let notify = move || sender.send(()).unwrap();
         let watcher = watch(&path, notify.clone()).unwrap();
