@@ -298,7 +298,7 @@ impl App {
                 self.bus.ask(bus::Request::Bluetooth(request));
                 Ok(())
             }
-            Do::DoNotDisturb => {
+            Do::Quiet => {
                 self.edit_store(|store| store.do_not_disturb = !store.do_not_disturb);
                 Ok(())
             }

@@ -1,6 +1,6 @@
 # Configuración de wlwm. Copiala a ~/.config/wlwm/config.toml y dejá solo lo que quieras cambiar.
 # Los cambios se aplican al guardar. Si hay un error, sigue vigente la última versión válida y
-# el registro indica la línea.
+# un aviso indica la línea.
 version = 1
 
 [appearance]
@@ -54,7 +54,8 @@ position = [1920, 0]
 # Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
 # snap-layouts, previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
-# run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, quit, none.
+# run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, next-layout, volume-up, volume-down, mute,
+# brightness-up, brightness-down, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

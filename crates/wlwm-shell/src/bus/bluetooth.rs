@@ -92,8 +92,6 @@ pub async fn act(connection: Connection, request: Request) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use zbus::{ObjectPath, Variant};
 
     use super::*;
@@ -109,7 +107,7 @@ mod tests {
                 .collect();
             objects
                 .entry(path.to_owned())
-                .or_insert_with(HashMap::new)
+                .or_default()
                 .insert(interface.to_owned(), values);
         };
         let adapter = || Variant::from(ObjectPath::try_from("/org/bluez/hci0").unwrap());

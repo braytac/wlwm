@@ -128,7 +128,7 @@ fn tiles(ctx: &Ctx) -> Vec<Tile> {
         symbol: Symbol::Moon,
         label: ctx.texts.notices.do_not_disturb.clone(),
         on: ctx.store.do_not_disturb,
-        msg: Msg::System(Do::DoNotDisturb),
+        msg: Msg::System(Do::Quiet),
         page: None,
     });
     tiles

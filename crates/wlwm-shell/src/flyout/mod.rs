@@ -5,7 +5,7 @@ mod lists;
 mod settings;
 
 use jiff::{Span, ZonedDateTime, civil::Date};
-use wlwm_theme::TrayLayout;
+use wlwm_theme::{Color, TrayLayout};
 use wlwm_ui::{Align, Fonts, Label, Length, Node, Style};
 
 use crate::{
@@ -64,7 +64,8 @@ pub enum Do {
     EnableBluetooth(bool),
     /// Conecta o desconecta un dispositivo.
     Device(String, bool),
-    DoNotDisturb,
+    /// «No molestar».
+    Quiet,
     /// Meses para adelante o para atrás. Cero: el actual.
     Month(i32),
     /// Tocar una notificación.
@@ -243,22 +244,41 @@ pub fn icon_button(symbol: Symbol, size: f32, msg: Msg, ctx: &mut Ctx) -> Node<M
 }
 
 /// Botón con texto. El principal va del color de acento.
-pub fn push_button(label: &str, main: bool, (width, height): (f32, f32), msg: Msg, ctx: &Ctx) -> Node<Msg> {
+pub fn push_button(label: &str, main: bool, size: (f32, f32), msg: Msg, ctx: &Ctx) -> Node<Msg> {
     let colors = ctx.skin.colors;
-    let (back, color) = if main {
-        (colors.accent, colors.accent_text)
+    let look = if main {
+        (colors.accent, colors.accent_text, colors.control_border)
     } else {
-        (colors.control_background, colors.panel_text)
+        (
+            colors.control_background,
+            colors.panel_text,
+            colors.control_border,
+        )
     };
+    button(label, look, size, msg, ctx)
+}
+
+/// Botón con texto, con colores de fondo, letra y borde.
+pub fn button(
+    label: &str,
+    (back, color, edge): (Color, Color, Color),
+    (width, height): (f32, f32),
+    msg: Msg,
+    ctx: &Ctx,
+) -> Node<Msg> {
     let label = Label::new(label, color).align(Align::Center);
-    let border = control(ctx).border(1.0, colors.control_border);
+    let border = control(ctx).border(1.0, edge);
     area(
         width,
         height,
         vec![((8.0, 0.0), text(label, width - 16.0, height))],
     )
     .style(border.filled(back))
-    .hover(border.filled(back).border(1.0, colors.panel_text_secondary))
+    .hover(
+        border
+            .filled(back)
+            .border(1.0, ctx.skin.colors.panel_text_secondary),
+    )
     .on(msg)
 }
 

@@ -147,7 +147,7 @@ impl Server {
         }))?;
         server.version = reply.version.min(pulse::MAX_VERSION);
         let mut props = Props::new();
-        props.set(Prop::ApplicationName, c"wlwm".to_owned());
+        props.set(Prop::ApplicationName, c"wlwm");
         let _: SetClientNameReply = server.ask(&Pulse::SetClientName(props))?;
         Ok(server)
     }

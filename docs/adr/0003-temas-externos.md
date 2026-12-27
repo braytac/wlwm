@@ -10,6 +10,8 @@ Windows y no puedo verificar que sus dibujos sean propios.
 pedido, con revisión fijada y suma verificada. No van en el repositorio ni en los paquetes.
 Sin ellos wlwm funciona igual, con Adwaita y los íconos propios.
 
-El ícono `new-win` que falta se aporta en un tema derivado con un SVG propio.
+Lo que le falta a un pack se aporta en un tema derivado, con SVG propios. Para `Windows-10-Icons` es
+`icons/wlwm-win10`: nueve dibujos, y enlaces para los demás tipos que los comparten. El resto sale
+del pack. A Win11 no le falta ninguno de los tipos revisados.
 
 **Consecuencias.** La primera instalación necesita red. `ASSETS.md` registra origen y licencia.

@@ -7,7 +7,7 @@ use crate::{
         notify::{Notice, OWN},
         tray::Icon,
     },
-    flyout::{Do, empty, icon_button, push_button},
+    flyout::{Do, button, empty, icon_button, push_button},
     images::Symbol,
     system::Saved,
     tray,
@@ -46,14 +46,11 @@ fn app_icon(notice: &Notice, ctx: &mut Ctx) -> Node<Msg> {
     }
 }
 
+/// Un elemento y su lugar en la tarjeta.
+type Placed = ((f32, f32), Node<Msg>);
+
 /// Título, texto, imagen y botones, desde `top`. Devuelve también dónde terminan.
-fn content(
-    notice: &Notice,
-    top: f32,
-    width: f32,
-    ctx: &mut Ctx,
-    fonts: &mut Fonts,
-) -> (f32, Vec<((f32, f32), Node<Msg>)>) {
+fn content(notice: &Notice, top: f32, width: f32, ctx: &mut Ctx, fonts: &mut Fonts) -> (f32, Vec<Placed>) {
     let (metrics, colors) = (ctx.skin.notification, ctx.skin.colors);
     let side = metrics.side as f32;
     let mut children = Vec::new();
@@ -104,13 +101,18 @@ fn content(
     if !notice.actions.is_empty() {
         y += metrics.button_margin as f32;
         // De a tres por fila.
+        let look = (
+            colors.notification_button,
+            colors.panel_text,
+            colors.notification_button_border,
+        );
         let (tall, gap) = (metrics.button_height as f32, metrics.button_gap as f32);
         for row in notice.actions.chunks(3) {
             let count = row.len() as f32;
             let wide = (width - 2.0 * side - gap * (count - 1.0)) / count;
             for (index, (key, label)) in row.iter().enumerate() {
                 let msg = Msg::System(Do::Action(notice.id, key.clone()));
-                let button = push_button(label, false, (wide, tall), msg, ctx);
+                let button = button(label, look, (wide, tall), msg, ctx);
                 children.push(((side + (wide + gap) * index as f32, y), button));
             }
             y += tall + gap;
@@ -257,7 +259,7 @@ pub fn panel(
     } else {
         Symbol::Bell
     };
-    let quiet = icon_button(symbol, 28.0, Msg::System(Do::DoNotDisturb), ctx);
+    let quiet = icon_button(symbol, 28.0, Msg::System(Do::Quiet), ctx);
     children.push(((x - 28.0, 10.0), quiet));
     children
 }

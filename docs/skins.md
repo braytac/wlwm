@@ -112,9 +112,26 @@ Los de `pinned-grid`:
 | `list` | todas las aplicaciones: `top`, `row_height`, `icon_size`, `text_left` |
 | `footer_height`, `footer_button` | franja de abajo y sus botones |
 
-`action_center`, `hidden_icons`, `network_flyout`, `network_list`, `notification`,
-`notification_center`, `quick_settings` y `volume_flyout` guardan medidas de fases futuras. Se aceptan, pero todavía
-no se validan ni tienen efecto.
+En `[tray]`, `layout` decide el diseño de los indicadores: `separate`, uno por botón y cada uno con su
+panel, o `grouped`, todos juntos con un panel de ajustes rápidos.
+
+| Clave de `[tray]` | Significado |
+|---|---|
+| `cell`, `icon_size` | ancho que ocupa cada ícono, y su tamaño |
+| `chevron_width`, `language_width`, `notices_width` | flecha de ocultos, idioma y notificaciones |
+| `padding`, `inset`, `gap` | a los lados de los indicadores, hasta el borde de la barra, y hasta el reloj |
+| `hidden_cell`, `hidden_columns` | panel de íconos ocultos |
+
+| Sección | Significado |
+|---|---|
+| `[action_center]` | centro lateral de `separate`: `width`, `side`, `bottom` y `tile` (`width`, `height`, `gap`) |
+| `[volume_flyout]` | panel de volumen de `separate`: `width`, `height` |
+| `[quick_settings]` | panel de `grouped`: `width`, `side`, `button` (`width`, `height`, y `pitch_x`, `pitch_y` de uno a otro), `slider_height`, `slider_margin` (arriba y abajo de los deslizantes) y `footer` |
+| `[notification_center]` | historial de `grouped`: `width`, y `gap` hasta el calendario |
+| `[network_flyout]` | lista de redes y de dispositivos: `width`, `height`, `row_height` |
+| `[calendar]` | `width`, `height`, `header`; alturas de `month`, `weekdays` y `first_week`; `row`, `column`, `left`; marca de `today`; lugar de `arrows` y si van llenas (`filled_arrows`). `time_size = 0` no muestra la hora |
+| `[notification]` | aviso: `width`, `right` y `bottom` hasta los bordes, `side`, `header` (centro del nombre), `content` (título), `line`, `text_size`, `button_height`, `button_margin`, `button_gap`, `padding` |
+| `[on_screen_display]` | aviso de volumen y brillo: `width`, `height`, `margin`. `vertical` lo pone arriba a la izquierda; si no, abajo y centrado |
 
 ## Colores
 
@@ -164,6 +181,12 @@ Todos son obligatorios, propios o heredados.
 | `rail_background` | columna de la izquierda, desplegada |
 | `tile_background`, `tile_text`, `tile_border_hover` | mosaicos |
 | `search_card` | detalle del resultado elegido |
+| `accent_text` | texto sobre el color de énfasis |
+| `quick_tile` | botón apagado de los ajustes rápidos |
+| `slider_track` | parte vacía de un control deslizante |
+| `panel_link`, `panel_line` | textos que se pueden tocar, y separadores |
+| `notification_card` | tarjeta del historial |
+| `notification_button`, `notification_button_border` | botones de una notificación |
 | `overview_background`, `overview_text` | Alt+Tab y vista de tareas |
 | `overview_selected`, `overview_hover` | ventana elegida, y la que está bajo el puntero |
 

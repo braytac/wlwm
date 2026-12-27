@@ -512,6 +512,8 @@ colors! {
     slider_track,
     /// Notificación guardada.
     notification_card,
+    notification_button,
+    notification_button_border,
     /// Botones de los paneles.
     control_background,
     /// Cuadro de búsqueda.
