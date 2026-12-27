@@ -2979,6 +2979,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "wlwm-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "smithay-client-toolkit",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "wlwm-config",
+ "wlwm-theme",
+ "wlwm-ui",
+ "wlwm-xdg",
+]
+
+[[package]]
 name = "wlwm-theme"
 version = "0.1.0"
 dependencies = [
@@ -3000,6 +3015,15 @@ dependencies = [
  "thiserror 2.0.24",
  "tiny-skia",
  "wlwm-theme",
+]
+
+[[package]]
+name = "wlwm-xdg"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]

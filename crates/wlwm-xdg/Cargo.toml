@@ -1,0 +1,18 @@
+[package]
+name = "wlwm-xdg"
+description = "Aplicaciones, íconos y tipos de archivo según las especificaciones de freedesktop.org"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
