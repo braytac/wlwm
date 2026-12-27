@@ -340,6 +340,22 @@ async fn wait(mut states: MessageStream, active: &str) -> bool {
 }
 
 #[cfg(test)]
+impl Point {
+    pub fn sample(name: &str, strength: u8, security: Security, link: Link) -> Self {
+        Self {
+            id: name.to_owned(),
+            device: String::new(),
+            active: None,
+            name: name.to_owned(),
+            ssid: name.into(),
+            strength,
+            security,
+            link,
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use zbus::OwnedVariant;
 

@@ -12,6 +12,9 @@ pub mod notify;
 pub mod power;
 pub mod tray;
 
+#[cfg(test)]
+mod tests;
+
 use std::{collections::HashMap, num::NonZeroUsize, thread, time::Duration};
 
 use futures_util::StreamExt;

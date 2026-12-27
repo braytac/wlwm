@@ -11,7 +11,7 @@ const DEVICE: &str = "org.bluez.Device1";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bluetooth {
-    adapter: String,
+    pub adapter: String,
     pub enabled: bool,
     /// Los conectados primero.
     pub devices: Vec<Device>,

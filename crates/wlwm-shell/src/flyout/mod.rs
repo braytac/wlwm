@@ -156,7 +156,18 @@ impl Flyout {
         (wanted.0.min(width).max(1), wanted.1.min(height).max(1))
     }
 
-    pub fn view(&self, (width, height): (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
+    pub fn view(&self, size: (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
+        self.view_at(&ZonedDateTime::now(), size, ctx, fonts)
+    }
+
+    /// Como se ve en el momento `now`.
+    pub fn view_at(
+        &self,
+        now: &ZonedDateTime,
+        (width, height): (i32, i32),
+        ctx: &mut Ctx,
+        fonts: &mut Fonts,
+    ) -> Node<Msg> {
         let size = (width as f32, height as f32);
         let children = match (self.kind, self.page) {
             (Kind::Hidden, _) => hidden(ctx),
@@ -166,10 +177,7 @@ impl Flyout {
             (Kind::Quick, Page::Outputs) => lists::outputs_page(self, size, ctx),
             (Kind::Network, _) | (Kind::Quick, Page::Network) => lists::networks(self, size, ctx, fonts),
             (Kind::Bluetooth, _) | (Kind::Quick, Page::Bluetooth) => lists::devices(self, size, ctx),
-            (Kind::Calendar, _) => {
-                let now = ZonedDateTime::now();
-                calendar::view(&now, shown_month(now.date(), self.month), size, ctx, fonts)
-            }
+            (Kind::Calendar, _) => calendar::view(now, shown_month(now.date(), self.month), size, ctx, fonts),
             (Kind::Center, _) => settings::center(self, size, ctx, fonts),
             (Kind::Notices, _) => notices::panel(self.scroll, size, ctx, fonts),
         };
