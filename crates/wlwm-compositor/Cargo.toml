@@ -12,7 +12,6 @@ name = "wlwm"
 path = "src/main.rs"
 
 [features]
-default = ["dev-winit"]
 # Corre dentro de una ventana. Solo para desarrollo: arrastra crates de X11 (ADR 0001).
 dev-winit = ["smithay/backend_winit"]
 

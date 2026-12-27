@@ -10,8 +10,8 @@ use wlwm_config::{Config, Watcher};
 const USAGE: &str = "\
 Uso: wlwm [--config ARCHIVO] [--socket NOMBRE] [-- PROGRAMA [ARGUMENTOS...]]
 
-Desde una terminal virtual, abre la sesión gráfica. Desde otro escritorio, y en las compilaciones
-de desarrollo, se abre dentro de una ventana.
+Desde una terminal virtual, abre la sesión gráfica. Compilado con dev-winit y desde otro
+escritorio, se abre dentro de una ventana.
 
   --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
   --socket NOMBRE   nombre del socket Wayland; por defecto, el primero libre
@@ -69,29 +69,37 @@ fn run(options: Options) -> anyhow::Result<()> {
         EventLoop::try_new().context("no se pudo crear el bucle de eventos")?;
     let path = options.config.or_else(wlwm_config::default_path);
     let mut state = Wlwm::new(&event_loop, load(path.as_deref()))?;
-    if !init_nested(&event_loop, &mut state)? {
-        drm::init(&event_loop, &mut state)?;
-    }
+    init_backend(&event_loop, &mut state)?;
     let _watcher = path.and_then(|path| watch(&event_loop, path));
     state.listen(options.socket.as_deref())?;
     state.spawn(&options.command);
     state.run(&mut event_loop)
 }
 
-/// Con la variable de otro escritorio presente, se abre dentro de él.
+/// Verdadero si otro escritorio lanzó este proceso.
+fn inside_desktop() -> bool {
+    ["WAYLAND_DISPLAY", "DISPLAY"]
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
 #[cfg(feature = "dev-winit")]
-fn init_nested(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::Result<bool> {
-    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    if !set("WAYLAND_DISPLAY") && !set("DISPLAY") {
-        return Ok(false);
+fn init_backend(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::Result<()> {
+    if inside_desktop() {
+        return wlwm_compositor::winit::init(event_loop, state);
     }
-    wlwm_compositor::winit::init(event_loop, state)?;
-    Ok(true)
+    drm::init(event_loop, state)
 }
 
 #[cfg(not(feature = "dev-winit"))]
-fn init_nested(_event_loop: &EventLoop<'static, Wlwm>, _state: &mut Wlwm) -> anyhow::Result<bool> {
-    Ok(false)
+fn init_backend(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::Result<()> {
+    if inside_desktop() {
+        bail!(
+            "ya hay otro escritorio abierto: corré wlwm desde una terminal virtual, \
+             o compilalo con --features dev-winit para abrirlo en una ventana"
+        );
+    }
+    drm::init(event_loop, state)
 }
 
 /// Un archivo inválido no impide arrancar: se avisa y se usan los valores por defecto.

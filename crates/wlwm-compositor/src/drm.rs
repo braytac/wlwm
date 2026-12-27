@@ -84,7 +84,8 @@ struct Hardware {
     clock: Clock<Monotonic>,
 }
 
-/// Lo comparten el compositor y las fuentes de eventos del hardware.
+/// Único dueño del hardware: las fuentes de eventos guardan referencias débiles. Así, al salir,
+/// las pantallas se liberan antes de que se cierre la sesión.
 struct DrmBackend(Rc<RefCell<Hardware>>);
 
 /// Toma la sesión y las pantallas, y hace que `state` dibuje en ellas.
@@ -112,9 +113,12 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
     let hardware = Rc::new(RefCell::new(hardware));
 
     let handle = event_loop.handle();
-    let shared = hardware.clone();
+    let shared = Rc::downgrade(&hardware);
     handle
         .insert_source(input_events, move |event, _, state| {
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
             match &event {
                 InputEvent::DeviceAdded { device } => shared.borrow_mut().add_device(device, &state.config),
                 InputEvent::DeviceRemoved { device } => {
@@ -127,11 +131,13 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|error| anyhow!("{error}"))
         .context("no se pudieron recibir los eventos de teclado y mouse")?;
 
-    let shared = hardware.clone();
+    let shared = Rc::downgrade(&hardware);
     handle
         .insert_source(drm_events, move |event, metadata, state| match event {
             DrmEvent::VBlank(crtc) => {
-                let output = shared.borrow_mut().frame_done(crtc, metadata.as_ref());
+                let output = shared
+                    .upgrade()
+                    .and_then(|hardware| hardware.borrow_mut().frame_done(crtc, metadata.as_ref()));
                 if let Some(output) = output {
                     state.frame_shown(&output);
                 }
@@ -141,11 +147,13 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|error| anyhow!("{error}"))
         .context("no se pudieron recibir los eventos de la GPU")?;
 
-    let shared = hardware.clone();
+    let shared = Rc::downgrade(&hardware);
     handle
         .insert_source(udev, move |event, _, state| match event {
             UdevEvent::Changed { device_id: id } if id == device_id => {
-                shared.borrow_mut().sync_monitors(state);
+                if let Some(hardware) = shared.upgrade() {
+                    hardware.borrow_mut().sync_monitors(state);
+                }
                 state.queue_redraw();
             }
             UdevEvent::Removed { device_id: id } if id == device_id => {
@@ -158,13 +166,15 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|error| anyhow!("{error}"))
         .context("no se pudo vigilar la conexión de monitores")?;
 
-    let shared = hardware.clone();
+    let shared = Rc::downgrade(&hardware);
     handle
         .insert_source(session_events, move |event, (), state| match event {
             SessionEvent::PauseSession => {
                 debug!("la sesión pasó a segundo plano");
                 libinput.suspend();
-                shared.borrow_mut().manager.pause();
+                if let Some(hardware) = shared.upgrade() {
+                    hardware.borrow_mut().manager.pause();
+                }
                 state.reset_frames();
             }
             SessionEvent::ActivateSession => {
@@ -172,7 +182,9 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
                 if libinput.resume().is_err() {
                     error!("no se pudo recuperar el teclado ni el mouse");
                 }
-                shared.borrow_mut().resume(state);
+                if let Some(hardware) = shared.upgrade() {
+                    hardware.borrow_mut().resume(state);
+                }
                 state.reset_frames();
                 state.queue_redraw();
             }
