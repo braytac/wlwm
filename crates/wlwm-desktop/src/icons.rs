@@ -169,6 +169,20 @@ impl Icons {
         Vec::new()
     }
 
+    /// Clic derecho: lo que hay que tener en cuenta para el menú. `None` si fue sobre el fondo.
+    pub fn context(&mut self, target: Option<usize>) -> Option<Vec<PathBuf>> {
+        self.last_click = None;
+        match target.filter(|index| *index < self.files.len()) {
+            Some(index) if self.selected[index] => {}
+            Some(index) => self.select_only(index),
+            None => {
+                self.clear_selection();
+                return None;
+            }
+        }
+        Some(self.selection())
+    }
+
     pub fn release(&mut self) {
         self.marquee = None;
     }

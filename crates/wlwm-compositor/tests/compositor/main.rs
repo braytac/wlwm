@@ -5,6 +5,7 @@
 
 mod common;
 mod hostile;
+mod ipc;
 mod monitors;
 mod shell;
 mod snapping;

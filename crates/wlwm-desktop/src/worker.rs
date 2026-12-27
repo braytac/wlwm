@@ -1,6 +1,8 @@
 //! Todo lo que lee del disco, en un hilo aparte para no demorar el dibujo.
 
 use std::{
+    ffi::OsString,
+    fs, io,
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
@@ -19,7 +21,7 @@ use wlwm_xdg::{
     entry::Kind,
     exec::Target,
     icons::Icons,
-    launch,
+    launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
 };
@@ -45,7 +47,17 @@ pub enum Request {
     },
     Open {
         paths: Vec<PathBuf>,
-        terminal: Vec<String>,
+        how: How,
+    },
+    /// Abre la terminal en una carpeta.
+    Terminal {
+        folder: PathBuf,
+        how: How,
+    },
+    /// Crea una carpeta que se llama así, o con un número si ya existe.
+    NewFolder {
+        folder: PathBuf,
+        name: String,
     },
 }
 
@@ -140,14 +152,28 @@ impl Reader {
                 let image = self.icon(&icon, size, pixels)?;
                 Some(Response::Icon { icon, pixels, image })
             }
-            Request::Open { paths, terminal } => {
+            Request::Open { paths, how } => {
                 // Se leen al abrir: así no ocupan memoria y siempre están al día.
                 let apps = Apps::scan(&self.dirs, &self.locale);
                 let defaults = Defaults::load(&self.dirs, "wlwm");
                 for path in paths {
-                    if let Err(error) = self.open(&path, &apps, &defaults, &terminal) {
+                    if let Err(error) = self.open(&path, &apps, &defaults, &how) {
                         warn!(path = %path.display(), %error, "no se pudo abrir");
                     }
+                }
+                None
+            }
+            Request::Terminal { folder, how } => {
+                let program = how.terminal.first().map(OsString::from);
+                let command: Vec<_> = program.into_iter().collect();
+                if let Err(error) = launch::spawn(&command, Some(&folder), how.token.as_deref()) {
+                    warn!(%error, "no se pudo abrir la terminal");
+                }
+                None
+            }
+            Request::NewFolder { folder, name } => {
+                if let Err(error) = new_folder(&folder, &name) {
+                    warn!(folder = %folder.display(), %error, "no se pudo crear la carpeta");
                 }
                 None
             }
@@ -170,16 +196,10 @@ impl Reader {
         image::decode(own, pixels, pixels, Placement::Contain).ok()
     }
 
-    fn open(
-        &self,
-        path: &Path,
-        apps: &Apps,
-        defaults: &Defaults,
-        terminal: &[String],
-    ) -> Result<(), launch::Error> {
+    fn open(&self, path: &Path, apps: &Apps, defaults: &Defaults, how: &How) -> Result<(), launch::Error> {
         let (target, mime) = match folder::trusted_entry(path, &self.locale) {
             Some(entry) => match &entry.kind {
-                Kind::Application { .. } => return launch::open(&entry, &[], terminal),
+                Kind::Application { .. } => return launch::open(&entry, &[], how),
                 Kind::Link { url } => {
                     let scheme = url.split(':').next().unwrap_or_default().to_lowercase();
                     (Target::Uri(url.clone()), format!("x-scheme-handler/{scheme}"))
@@ -194,8 +214,22 @@ impl Reader {
             return Err(launch::Error::NoApp(mime));
         };
         info!(path = %path.display(), mime, app = id, "abriendo");
-        launch::open(app, &[target], terminal)
+        launch::open(app, &[target], how)
     }
+}
+
+fn new_folder(folder: &Path, name: &str) -> io::Result<()> {
+    for number in 1..1000 {
+        let path = match number {
+            1 => folder.join(name),
+            number => folder.join(format!("{name} ({number})")),
+        };
+        match fs::create_dir(path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            result => return result,
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
 }
 
 fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
@@ -234,6 +268,18 @@ mod tests {
     fn only_the_last_wallpaper_of_each_size_is_drawn() {
         let all = vec![request("/a", 1), request("/a", 2), request("/b", 1)];
         assert_eq!(newest(all), [request("/a", 2), request("/b", 1)]);
+    }
+
+    #[test]
+    fn new_folders_do_not_repeat_names() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("Nueva"), "").unwrap();
+        for _ in 0..2 {
+            new_folder(dir.path(), "Nueva").unwrap();
+        }
+        assert!(dir.path().join("Nueva").is_file());
+        assert!(dir.path().join("Nueva (3)").is_dir());
+        assert!(new_folder(&dir.path().join("no-existe"), "Nueva").is_err());
     }
 
     #[test]

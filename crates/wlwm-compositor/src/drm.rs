@@ -51,7 +51,7 @@ use crate::{
     Backend, Rendered, Wlwm,
     cursor::Cursors,
     paint::solid,
-    render::{self, Element},
+    render::{self, Shown},
     state::frame_time,
 };
 
@@ -294,7 +294,7 @@ impl Hardware {
             match self.monitors.get_mut(&crtc) {
                 None => self.add_monitor(state, crtc, &connector, mode),
                 Some(monitor) if monitor.mode != mode => {
-                    let elements = DrmOutputRenderElements::<GlesRenderer, Element>::default();
+                    let elements = DrmOutputRenderElements::<GlesRenderer, Shown>::default();
                     if let Err(error) = monitor.surface.use_mode(mode, &mut self.renderer, &elements) {
                         warn!(%error, monitor = monitor.output.name(), "se mantiene el modo anterior");
                         continue;
@@ -341,7 +341,7 @@ impl Hardware {
             &output,
             None,
             &mut self.renderer,
-            &DrmOutputRenderElements::<GlesRenderer, Element>::default(),
+            &DrmOutputRenderElements::<GlesRenderer, Shown>::default(),
         );
         let surface = match surface {
             Ok(surface) => surface,

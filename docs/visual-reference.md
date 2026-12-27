@@ -123,6 +123,50 @@ La transparencia mezcla el fondo de pantalla: la barra clara de Windows 11 midi�
 las recreaciones. El único fondo que queda "mezclado" es la barra clara de Windows 10, que
 Win10online no tiene.
 
+## Comparación de la Fase 4
+
+`tools/visual-ref/compare.py` mide los mismos bordes y zonas planas en la captura de Windows y en la
+de wlwm, dibujada al mismo tamaño y escala. Las posiciones van en píxeles.
+
+| Captura | Elemento | Windows | wlwm | Diferencia | |
+|---|---|---|---|---|---|
+| dark.png | menú: arriba | 78 | 78 | 0 px | ✓ |
+| dark.png | menú: derecha | 648 | 648 | 0 px | ✓ |
+| dark.png | barra: arriba | 718 | 718 | 0 px | ✓ |
+| dark.png | botón inicio: derecha | 48 | 48 | 0 px | ✓ |
+| dark.png | mosaicos medianos y anchos, x | 324 424 428 632 | 324 424 428 632 | 0 px | ✓ |
+| dark.png | mosaicos y grupos, y | 127 227 231 331 371 471 | 127 227 231 331 371 471 | 0 px | ✓ |
+| dark.png | mosaicos chicos, x | 428 476 480 528 | 428 476 480 528 | 0 px | ✓ |
+| dark.png | mosaicos chicos, y | 371 419 423 471 | 371 419 423 471 | 0 px | ✓ |
+| dark.png | marcas de abierto, x | 151 191 200 240 | 151 191 200 240 | 0 px | ✓ |
+| dark.png | marca de abierto, y | 756 | 756 | 0 px | ✓ |
+| dark.png | marca de abierto | #81b2da | #77b8e8 | ΔE 2.9 | ✓ |
+| dark.png | fondo del menú | #34241d | #2b2b2b | ΔE 9.7 | ✗ |
+| dark.png | fondo de la barra | #150e04 | #101010 | ΔE 4.7 | ✗ |
+| dark.png | botón inicio, abierto | #433a35 | #404040 | ΔE 5.7 | ✗ |
+| dark-menu.png | menú contextual: ancho | 577 835 | 577 835 | 0 px | ✓ |
+| dark-menu.png | fila elegida, y | 0 30 | 0 30 | 0 px | ✓ |
+| light.png | menú: arriba | 168 | 168 | 0 px | ✓ |
+| light.png | menú: derecha | 972 | 972 | 0 px | ✓ |
+| light.png | mosaicos, x | 324 424 428 528 532 632 648 748 752 852 856 956 | 324 424 428 528 532 632 648 748 752 852 856 956 | 0 px | ✓ |
+| light.png | mosaicos, y | 217 317 321 421 425 525 529 629 | 217 317 321 421 425 525 529 629 | 0 px | ✓ |
+| light.png | marca de abierto, x | 0 40 | 0 40 | 0 px | ✓ |
+| light.png | marca de abierto, y | 0 | 0 | 0 px | ✓ |
+| light.png | marca de abierto | #0e5b9a | #0063b1 | ΔE 3.6 | ✗ |
+| light.png | fondo del menú | #e9d8c9 | #e4e4e4 | ΔE 8.9 | ✗ |
+| light.png | fondo de la barra | #ecdfd7 | #dadddc | ΔE 7.6 | ✗ |
+| light.png | mosaico | #f3e9df | #efefef | ΔE 5.8 | ✗ |
+| light-menu.png | menú contextual: ancho | 0 258 | 0 258 | 0 px | ✓ |
+| light-menu.png | fila elegida, y | 0 30 | 0 30 | 0 px | ✓ |
+| dark-search.png | fondo de la búsqueda | #2e2e2e | #2b2b2b | ΔE 1.0 | ✓ |
+| dark-search.png | tarjeta del resultado | #4c4c4c | #4b4b4b | ΔE 0.3 | ✓ |
+
+23 de 30 dentro de 1 px y ΔE 3
+
+Lo que no llega son fondos translúcidos: Windows deja ver el fondo de pantalla y wlwm usa un color
+sólido ([ADR 0011](adr/0011-barra-y-menu.md)). La marca clara mide 2 px y la compresión JPEG la mezcla con la
+barra; en los mosaicos, que son planos, el mismo acento mide `#0063b1`.
+
 ## Capturas
 
 | Archivo | Versión | Escala | Elementos | Nota | Imagen | Página |

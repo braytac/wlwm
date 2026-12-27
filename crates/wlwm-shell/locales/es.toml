@@ -1,0 +1,50 @@
+[bar]
+start = "Inicio"
+search = "Buscar"
+task_view = "Vista de tareas"
+show_desktop = "Mostrar escritorio"
+
+[start]
+title = "INICIO"
+recent = "Agregadas recientemente"
+best = "Mejor resultado"
+apps = "Aplicaciones"
+app = "Aplicación"
+nothing = "No hay resultados"
+hint = "Escribí para buscar"
+documents = "Documentos"
+pictures = "Imágenes"
+power = "Inicio/Apagado"
+group_name = "Nombre del grupo"
+
+[power]
+sign_out = "Cerrar sesión"
+suspend = "Suspender"
+shut_down = "Apagar"
+restart = "Reiniciar"
+
+[menu]
+open = "Abrir"
+pin_start = "Anclar a Inicio"
+unpin_start = "Desanclar de Inicio"
+pin_taskbar = "Anclar a la barra de tareas"
+unpin_taskbar = "Desanclar de la barra de tareas"
+open_location = "Abrir ubicación de archivo"
+close = "Cerrar ventana"
+close_all = "Cerrar todas las ventanas"
+small = "Tamaño pequeño"
+medium = "Tamaño mediano"
+wide = "Tamaño ancho"
+terminal = "Terminal"
+files = "Archivos"
+search = "Buscar"
+run = "Ejecutar"
+desktop = "Escritorio"
+
+[run]
+title = "Ejecutar"
+help = "Escribí el nombre de un programa, una carpeta, un documento o una dirección de internet."
+label = "Abrir:"
+ok = "Aceptar"
+cancel = "Cancelar"
+failed = "No se pudo abrir «{}»."

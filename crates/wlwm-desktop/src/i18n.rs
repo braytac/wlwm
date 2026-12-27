@@ -1,0 +1,41 @@
+//! Textos del menú del escritorio.
+
+use serde::Deserialize;
+use wlwm_xdg::locale::Locale;
+
+const ES: &str = include_str!("../locales/es.toml");
+const EN: &str = include_str!("../locales/en.toml");
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Texts {
+    pub open: String,
+    pub refresh: String,
+    pub new_folder: String,
+    pub open_folder: String,
+    pub terminal: String,
+}
+
+impl Texts {
+    pub fn from_env() -> Self {
+        let text = if Locale::from_env().language() == "es" {
+            ES
+        } else {
+            EN
+        };
+        // Los archivos van dentro del programa y una prueba los valida.
+        toml::from_str(text).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_is_complete() {
+        for text in [ES, EN] {
+            toml::from_str::<Texts>(text).unwrap();
+        }
+    }
+}

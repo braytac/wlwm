@@ -3,21 +3,24 @@
 mod app;
 mod folder;
 mod grid;
+mod i18n;
 mod icons;
+mod menu;
 mod worker;
 
 use std::path::PathBuf;
 
 use anyhow::bail;
 use tracing_subscriber::EnvFilter;
+use wlwm_xdg::locale::Locale;
 
-const USAGE: &str = "\
-Uso: wlwm-desktop [--config ARCHIVO]
-
-Muestra el fondo de pantalla y los íconos de la carpeta Escritorio.
-
-  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
-  -h, --help        muestra esta ayuda";
+/// Ayuda en el idioma de la sesión.
+fn help() -> &'static str {
+    match Locale::from_env().language() {
+        "es" => include_str!("../locales/help.es.txt"),
+        _ => include_str!("../locales/help.en.txt"),
+    }
+}
 
 fn main() -> anyhow::Result<()> {
     let mut config = wlwm_config::default_path();
@@ -25,14 +28,14 @@ fn main() -> anyhow::Result<()> {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-h" | "--help") => {
-                println!("{USAGE}");
+                print!("{}", help());
                 return Ok(());
             }
             Some("--config") => match args.next() {
                 Some(path) => config = Some(PathBuf::from(path)),
-                None => bail!("falta el archivo después de --config"),
+                None => bail!("--config\n\n{}", help()),
             },
-            _ => bail!("opción desconocida: {}\n\n{USAGE}", arg.to_string_lossy()),
+            _ => bail!("{}\n\n{}", arg.to_string_lossy(), help()),
         }
     }
     let filter = EnvFilter::try_from_default_env()

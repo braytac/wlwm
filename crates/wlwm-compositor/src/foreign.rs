@@ -57,7 +57,7 @@ impl ForeignState {
         Self::default()
     }
 
-    fn window(&self, handle: &Handle) -> Option<Window> {
+    pub fn window(&self, handle: &Handle) -> Option<Window> {
         self.entries
             .iter()
             .find(|entry| entry.handles.contains(handle))
@@ -71,7 +71,7 @@ fn snapshot(state: &Wlwm, window: &Window) -> Snapshot {
     let states = [
         (handle::State::Maximized, layout == Layout::Maximized),
         (handle::State::Minimized, data(window).minimized.get()),
-        (handle::State::Activated, state.active.as_ref() == Some(window)),
+        (handle::State::Activated, state.in_use() == Some(window)),
         (handle::State::Fullscreen, layout == Layout::Fullscreen),
     ];
     Snapshot {
@@ -81,7 +81,12 @@ fn snapshot(state: &Wlwm, window: &Window) -> Snapshot {
             .into_iter()
             .filter_map(|(state, set)| set.then_some(state))
             .collect(),
-        outputs: state.space.outputs_for_element(window),
+        // Sin monitor está en otro escritorio virtual. Una minimizada conserva el suyo.
+        outputs: if data(window).desktop.get() == state.desktop {
+            state.output_of(window).into_iter().collect()
+        } else {
+            Vec::new()
+        },
         parent: window::parent(window),
     }
 }

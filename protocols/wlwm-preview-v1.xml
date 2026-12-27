@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wlwm_preview_v1">
+  <copyright>SPDX-License-Identifier: GPL-3.0-or-later</copyright>
+
+  <interface name="wlwm_preview_manager_v1" version="1">
+    <description summary="miniaturas de ventanas sobre una superficie">
+      Deja que la barra de tareas muestre ventanas en vivo sin copiar sus píxeles: el cliente
+      reserva el lugar en su superficie y el compositor dibuja ahí la ventana, a escala.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="las miniaturas ya creadas siguen"/>
+    </request>
+
+    <request name="get_preview">
+      <description summary="miniaturas para una superficie">
+        Si se crea más de un objeto para la misma superficie, se ven las de todos.
+      </description>
+      <arg name="id" type="new_id" interface="wlwm_preview_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="wlwm_preview_v1" version="1">
+    <description summary="miniaturas de una superficie">
+      Se dejan de ver al destruir este objeto o la superficie.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="quita las miniaturas"/>
+    </request>
+
+    <request name="add">
+      <description summary="suma una ventana a la próxima lista">
+        Rectángulo en coordenadas lógicas de la superficie. La ventana se muestra entera,
+        centrada y con sus proporciones; nunca más grande que su tamaño real.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="apply">
+      <description summary="reemplaza lo que se ve por lo sumado desde el apply anterior"/>
+    </request>
+  </interface>
+</protocol>

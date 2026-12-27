@@ -1,0 +1,234 @@
+//! Mensajes entre el compositor y sus programas: un objeto JSON por línea en un socket Unix.
+//!
+//! Lo que ya resuelve un protocolo de Wayland no pasa por acá.
+
+use std::{
+    ffi::OsStr,
+    io::{self, Read, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+/// Cambia cuando un mensaje deja de ser compatible.
+pub const VERSION: u32 = 1;
+/// Una línea más larga corta la conexión.
+pub const MAX_LINE: usize = 64 * 1024;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("mensaje inválido: {0}")]
+    Invalid(#[from] serde_json::Error),
+    #[error("versión {0} del mensaje; se espera la {VERSION}")]
+    Version(u32),
+    #[error("mensaje de más de {MAX_LINE} bytes")]
+    TooLong,
+}
+
+/// Pedido de un programa al compositor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Request {
+    /// Recibir los eventos a partir de ahora.
+    Subscribe,
+    /// Minimizar todo, o deshacerlo.
+    ShowDesktop,
+    /// Abrir o cerrar la vista de tareas.
+    TaskView,
+    /// Terminar wlwm.
+    Quit,
+}
+
+/// Lo que el compositor le cuenta a un programa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Event {
+    /// Un atajo que atiende la barra.
+    Shell {
+        command: Command,
+        /// Monitor donde está el puntero.
+        output: Option<String>,
+    },
+    /// Un panel tenía el teclado y se hizo clic en otro programa: los menús se cierran.
+    ClickedOutside,
+    /// El pedido no se entendió.
+    Error(String),
+}
+
+/// Lo que se le puede pedir a la barra con el teclado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Command {
+    /// Abrir o cerrar el menú inicio.
+    StartMenu,
+    /// Abrir el cuadro Ejecutar.
+    RunDialog,
+    /// Menú de administración del botón inicio.
+    AdminMenu,
+    /// Abrir o alternar un elemento de la barra, desde 0.
+    TaskbarItem(u8),
+}
+
+#[derive(Serialize, Deserialize)]
+struct Message<T> {
+    version: u32,
+    message: T,
+}
+
+/// Una línea lista para enviar, con su salto al final.
+pub fn encode<T: Serialize>(message: &T) -> Result<Vec<u8>, Error> {
+    let mut line = serde_json::to_vec(&Message {
+        version: VERSION,
+        message,
+    })?;
+    line.push(b'\n');
+    Ok(line)
+}
+
+fn decode<T: DeserializeOwned>(line: &[u8]) -> Result<T, Error> {
+    // La versión se mira primero: el contenido de otra versión puede no entenderse.
+    let Message { version, message } = serde_json::from_slice::<Message<serde_json::Value>>(line)?;
+    if version != VERSION {
+        return Err(Error::Version(version));
+    }
+    Ok(serde_json::from_value(message)?)
+}
+
+/// Separa en mensajes lo que llega por un socket.
+#[derive(Default)]
+pub struct Decoder {
+    pending: Vec<u8>,
+}
+
+impl Decoder {
+    /// Suma `bytes` y devuelve los mensajes completos. `TooLong` obliga a cortar la conexión:
+    /// ya no se sabe dónde empieza el próximo.
+    pub fn push<T: DeserializeOwned>(&mut self, bytes: &[u8]) -> Result<Vec<Result<T, Error>>, Error> {
+        self.pending.extend_from_slice(bytes);
+        let mut messages = Vec::new();
+        let mut start = 0;
+        while let Some(length) = self.pending[start..].iter().position(|byte| *byte == b'\n') {
+            if length > MAX_LINE {
+                return Err(Error::TooLong);
+            }
+            messages.push(decode(&self.pending[start..start + length]));
+            start += length + 1;
+        }
+        self.pending.drain(..start);
+        if self.pending.len() > MAX_LINE {
+            return Err(Error::TooLong);
+        }
+        Ok(messages)
+    }
+}
+
+/// Socket del compositor que atiende el socket Wayland `display`.
+pub fn socket_path(display: &OsStr) -> Option<PathBuf> {
+    let folder = std::env::var_os("XDG_RUNTIME_DIR").filter(|folder| !folder.is_empty())?;
+    socket_in(folder.as_ref(), display)
+}
+
+fn socket_in(folder: &Path, display: &OsStr) -> Option<PathBuf> {
+    // `WAYLAND_DISPLAY` puede ser una ruta absoluta.
+    let name = Path::new(display).file_name()?;
+    let mut file = std::ffi::OsString::from("wlwm-");
+    file.push(name);
+    file.push(".sock");
+    Some(folder.join(file))
+}
+
+/// Conexión bloqueante con el compositor.
+pub struct Client {
+    stream: UnixStream,
+}
+
+impl Client {
+    /// Se conecta al compositor de `$WAYLAND_DISPLAY`.
+    pub fn connect() -> io::Result<Self> {
+        let missing = || io::Error::new(io::ErrorKind::NotFound, "WAYLAND_DISPLAY no está definida");
+        let display = std::env::var_os("WAYLAND_DISPLAY").ok_or_else(missing)?;
+        let path = socket_path(&display).ok_or_else(missing)?;
+        Ok(Self {
+            stream: UnixStream::connect(path)?,
+        })
+    }
+
+    pub fn send(&mut self, request: &Request) -> io::Result<()> {
+        self.stream.write_all(&encode(request).map_err(io::Error::other)?)
+    }
+
+    /// Otra referencia a la misma conexión, para leer desde otro hilo.
+    pub fn try_clone(&self) -> io::Result<Self> {
+        Ok(Self {
+            stream: self.stream.try_clone()?,
+        })
+    }
+
+    /// Entrega los eventos hasta que se corta la conexión o `receive` devuelve falso.
+    pub fn listen(mut self, mut receive: impl FnMut(Event) -> bool) -> io::Result<()> {
+        let mut decoder = Decoder::default();
+        let mut buffer = [0; 4096];
+        loop {
+            let count = self.stream.read(&mut buffer)?;
+            if count == 0 {
+                return Ok(());
+            }
+            for event in decoder.push(&buffer[..count]).map_err(io::Error::other)? {
+                // Un evento desconocido viene de un compositor más nuevo: se saltea.
+                if let Ok(event) = event
+                    && !receive(event)
+                {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_survive_being_split() {
+        let event = Event::Shell {
+            command: Command::TaskbarItem(3),
+            output: Some("eDP-1".into()),
+        };
+        let bytes = [encode(&event).unwrap(), encode(&event).unwrap()].concat();
+        let mut decoder = Decoder::default();
+        let mut received = Vec::new();
+        for byte in bytes {
+            received.extend(decoder.push::<Event>(&[byte]).unwrap());
+        }
+        let received: Vec<_> = received.into_iter().map(Result::unwrap).collect();
+        assert_eq!(received, [event.clone(), event]);
+    }
+
+    #[test]
+    fn a_bad_line_does_not_lose_the_next() {
+        let mut bytes = b"basura\n{\"version\":9,\"message\":\"otra cosa\"}\n".to_vec();
+        bytes.extend(encode(&Request::Subscribe).unwrap());
+        let messages = Decoder::default().push::<Request>(&bytes).unwrap();
+        assert!(matches!(messages[0], Err(Error::Invalid(_))));
+        assert!(matches!(messages[1], Err(Error::Version(9))));
+        assert!(matches!(messages[2], Ok(Request::Subscribe)));
+    }
+
+    #[test]
+    fn endless_lines_are_cut() {
+        let mut decoder = Decoder::default();
+        assert!(decoder.push::<Request>(&vec![b'a'; MAX_LINE]).is_ok());
+        assert!(matches!(decoder.push::<Request>(b"aa"), Err(Error::TooLong)));
+    }
+
+    #[test]
+    fn the_socket_is_named_after_the_display() {
+        let from = |display: &str| socket_in(Path::new("/run/user/1000"), OsStr::new(display));
+        let expected = PathBuf::from("/run/user/1000/wlwm-wayland-1.sock");
+        assert_eq!(from("wayland-1"), Some(expected.clone()));
+        assert_eq!(from("/run/user/1000/wayland-1"), Some(expected));
+        assert_eq!(from(""), None);
+    }
+}

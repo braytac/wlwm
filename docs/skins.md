@@ -59,18 +59,40 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 | `window` | `titlebar_height` | alto de la barra de título |
 | | `caption_button_width` | ancho de minimizar, maximizar y cerrar |
 | | `border_width` | borde de la ventana |
-| | `title_margin` | espacio antes del título |
+| | `title_margin`, `icon_size` | espacio antes del ícono y su tamaño |
 | `context_menu` | `width`, `row_height` | ancho del menú y alto de cada fila |
 | | `padding_y` | espacio arriba y abajo |
 | | `separator_height` | alto del separador |
-| | `text_margin` | espacio antes del texto |
+| | `text_margin`, `icon_margin` | espacio antes del texto y antes del ícono |
+| | `inset` | lo que se achica la fila elegida, `[a lo ancho, a lo alto]` |
+| `panel_menu` | las de `context_menu` | menús de la barra y del menú inicio |
+| `taskbar` | `height` | alto de la barra |
+| | `button_width`, `icon_size` | botón y su ícono |
+| | `task_margin`, `task_gap` | espacio antes de los programas y entre uno y otro |
+| | `alignment` | `left` o `center` |
+| | `indicator` | marca de programa abierto: `open_width`, `active_width`, `height` |
+| | `clock_width`, `show_desktop_width` | reloj y botón del extremo |
+| | `preview` | miniaturas: `width`, `height`, `padding` |
+| `start_menu` | `layout` | nombre del diseño; hoy, `tiles` |
+| `overview` | `thumbnail_height` | alto de una ventana en Alt+Tab y en la vista de tareas |
+| | `padding`, `title_height`, `gap`, `margin` | espacios de cada tarjeta |
+| | `desktop_height` | alto de los escritorios virtuales |
 | `desktop` | `cell_width`, `cell_height` | celda de la cuadrícula de íconos |
 | | `icon_size` | tamaño del ícono |
 | | `label_lines` | líneas de texto si el ícono no está seleccionado |
 
+El resto de `start_menu` depende del diseño. Los de `tiles`:
+
+| Clave | Significado |
+|---|---|
+| `width`, `height` | tamaño inicial del menú |
+| `rail_width`, `rail_open_width` | columna de la izquierda, plegada y desplegada |
+| `list_width`, `list_top`, `row_height`, `icon_size` | lista de programas |
+| `tile` | mosaicos: `small`, `medium`, `wide`, `gap` |
+| `tiles_left`, `tiles_top`, `group_header`, `group_gap` | lugar de los grupos |
+
 `action_center`, `hidden_icons`, `network_flyout`, `network_list`, `notification`,
-`notification_center`, `quick_settings`, `radius`, `start_menu`, `taskbar` y `volume_flyout`
-guardan medidas de fases futuras. Se aceptan, pero todavía no se validan ni tienen efecto.
+`notification_center`, `quick_settings`, `radius` y `volume_flyout` guardan medidas de fases futuras. Se aceptan, pero todavía no se validan ni tienen efecto.
 
 ## Colores
 
@@ -102,6 +124,20 @@ Todos son obligatorios, propios o heredados.
 | `desktop_item_hover` | ícono bajo el puntero |
 | `desktop_item_selected` | ícono seleccionado |
 | `desktop_item_border` | borde del ícono señalado o seleccionado |
+| `taskbar_background`, `taskbar_text` | barra de tareas |
+| `taskbar_button_hover` | botón bajo el puntero |
+| `taskbar_button_active` | programa en uso |
+| `taskbar_button_open` | botón de inicio con el menú abierto |
+| `taskbar_indicator` | marca de programa abierto |
+| `taskbar_separator` | línea antes de «Mostrar escritorio» |
+| `panel_background`, `panel_border` | menú inicio, Ejecutar y miniaturas |
+| `panel_text`, `panel_text_secondary` | textos de esos paneles |
+| `row_hover`, `row_selected` | fila bajo el puntero, y resultado elegido |
+| `rail_background` | columna de la izquierda, desplegada |
+| `tile_background`, `tile_text`, `tile_border_hover` | mosaicos |
+| `search_card` | detalle del resultado elegido |
+| `overview_background`, `overview_text` | Alt+Tab y vista de tareas |
+| `overview_selected`, `overview_hover` | ventana elegida, y la que está bajo el puntero |
 
 ## Skins incluidas
 

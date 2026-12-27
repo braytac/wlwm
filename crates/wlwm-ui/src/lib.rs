@@ -6,8 +6,9 @@
 //! Las medidas son lógicas; la escala se aplica al dibujar.
 
 mod draw;
-#[cfg(feature = "client")]
+#[cfg(feature = "images")]
 pub mod image;
+pub mod menu;
 mod node;
 #[cfg(feature = "client")]
 mod surface;

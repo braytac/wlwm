@@ -99,6 +99,15 @@ pub enum Action {
     DesktopRight,
     DesktopNew,
     DesktopClose,
+    StartMenu,
+    RunDialog,
+    /// Menú de administración del botón inicio.
+    AdminMenu,
+    /// Ventanas en miniatura y escritorios virtuales.
+    TaskView,
+    /// Elemento de la barra, desde 0. En el archivo, de `taskbar-1` a `taskbar-9`.
+    #[serde(skip)]
+    TaskbarItem(u8),
     /// Termina wlwm.
     Quit,
 }
@@ -122,7 +131,11 @@ impl<'de> Deserialize<'de> for Binding {
             run: Vec<String>,
         }
 
-        match toml::Value::deserialize(deserializer)? {
+        let value = toml::Value::deserialize(deserializer)?;
+        if let Some(action) = value.as_str().and_then(taskbar_item) {
+            return Ok(Self::Action(action));
+        }
+        match value {
             value @ toml::Value::String(_) => Action::deserialize(value)
                 .map(Self::Action)
                 .map_err(D::Error::custom),
@@ -135,6 +148,11 @@ impl<'de> Deserialize<'de> for Binding {
             }
         }
     }
+}
+
+fn taskbar_item(name: &str) -> Option<Action> {
+    let number: u8 = name.strip_prefix("taskbar-")?.parse().ok()?;
+    (1..=9).contains(&number).then(|| Action::TaskbarItem(number - 1))
 }
 
 /// Atajos de fábrica.
@@ -167,11 +185,17 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
         (logo_ctrl("right"), Action::DesktopRight),
         (logo_ctrl("d"), Action::DesktopNew),
         (logo_ctrl("f4"), Action::DesktopClose),
+        (logo("r"), Action::RunDialog),
+        (logo("x"), Action::AdminMenu),
+        (logo("tab"), Action::TaskView),
         (shortcut("backspace", true, true, false, false), Action::Quit),
     ]
     .into_iter()
     .map(|(shortcut, action)| (shortcut, Binding::Action(action)))
     .collect();
+    for (index, key) in (0..).zip(["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+        bindings.insert(logo(key), Binding::Action(Action::TaskbarItem(index)));
+    }
     bindings.insert(
         logo("e"),
         Binding::Run {
@@ -191,6 +215,14 @@ mod tests {
         assert_eq!(parse("Super+Shift+Left"), parse("shift + SUPER + left"));
         assert_eq!(parse("Super+Shift+Left").to_string(), "Super+Shift+left");
         assert_ne!(parse("Super+A"), parse("Super+Shift+A"));
+    }
+
+    #[test]
+    fn taskbar_items_go_from_1_to_9() {
+        let parse = |name: &str| Binding::deserialize(toml::Value::from(name));
+        assert_eq!(parse("taskbar-9"), Ok(Binding::Action(Action::TaskbarItem(8))));
+        assert!(parse("taskbar-0").is_err());
+        assert!(parse("taskbar-10").is_err());
     }
 
     #[test]

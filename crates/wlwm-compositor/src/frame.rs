@@ -19,10 +19,14 @@ use crate::{
     render::Element,
 };
 
+/// Entre el ícono y el título.
+const ICON_GAP: f32 = 5.0;
+
 /// De qué depende el dibujo de la barra de título. Si no cambia, se reutiliza la textura.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
     pub title: String,
+    pub icon: Option<wlwm_ui::Image>,
     pub active: bool,
     pub hovered: Option<Button>,
     pub shape: Shape,
@@ -128,11 +132,16 @@ fn draw_title(fonts: &mut Fonts, skin: &Skin, look: &Look, width: i32, scale: f6
         right -= look.shape.button_width as f32;
         draw_button(&mut canvas, colors, look, button, right);
     }
-    let margin = skin.window.title_margin as f32;
+    let mut left = skin.window.title_margin as f32;
+    if let Some(icon) = &look.icon {
+        let size = skin.window.icon_size as f32;
+        canvas.image(Area::new(left, (height - size) / 2.0, size, size), icon);
+        left += size + ICON_GAP;
+    }
     let label = Label::new(look.title.as_str(), title_color(colors, look));
     canvas.text(
         fonts,
-        Area::new(margin, 0.0, right - 2.0 * margin, height),
+        Area::new(left, 0.0, right - left - skin.window.title_margin as f32, height),
         &label,
     );
     Some(Picture::from_canvas(&canvas, (width, trim.title).into()))

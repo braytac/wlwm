@@ -12,6 +12,12 @@ wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el 
 fit = "fill"            # fill (recorta), contain (deja franjas), stretch o center
 icons = true            # muestra los archivos de la carpeta Escritorio
 
+[taskbar]
+monitors = "all"        # all o primary
+autohide = false        # se esconde hasta llevar el puntero al borde
+search = true           # botones de búsqueda y de vista de tareas
+task_view = true
+
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
 
@@ -44,7 +50,8 @@ position = [1920, 0]
 # Se suman a los atajos de fábrica. "none" anula uno.
 # Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
-# previous-window, desktop-left, desktop-right, desktop-new, desktop-close, quit, none.
+# previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
+# run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

@@ -2,10 +2,10 @@
 
 Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
 
-**Estado: Fase 3, base visual.** Tiene gestor de ventanas, skins, fondo e íconos de escritorio.
-Corre como sesión gráfica desde una terminal virtual, o dentro de una ventana de tu sesión actual.
-Todavía no trae barra de tareas ni menú inicio. Lo que falta está en la
-[hoja de ruta](ROADMAP.md).
+**Estado: Fase 4, barra y menú inicio.** Tiene gestor de ventanas, skins, escritorio, barra de
+tareas y menú inicio de Windows 10. Corre como sesión gráfica desde una terminal virtual, o dentro
+de una ventana de tu sesión actual. Todavía no trae íconos de sistema, volumen, red ni
+notificaciones. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Probarlo
 
@@ -19,36 +19,43 @@ sudo apt install pkg-config libxkbcommon-dev libegl-dev libgbm-dev libinput-dev 
 
 ```sh
 cargo build --release --workspace --features wlwm-compositor/dev-winit
-target/release/wlwm -- target/release/wlwm-desktop
+target/release/wlwm -- sh -c "target/release/wlwm-desktop & exec target/release/wlwm-shell"
 ```
 
 **Como sesión.** Desde una terminal virtual (Ctrl+Alt+F3), con systemd-logind o seatd:
 
 ```sh
 cargo build --release --workspace
-target/release/wlwm -- target/release/wlwm-desktop
+target/release/wlwm -- sh -c "target/release/wlwm-desktop & exec target/release/wlwm-shell"
 ```
 
 Ctrl+Alt+F1 a F12 cambia de terminal y Ctrl+Alt+Retroceso cierra wlwm.
 
-Lo que sigue a `--` es el programa que wlwm abre al arrancar. El escritorio muestra los archivos de
-tu carpeta Escritorio: doble clic abre las carpetas en pcmanfm y los archivos en su programa. Para
-tener una terminal a mano, agregá un atajo a la configuración; el [ejemplo](docs/config.example.toml)
-trae uno con `foot`.
+Lo que sigue a `--` es lo que wlwm abre al arrancar: el escritorio y la barra. Si se cierra la
+barra, las ventanas siguen abiertas.
 
-Si pcmanfm ya está abierto en tu sesión, desde esa terminal usá
+Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
 `GDK_BACKEND=wayland dbus-run-session pcmanfm`, para que no abra la ventana allá.
 
 ## Uso
 
 - Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
 - Doble clic en el título maximiza; clic derecho abre el menú de sistema.
+- En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
+  un grupo; arrastrar cambia el orden y clic derecho ancla.
+- En el menú inicio, escribir busca. Los mosaicos se arrastran, cambian de tamaño con clic derecho, y
+  un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 
 | Atajo | Acción |
 |---|---|
+| Super | menú inicio |
+| Super+1 a 9 | abrir o alternar un programa de la barra |
+| Super+Tab | vista de tareas |
+| Super+R | Ejecutar |
+| Super+X | menú de administración |
 | Alt+F4 | cerrar |
 | Alt+Espacio | menú de sistema |
-| Alt+Tab, Alt+Shift+Tab | cambiar de ventana |
+| Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |
 | Super+flechas | acoplar, maximizar, restaurar, minimizar |
 | Super+Shift+← → | mover a otro monitor |
 | Super+D | mostrar el escritorio |

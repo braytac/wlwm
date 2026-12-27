@@ -1,0 +1,5 @@
+open = "Open"
+refresh = "Refresh"
+new_folder = "New folder"
+open_folder = "Open in Files"
+terminal = "Open terminal here"

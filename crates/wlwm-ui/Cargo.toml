@@ -9,8 +9,10 @@ repository.workspace = true
 
 [features]
 default = ["client"]
-# Superficies Wayland y lectura de imágenes. El compositor usa solo el dibujo.
-client = ["dep:image", "dep:resvg", "dep:smithay-client-toolkit", "dep:thiserror"]
+# Superficies Wayland. El compositor no las usa.
+client = ["images", "dep:smithay-client-toolkit"]
+# Lectura de imágenes.
+images = ["dep:image", "dep:resvg", "dep:thiserror"]
 
 [dependencies]
 cosmic-text.workspace = true

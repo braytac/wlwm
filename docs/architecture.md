@@ -1,7 +1,7 @@
 # Arquitectura
 
-Estado: las Fases 1 a 3 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
-`wlwm-ui`, `wlwm-xdg` y `wlwm-desktop`. El resto es diseño.
+Estado: las Fases 1 a 4 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
+`wlwm-ui`, `wlwm-xdg`, `wlwm-ipc`, `wlwm-protocols`, `wlwm-desktop` y `wlwm-shell`. El resto es diseño.
 
 ## Procesos
 
@@ -22,6 +22,7 @@ greetd / GDM / SDDM
 
 ```
 wlwm-config   wlwm-xdg   wlwm-theme   wlwm-ipc      sin Wayland, se prueban solos
+                                                     (`wlwm-protocols`: XML propio)
       └──────────┴────┬──────┴───────────┘
                    wlwm-ui                          SCTK, tiny-skia, cosmic-text
         ┌─────────────┼──────────────┐
@@ -37,10 +38,10 @@ wlwm-session     →  wlwm-config, wlwm-ipc
 | Necesidad | Vía |
 |---|---|
 | Lista de ventanas, activar, minimizar, cerrar | wlr-foreign-toplevel-management |
-| Miniaturas en vivo | ext-foreign-toplevel-list + ext-image-copy-capture |
+| Miniaturas en vivo | `wlwm-preview-v1`, propio ([ADR 0012](adr/0012-miniaturas.md)) |
 | Lugar de la barra y paneles | wlr-layer-shell |
 | Monitores, resolución y escala | wlr-output-management |
-| Escritorios virtuales, skin activa, atajos, mostrar escritorio, vista previa de acople | IPC |
+| Escritorios virtuales, skin activa, atajos de la barra, mostrar escritorio, vista previa de acople | IPC |
 
 IPC: `$XDG_RUNTIME_DIR/wlwm-$WAYLAND_DISPLAY.sock`, permisos 0600, un objeto JSON por línea.
 Hay pedidos con respuesta y una suscripción a eventos. Cada mensaje lleva versión y tamaño
@@ -95,7 +96,7 @@ válida y se avisa con archivo, línea y campo.
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: medidos 153 MB en la Fase 3 sin GPU, 48 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
+| Memoria de 120 MB PSS: medidos 176 MB en la Fase 4 a 1080p sin GPU, 47 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
@@ -144,3 +145,20 @@ Se acepta si:
 - Con doble clic se abre una carpeta en pcmanfm y un archivo en su programa.
 - En reposo no usa CPU, y se mide la memoria de compositor y escritorio juntos.
 - `fmt`, `clippy` y `test` pasan.
+
+## Plan y criterios de la Fase 4
+
+Plan: comunicación entre compositor y barra, barra, menú inicio, miniaturas, Alt+Tab y vista de
+tareas, y comparación con las capturas.
+
+Se acepta si:
+
+- La lista de programas sale solo de archivos `.desktop` y se actualiza sola al instalar o quitar.
+- Lo anclado y su orden se conservan al reiniciar, y las ventanas se agrupan por programa.
+- Super solo abre el menú; Super con otra tecla no.
+- El menú se maneja entero con el teclado, y la búsqueda ignora tildes y mayúsculas.
+- Si la barra se cae, las ventanas siguen abiertas.
+- La geometría difiere hasta 1 px de las capturas y los colores planos hasta ΔE 3; lo que no llegue
+  se informa con su causa.
+- El menú aparece en 50 ms o menos y en reposo no se usa CPU.
+- `fmt`, `clippy` y `test` pasan, con pruebas de imagen de la barra y el menú.

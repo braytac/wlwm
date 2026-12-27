@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    entry::{Entry, Kind},
+    entry::{Action, Entry, Kind},
     exec::{Context, Target},
 };
 
@@ -23,12 +23,30 @@ pub enum Error {
     Spawn { program: String, source: io::Error },
 }
 
-/// Abre `entry` con `targets`. `terminal` es el comando que recibe a los programas de consola.
-pub fn open(entry: &Entry, targets: &[Target], terminal: &[String]) -> Result<(), Error> {
-    for command in commands(entry, targets, terminal)? {
-        spawn(&command.0, command.1)?;
+/// Con qué se abre un programa.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct How {
+    /// Comando que recibe a los programas de consola.
+    pub terminal: Vec<String>,
+    /// Permiso de `xdg-activation`: deja que una ventana ya abierta pase al frente.
+    pub token: Option<String>,
+}
+
+/// Abre `entry` con `targets`.
+pub fn open(entry: &Entry, targets: &[Target], how: &How) -> Result<(), Error> {
+    for command in commands(entry, targets, &how.terminal)? {
+        spawn(&command.0, command.1, how.token.as_deref())?;
     }
     Ok(())
+}
+
+/// Ejecuta una de las acciones extra de `entry`, como «Ventana nueva».
+pub fn open_action(entry: &Entry, action: &Action, how: &How) -> Result<(), Error> {
+    let mut variant = entry.clone();
+    if let Kind::Application { exec, .. } = &mut variant.kind {
+        exec.clone_from(&action.exec);
+    }
+    open(&variant, &[], how)
 }
 
 type Prepared<'a> = (Vec<OsString>, Option<&'a Path>);
@@ -65,7 +83,7 @@ fn commands<'a>(
 
 /// Ejecuta un comando directo, sin shell, en `folder` o en la carpeta personal. No espera a que
 /// termine.
-pub fn spawn(command: &[OsString], folder: Option<&Path>) -> Result<(), Error> {
+pub fn spawn(command: &[OsString], folder: Option<&Path>, token: Option<&str>) -> Result<(), Error> {
     let Some((program, arguments)) = command.split_first() else {
         return Ok(());
     };
@@ -75,6 +93,13 @@ pub fn spawn(command: &[OsString], folder: Option<&Path>) -> Result<(), Error> {
         .stdin(Stdio::null())
         // Grupo propio: cortar a quien lo abrió no lo corta a él.
         .process_group(0);
+    // GTK 3 todavía lee la segunda. Una heredada sería de otro programa.
+    for name in ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"] {
+        match token {
+            Some(token) => process.env(name, token),
+            None => process.env_remove(name),
+        };
+    }
     // Sin carpeta propia arranca en la del usuario, no en la de quien lo abre.
     let home = std::env::home_dir();
     if let Some(folder) = folder.or(home.as_deref()).filter(|folder| folder.is_dir()) {
@@ -142,14 +167,14 @@ mod tests {
         let file = Target::File(format!("$(touch {0}); touch {0} `touch {0}`", trap.display()).into());
         let entry = entry(&format!("Exec=cp /etc/hostname {} %f", output.display()));
         // `cp` recibe el nombre raro como un solo argumento y falla, sin ejecutar nada.
-        open(&entry, &[file], &[]).unwrap();
+        open(&entry, &[file], &How::default()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(!trap.exists());
     }
 
     #[test]
     fn missing_programs_are_errors() {
-        let error = open(&entry("Exec=/no/existe"), &[], &[]).unwrap_err();
+        let error = open(&entry("Exec=/no/existe"), &[], &How::default()).unwrap_err();
         assert!(error.to_string().contains("/no/existe"), "{error}");
         assert!(is_installed("sh") && is_installed("/bin/sh"));
         assert!(!is_installed("no-existe-xyz") && !is_installed("/etc/passwd"));

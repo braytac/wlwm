@@ -1,0 +1,160 @@
+//! El socket de la barra y los atajos que atiende.
+
+use std::{
+    io::{Read, Write},
+    os::unix::net::UnixStream,
+    time::Duration,
+};
+
+use wlwm_ipc::{Command, Decoder, Event, MAX_LINE, Request, encode};
+
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
+
+use crate::{
+    common::{BTN_LEFT, Server, TestClient},
+    shell::panel,
+};
+
+const ESC: u32 = 1;
+const KEY_3: u32 = 4;
+const KEY_D: u32 = 32;
+const KEY_A: u32 = 30;
+const SHIFT: u32 = 42;
+const SUPER: u32 = 125;
+
+struct Shell {
+    stream: UnixStream,
+    decoder: Decoder,
+}
+
+impl Shell {
+    fn new(server: &Server) -> Self {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        server.run(move |state| state.accept_ipc(theirs));
+        Self {
+            stream: ours,
+            decoder: Decoder::default(),
+        }
+    }
+
+    fn subscribed(server: &Server) -> Self {
+        let mut shell = Self::new(server);
+        shell
+            .stream
+            .write_all(&encode(&Request::Subscribe).unwrap())
+            .unwrap();
+        // Un pedido inválido se contesta: así se sabe que ya leyó el anterior.
+        shell.stream.write_all(b"x\n").unwrap();
+        assert!(matches!(shell.next().as_slice(), [Event::Error(_)]));
+        shell
+    }
+
+    /// Los próximos eventos. Vacío si se cortó la conexión.
+    fn next(&mut self) -> Vec<Event> {
+        let mut buffer = [0; 4096];
+        let count = self.stream.read(&mut buffer).unwrap_or(0);
+        let events = self.decoder.push(&buffer[..count]).unwrap();
+        events.into_iter().map(Result::unwrap).collect()
+    }
+
+    fn commands(&mut self, count: usize) -> Vec<Command> {
+        let mut commands = Vec::new();
+        while commands.len() < count {
+            let events = self.next();
+            assert!(!events.is_empty(), "solo llegaron {commands:?}");
+            commands.extend(events.into_iter().filter_map(|event| match event {
+                Event::Shell { command, output } => {
+                    assert_eq!(output.as_deref(), Some("test-0"));
+                    Some(command)
+                }
+                Event::Error(_) | Event::ClickedOutside => None,
+            }));
+        }
+        commands
+    }
+}
+
+#[test]
+fn super_alone_opens_the_start_menu() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+
+    // Con otra tecla, un atajo o un clic en el medio, no.
+    server.shortcut(&[SUPER, KEY_A]);
+    server.shortcut(&[SUPER, KEY_D]);
+    server.shortcut(&[SUPER, SHIFT]);
+    server.shortcut(&[SHIFT, SUPER]);
+    server.key(SUPER, true);
+    server.button(true);
+    server.button(false);
+    server.key(SUPER, false);
+    server.shortcut(&[SUPER, KEY_3]);
+    // Soltar una tecla que ya estaba pulsada no lo abre antes de tiempo.
+    server.key(ESC, true);
+    server.key(SUPER, true);
+    server.key(ESC, false);
+    server.shortcut(&[KEY_3]);
+    server.key(SUPER, false);
+
+    server.shortcut(&[SUPER]);
+    assert_eq!(
+        shell.commands(3),
+        [
+            Command::TaskbarItem(2),
+            Command::TaskbarItem(2),
+            Command::StartMenu
+        ]
+    );
+}
+
+#[test]
+fn a_bad_program_does_not_affect_the_others() {
+    let server = Server::start();
+    let mut good = Shell::subscribed(&server);
+    let mut endless = Shell::new(&server);
+    // Se suscribe y nunca lee.
+    let _deaf = Shell::subscribed(&server);
+
+    let _ = endless.stream.write_all(&vec![b'a'; MAX_LINE * 2]);
+    assert!(endless.next().is_empty(), "no se cortó la conexión");
+
+    for _ in 0..20 {
+        server.run(|state| {
+            for _ in 0..100 {
+                for pressed in [true, false] {
+                    let key = if pressed {
+                        smithay::backend::input::KeyState::Pressed
+                    } else {
+                        smithay::backend::input::KeyState::Released
+                    };
+                    state.key((SUPER + 8).into(), key, smithay::backend::input::InputTime::now());
+                }
+            }
+        });
+        good.commands(100);
+    }
+}
+
+#[test]
+fn clicks_outside_a_panel_are_announced() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    // Sin un panel con el teclado no hay nada que cerrar.
+    server.click(BTN_LEFT, (600, 100));
+
+    let mut menu = TestClient::new(&server);
+    panel(&mut menu, 100, KeyboardInteractivity::Exclusive);
+    menu.wait(|events| events.has_keyboard);
+    server.click(BTN_LEFT, (600, 750));
+    server.shortcut(&[SUPER]);
+    assert!(matches!(
+        shell.next().as_slice(),
+        [Event::Shell {
+            command: Command::StartMenu,
+            ..
+        }]
+    ));
+    server.click(BTN_LEFT, (600, 100));
+    assert!(matches!(shell.next().as_slice(), [Event::ClickedOutside]));
+}

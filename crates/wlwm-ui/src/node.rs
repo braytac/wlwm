@@ -32,6 +32,26 @@ impl Rect {
             && other.y < self.y + self.height
     }
 
+    /// Lo que comparten. Queda vacío si no se tocan.
+    pub fn intersection(self, other: Self) -> Self {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let right = (self.x + self.width).min(other.x + other.width);
+        let bottom = (self.y + self.height).min(other.y + other.height);
+        Self::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+    }
+
+    /// Píxeles que ocupa, con la misma cuenta que usa el dibujo.
+    fn pixels(self, scale: f64) -> Region {
+        let edge = |value: f32| (f64::from(value) * scale).round() as i32;
+        let (x, y) = (edge(self.x), edge(self.y));
+        Region::new(
+            x,
+            y,
+            edge(self.x + self.width) - x,
+            edge(self.y + self.height) - y,
+        )
+    }
+
     /// Píxeles que toca, con uno de margen por el suavizado.
     fn region(self, scale: f64) -> Region {
         let edge = |value: f32| f64::from(value) * scale;
@@ -72,6 +92,8 @@ enum Content<M> {
     Column(Vec<Node<M>>),
     /// Cada hijo en su posición.
     Stack(Vec<((f32, f32), Node<M>)>),
+    /// Un hijo más alto que el lugar que tiene, corrido hacia arriba.
+    Scroll(Box<Node<M>>, f32),
     Label(Label),
     Image(Image),
 }
@@ -115,6 +137,18 @@ impl<M> Node<M> {
 
     pub fn stack(children: Vec<((f32, f32), Self)>) -> Self {
         Self::new(Content::Stack(children))
+    }
+
+    /// Muestra la parte de `child` que empieza en `offset` y recorta el resto.
+    pub fn scroll(child: Self, offset: f32) -> Self {
+        Self::new(Content::Scroll(Box::new(child), offset))
+    }
+
+    /// Lugar vacío, o un bloque de color con [`Node::style`].
+    pub fn space(width: f32, height: f32) -> Self {
+        Self::new(Content::Stack(Vec::new()))
+            .width(Length::Fixed(width))
+            .height(Length::Fixed(height))
     }
 
     pub fn label(label: Label) -> Self {
@@ -217,6 +251,7 @@ impl<M> Node<M> {
                         (w.max(x + size.0), h.max(y + size.1))
                     })
             }
+            Content::Scroll(child, _) => child.measure(fonts, (room.0, f32::INFINITY)),
             Content::Label(label) => fonts.measure(label, room.0),
             Content::Image(image) => {
                 let (width, height) = image.size();
@@ -230,6 +265,8 @@ impl<M> Node<M> {
 #[derive(Debug, Clone, PartialEq)]
 struct Item {
     rect: Rect,
+    /// Lo que cae afuera no se ve.
+    clip: Option<Rect>,
     kind: Kind,
 }
 
@@ -249,7 +286,7 @@ impl Item {
             rect.width += 1.0;
             rect.height += 1.0;
         }
-        rect
+        self.clip.map_or(rect, |clip| rect.intersection(clip))
     }
 
     fn draw(&self, canvas: &mut Canvas, fonts: &mut Fonts) {
@@ -282,6 +319,7 @@ impl<M> Scene<M> {
     /// Ubica `root` en una superficie de `size`.
     pub fn new(root: Node<M>, size: (f32, f32), fonts: &mut Fonts, pointer: Option<(f64, f64)>) -> Self {
         let mut placer = Placer {
+            clip: None,
             fonts,
             pointer,
             scene: Self::default(),
@@ -297,6 +335,15 @@ impl<M> Scene<M> {
             .rev()
             .find(|(rect, _)| rect.contains(point))
             .map(|(_, message)| message)
+    }
+
+    /// Dónde quedó el elemento de adelante que responde con `message`.
+    pub fn place_of(&self, message: &M) -> Option<Rect>
+    where
+        M: PartialEq,
+    {
+        let mut targets = self.targets.iter().rev();
+        targets.find(|(_, other)| other == message).map(|(rect, _)| *rect)
     }
 
     /// Todo lo que toca `area`, en el orden en que se dibuja.
@@ -344,8 +391,23 @@ impl<M> Scene<M> {
     pub fn draw(&self, region: Region, scale: f64, fonts: &mut Fonts) -> Option<Canvas> {
         let mut canvas = Canvas::part(region, scale)?;
         for item in &self.items {
-            if !item.bounds().region(scale).intersection(region).is_empty() {
-                item.draw(&mut canvas, fonts);
+            let Some(clip) = item.clip else {
+                if !item.bounds().region(scale).intersection(region).is_empty() {
+                    item.draw(&mut canvas, fonts);
+                }
+                continue;
+            };
+            // Lo recortado se dibuja aparte, en un lienzo que no sale del recorte.
+            let visible = item
+                .bounds()
+                .region(scale)
+                .intersection(clip.pixels(scale))
+                .intersection(region);
+            if !visible.is_empty()
+                && let Some(mut part) = Canvas::part(visible, scale)
+            {
+                item.draw(&mut part, fonts);
+                canvas.overlay(&part);
             }
         }
         Some(canvas)
@@ -367,6 +429,7 @@ pub(crate) fn merge(regions: &mut Vec<Region>, mut region: Region) {
 }
 
 struct Placer<'a, M> {
+    clip: Option<Rect>,
     fonts: &'a mut Fonts,
     pointer: Option<(f64, f64)>,
     scene: Scene<M>,
@@ -374,11 +437,16 @@ struct Placer<'a, M> {
 
 impl<M> Placer<'_, M> {
     fn item(&mut self, rect: Rect, kind: Kind) {
-        self.scene.items.push(Item { rect, kind });
+        let clip = self.clip;
+        // Una lista larga no guarda lo que quedó fuera de la vista.
+        if clip.is_none_or(|clip| clip.overlaps(rect)) {
+            self.scene.items.push(Item { rect, clip, kind });
+        }
     }
 
     fn place(&mut self, node: Node<M>, rect: Rect) {
-        let hovered = self.pointer.is_some_and(|point| rect.contains(point));
+        let visible = self.clip.map_or(rect, |clip| rect.intersection(clip));
+        let hovered = self.pointer.is_some_and(|point| visible.contains(point));
         let style = node.hover.filter(|_| hovered).unwrap_or(node.style);
         if let Some(color) = style.fill {
             self.item(rect, Kind::Fill(color));
@@ -387,7 +455,7 @@ impl<M> Placer<'_, M> {
             self.item(rect, Kind::Border(border));
         }
         if let Some(message) = node.message {
-            self.scene.targets.push((rect, message));
+            self.scene.targets.push((visible, message));
         }
         let padding = node.padding;
         let inner = Rect::new(
@@ -413,6 +481,14 @@ impl<M> Placer<'_, M> {
                     let height = side(child.height, size.1, inner.height - y);
                     self.place(child, Rect::new(inner.x + x, inner.y + y, width, height));
                 }
+            }
+            Content::Scroll(child, offset) => {
+                let (_, height) = child.measure(self.fonts, (inner.width, f32::INFINITY));
+                let rect = Rect::new(inner.x, inner.y - offset, inner.width, height.max(inner.height));
+                let outer = self.clip;
+                self.clip = Some(outer.map_or(inner, |outer| outer.intersection(inner)));
+                self.place(*child, rect);
+                self.clip = outer;
             }
             Content::Row(children) => self.line(children, true, node.gap, node.centered, inner),
             Content::Column(children) => self.line(children, false, node.gap, node.centered, inner),
@@ -602,5 +678,25 @@ mod tests {
         // Una zona que toca a varias las junta.
         merge(&mut regions, Region::new(0, 0, 20_000, 5));
         assert_eq!(regions.len(), 1);
+    }
+
+    #[test]
+    fn scrolled_content_stays_inside_its_view() {
+        let row = |id| block(Length::Fill, Length::Fixed(10.0), id);
+        let list = Node::column((0..10).map(row).collect()).width(Length::Fill);
+        let view = Node::scroll(list, 15.0)
+            .width(Length::Fixed(20.0))
+            .height(Length::Fixed(30.0));
+        let root = Node::stack(vec![((0.0, 10.0), view)]);
+        let mut fonts = fonts();
+        let scene = Scene::new(root, (40.0, 60.0), &mut fonts, None);
+        assert_eq!(scene.at((5.0, 9.0)), None);
+        assert_eq!(scene.at((5.0, 11.0)), Some(&1));
+        assert_eq!(scene.at((5.0, 39.0)), Some(&4));
+        assert_eq!(scene.at((5.0, 41.0)), None);
+
+        let canvas = scene.draw(Region::new(0, 0, 40, 60), 1.0, &mut fonts).unwrap();
+        let painted: Vec<_> = (0..60).filter(|y| canvas.data()[y * 40 * 4 + 3] != 0).collect();
+        assert_eq!(painted, (10..40).collect::<Vec<_>>());
     }
 }
