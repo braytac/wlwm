@@ -148,18 +148,10 @@ impl View<'_> {
         if !rect.overlaps(self.rect) {
             return Ok(());
         }
-        let loc = self.physical(rect.loc).to_f64();
-        if let Some(buffer) = menu.buffer(self.fonts, self.scale) {
-            self.elements
-                .push(Element::Memory(MemoryRenderBufferRenderElement::from_buffer(
-                    self.renderer,
-                    loc,
-                    buffer,
-                    None,
-                    None,
-                    Some(rect.size),
-                    Kind::Unspecified,
-                )?));
+        let loc = self.physical(rect.loc);
+        if let Some(picture) = menu.picture(self.fonts, self.scale) {
+            let element = picture.element(self.renderer, loc, Kind::Unspecified)?;
+            self.elements.push(Element::Memory(element));
         }
         Ok(())
     }

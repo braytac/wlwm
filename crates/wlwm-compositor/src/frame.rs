@@ -4,7 +4,6 @@ use smithay::{
     backend::renderer::{
         element::{
             Kind,
-            memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
             solid::{SolidColorBuffer, SolidColorRenderElement},
         },
         gles::{GlesError, GlesRenderer},
@@ -14,7 +13,7 @@ use smithay::{
 
 use crate::{
     geometry::{Button, Rect, Shape, Trim, frame_rect, title_rect},
-    paint::{Canvas, Fonts},
+    paint::{Canvas, Fonts, Picture},
     render::Element,
     theme::{
         BORDER_ACTIVE, BORDER_INACTIVE, BUTTON_HOVER, BUTTON_WIDTH, CLOSE_GLYPH_HOVER, CLOSE_HOVER, Rgb,
@@ -47,7 +46,7 @@ struct Title {
     look: Look,
     width: i32,
     scale: f64,
-    buffer: MemoryRenderBuffer,
+    picture: Picture,
 }
 
 impl Frame {
@@ -81,23 +80,18 @@ impl Frame {
             .as_ref()
             .is_some_and(|t| t.look == look && t.width == title.size.w && t.scale == scale);
         if !current {
-            self.title = draw_title(fonts, &look, title.size.w, trim.border(), scale).map(|buffer| Title {
+            self.title = draw_title(fonts, &look, title.size.w, trim.border(), scale).map(|picture| Title {
                 look,
                 width: title.size.w,
                 scale,
-                buffer,
+                picture,
             });
         }
         if let Some(drawn) = &self.title {
-            elements.push(Element::Memory(MemoryRenderBufferRenderElement::from_buffer(
-                renderer,
-                physical(title.loc).to_f64(),
-                &drawn.buffer,
-                None,
-                None,
-                Some(title.size),
-                Kind::Unspecified,
-            )?));
+            let element = drawn
+                .picture
+                .element(renderer, physical(title.loc), Kind::Unspecified)?;
+            elements.push(Element::Memory(element));
         }
 
         let border = trim.border();
@@ -128,13 +122,7 @@ impl Frame {
     }
 }
 
-fn draw_title(
-    fonts: &mut Fonts,
-    look: &Look,
-    width: i32,
-    border: i32,
-    scale: f64,
-) -> Option<MemoryRenderBuffer> {
+fn draw_title(fonts: &mut Fonts, look: &Look, width: i32, border: i32, scale: f64) -> Option<Picture> {
     let mut canvas = Canvas::new(width, TITLEBAR, scale)?;
     let (full, height) = (width as f32, TITLEBAR as f32);
     canvas.fill(0.0, 0.0, full, height, TITLE_BACKGROUND);
@@ -154,7 +142,7 @@ fn draw_title(
         height,
         color,
     );
-    Some(canvas.into_buffer())
+    Some(canvas.into_picture())
 }
 
 fn draw_button(canvas: &mut Canvas, look: &Look, button: Button, x: f32) {

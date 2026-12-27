@@ -1,7 +1,6 @@
 //! Menú de sistema de una ventana: clic derecho en el título o Alt+Espacio.
 
 use smithay::{
-    backend::renderer::element::memory::MemoryRenderBuffer,
     desktop::Window,
     utils::{Logical, Point},
 };
@@ -10,7 +9,7 @@ use crate::{
     Wlwm,
     geometry::{Layout, Rect},
     i18n,
-    paint::{Canvas, Fonts},
+    paint::{Canvas, Fonts, Picture},
     theme::{
         MENU_BACKGROUND, MENU_BORDER, MENU_DISABLED, MENU_HOVER, MENU_PADDING, MENU_ROW, MENU_SEPARATOR,
         MENU_TEXT,
@@ -46,7 +45,7 @@ pub struct SystemMenu {
     ///
     /// Sin esto, soltar el mismo clic que lo abrió elegiría lo que quedó debajo.
     pub armed: bool,
-    drawn: Option<(f64, Option<usize>, MemoryRenderBuffer)>,
+    drawn: Option<(f64, Option<usize>, Picture)>,
 }
 
 impl SystemMenu {
@@ -126,7 +125,7 @@ impl SystemMenu {
         Some(self.items[self.hovered?].command)
     }
 
-    pub fn buffer(&mut self, fonts: &mut Fonts, scale: f64) -> Option<&MemoryRenderBuffer> {
+    pub fn picture(&mut self, fonts: &mut Fonts, scale: f64) -> Option<&Picture> {
         let current = self
             .drawn
             .as_ref()
@@ -139,7 +138,7 @@ impl SystemMenu {
         self.drawn.as_ref().map(|(_, _, buffer)| buffer)
     }
 
-    fn draw(&self, fonts: &mut Fonts, scale: f64) -> Option<MemoryRenderBuffer> {
+    fn draw(&self, fonts: &mut Fonts, scale: f64) -> Option<Picture> {
         let (width, height) = (self.rect.size.w as f32, self.rect.size.h as f32);
         let mut canvas = Canvas::new(self.rect.size.w, self.rect.size.h, scale)?;
         canvas.fill(0.0, 0.0, width, height, MENU_BORDER);
@@ -164,7 +163,7 @@ impl SystemMenu {
                 color,
             );
         }
-        Some(canvas.into_buffer())
+        Some(canvas.into_picture())
     }
 }
 

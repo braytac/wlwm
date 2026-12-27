@@ -5,8 +5,17 @@ use cosmic_text::{
     SwashCache, Wrap,
 };
 use smithay::{
-    backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
-    utils::Transform,
+    backend::{
+        allocator::Fourcc,
+        renderer::{
+            element::{
+                Kind,
+                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+            },
+            gles::{GlesError, GlesRenderer},
+        },
+    },
+    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
 };
 use tiny_skia::{Paint, PathBuilder, Pixmap, PremultipliedColorU8, Rect, Stroke};
 
@@ -43,6 +52,7 @@ impl Default for Fonts {
 /// Lienzo en píxeles físicos que se usa con medidas lógicas.
 pub struct Canvas {
     pixmap: Pixmap,
+    size: Size<i32, Logical>,
     scale: f32,
 }
 
@@ -52,6 +62,7 @@ impl Canvas {
         let pixels = |value: i32| (f64::from(value) * scale).round() as u32;
         Some(Self {
             pixmap: Pixmap::new(pixels(width), pixels(height))?,
+            size: (width, height).into(),
             scale: scale as f32,
         })
     }
@@ -142,15 +153,59 @@ impl Canvas {
         );
     }
 
-    pub fn into_buffer(self) -> MemoryRenderBuffer {
-        let size = (self.pixmap.width() as i32, self.pixmap.height() as i32);
-        MemoryRenderBuffer::from_slice(
-            self.pixmap.data(),
-            Fourcc::Abgr8888,
+    pub fn into_picture(self) -> Picture {
+        let pixels = (self.pixmap.width() as i32, self.pixmap.height() as i32);
+        Picture::new(self.pixmap.data(), pixels, self.size)
+    }
+}
+
+/// Imagen dibujada a la resolución exacta de un monitor.
+pub struct Picture {
+    buffer: MemoryRenderBuffer,
+    /// Píxeles de la imagen.
+    pixels: (i32, i32),
+    /// Lo que ocupa en la pantalla, antes de aplicar la escala.
+    size: Size<i32, Logical>,
+}
+
+impl Picture {
+    /// `rgba` está premultiplicado y tiene cuatro bytes por píxel.
+    pub fn new(rgba: &[u8], pixels: (i32, i32), size: Size<i32, Logical>) -> Self {
+        Self {
+            buffer: MemoryRenderBuffer::from_slice(
+                rgba,
+                Fourcc::Abgr8888,
+                pixels,
+                1,
+                Transform::Normal,
+                None,
+            ),
+            pixels,
             size,
-            1,
-            Transform::Normal,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn pixels(&self) -> (i32, i32) {
+        self.pixels
+    }
+
+    pub fn element(
+        &self,
+        renderer: &mut GlesRenderer,
+        location: Point<i32, Physical>,
+        kind: Kind,
+    ) -> Result<MemoryRenderBufferRenderElement<GlesRenderer>, GlesError> {
+        // Sin el origen explícito, smithay toma solo una parte de la imagen, del tamaño lógico.
+        let source = Rectangle::from_size((f64::from(self.pixels.0), f64::from(self.pixels.1)).into());
+        MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            location.to_f64(),
+            &self.buffer,
             None,
+            Some(source),
+            Some(self.size),
+            kind,
         )
     }
 }
