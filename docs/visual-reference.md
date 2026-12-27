@@ -52,23 +52,24 @@ solo capturas de Windows real y no cambia.
 
 | Hueco | Con qué se cubre |
 |---|---|
-| Hover de la barra | Win10online (oscuro), win11React y WinUI |
-| Hover de los botones de ventana | Win10online, win11React y WinUI |
+| Hover de la barra | Win10online (oscuro), win11React |
+| Hover de los botones de ventana | Win10online, win11React |
 | Volumen, Windows 10 | Win10online (oscuro); Windows 11 usa los ajustes rápidos |
 | Búsqueda, Windows 11 | win11React |
 | Íconos ocultos, Windows 11 claro | win11React y la captura real oscura |
 | Inicio y todas las aplicaciones, Windows 11 oscuro | win11React y la geometría real del claro |
 | Volumen, calendario y menú contextual, Windows 11 oscuro | win11React |
 
-**Lo que sigue sin ninguna fuente**, porque las recreaciones no lo traen (en Win10online el
-panel de red y el de íconos ocultos están vacíos):
+**Lo que las recreaciones tampoco muestran completo** se arma con sus propias piezas:
 
-- lista de redes, en ambos Windows y modos;
-- íconos ocultos de Windows 10;
-- hover, volumen, calendario y notificación de Windows 10 en claro;
-- una segunda fuente para Windows XP.
+| Elemento | Qué se toma |
+|---|---|
+| Lista de redes, Windows 10 | panel de red de Win10online (400x600, vacío) con filas de 40 de su menú de energía |
+| Lista de redes, Windows 11 | panel de ajustes rápidos real con filas de 42 de win11React |
+| Íconos ocultos, Windows 10 | panel de Win10online (80x40, vacío), con celdas de 40 |
+| Paneles de Windows 10 claro | geometría del modo oscuro con los colores claros del menú contextual y las ventanas de Win10online |
 
-Esos elementos se derivan de los paneles ya medidos y quedan marcados como tales.
+Windows XP no está en ninguno de los dos: queda con sus ocho capturas reales de una sola fuente.
 
 ### Qué tan fieles son las recreaciones
 
@@ -91,7 +92,7 @@ Esos elementos se derivan de los paneles ya medidos y quedan marcados como tales
 | Windows 10: botón de ventana, ancho | 46 | 50 |
 
 win11React es una buena aproximación. Win10online no sirve para geometría fina: de él se toman
-solo valores sin medida real. Los colores de la recreación son los de su CSS sin la opacidad.
+solo valores sin medida real legible. Los colores de la recreación son los de su CSS sin la opacidad.
 
 Los valores salen de ejecutar ambos proyectos con `tools/visual-ref/recreations.js` a 1920x1080
 y están en `tools/visual-ref/recreations.json`. Sus capturas van en `reference/win10-recreacion/`
@@ -118,8 +119,9 @@ esa guía y la medición no alcanza para confirmarlos.
 
 La transparencia mezcla el fondo de pantalla: la barra clara de Windows 11 midió `#cfeef2` y
 `#d7eac1` en dos capturas. Solo la barra oscura de Windows 11 coincide en tres (`#201f24`,
-`#212123`, `#202022`). En `skin.toml`, los fondos de Windows 11 salen de las recreaciones y WinUI,
-y los de Windows 10 medidos en capturas quedan marcados como "mezclado".
+`#212123`, `#202022`). En `skin.toml`, los demás fondos salen de
+las recreaciones. El único fondo que queda "mezclado" es la barra clara de Windows 10, que
+Win10online no tiene.
 
 ## Capturas
 

@@ -32,6 +32,14 @@ tile = { width = 88, height = 64, gap = 4 }
 width = 350                             # Win10online
 height = 120                            # Win10online
 
+[network_flyout]
+width = 400                             # Win10online
+height = 600                            # Win10online; el panel está vacío
+row_height = 40                         # Win10online, fila de su menú de energía
+
+[hidden_icons]
+cell = 40                               # Win10online: panel de 80x40
+
 [notification]
 width = 364
 
@@ -43,12 +51,17 @@ padding_y = 5                           # Win10online
 accent = "#0063b1"
 search_background = "#2e2e2e"
 search_header = "#232323"
-taskbar_background = "#222322"          # mezclado
+taskbar_background = "#101010"          # Win10online; en capturas, mezclado: #222322
 taskbar_button_hover = "#ffffff33"      # Win10online
 taskbar_button_active = "#ffffff44"     # Win10online
-panel_background = "#101010"            # Win10online, sin su transparencia
-action_center_tile = "#574e47"          # mezclado
+panel_background = "#101010"            # Win10online
+row_hover = "#ffffff33"                 # Win10online
+action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
 
 [colors.light]
 taskbar_background = "#dadddc"          # mezclado
+panel_background = "#e9e9e9"            # Win10online, su menú contextual
+row_hover = "#ffffff"                   # Win10online, su menú contextual
+taskbar_button_hover = "#ffffff"        # Win10online, el mismo hover claro
 caption_button_hover = "#eeeeee"        # Win10online
+close_button_hover = "#ff0000"          # Win10online

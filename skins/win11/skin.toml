@@ -1,6 +1,5 @@
 # Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
 # Sin comentario: medido en una captura real (docs/visual-reference.md).
-# "WinUI": token publicado por Microsoft para aplicaciones, no medido en la barra o los paneles.
 # "win11React": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
 id = "win11"
 name = "Windows 11"
@@ -30,10 +29,17 @@ all_apps_row_height = 42                # win11React
 
 [window]
 caption_button_width = 46
+snap_layouts = { width = 260, height = 130, columns = 3, rows = 2, gap = 8, padding = 8 } # win11React
 
 [quick_settings]
 width = 358
 button = { width = 96, height = 48, pitch_y = 96 }
+
+[network_list]
+row_height = 42                         # win11React, fila de "Todas las aplicaciones"
+
+[hidden_icons]
+cell = 41                               # win11React: panel de 82x82 con 2 columnas
 
 [notification_center]
 width = 334
@@ -48,22 +54,24 @@ row_margin = 6                          # win11React
 [colors.dark]
 accent = "#4cc2ff"                      # win11React
 taskbar_background = "#202022"
-taskbar_button_hover = "#ffffff0f"      # WinUI, SubtleFillColorSecondary
+taskbar_button_hover = "#ffffff1a"      # win11React
+row_hover = "#ffffff14"                 # win11React
 start_background = "#242424"
 panel_background = "#242424"            # win11React; captura real mezclada: #28282a
 control_background = "#313131"          # win11React; captura real mezclada: #353537
 search_box_background = "#191919"       # win11React
-close_button_hover = "#c42b1c"          # WinUI, SystemFillColorCritical del modo claro
-text_primary = "#ffffff"                # WinUI
-text_secondary = "#ffffffc5"            # WinUI
+close_button_hover = "#ff0000cc"        # win11React
+text_primary = "#ffffff"                # win11React
+text_secondary = "#aaaaaa"              # win11React
 
 [colors.light]
 accent = "#0067c0"
-taskbar_background = "#f3f3f3"          # WinUI y win11React
+taskbar_background = "#f3f3f3"          # win11React
 taskbar_button_hover = "#ffffffab"      # win11React
+row_hover = "#00000014"                 # win11React
 start_background = "#f2f2f2"            # win11React
 panel_background = "#f2f2f2"            # win11React; captura real mezclada: #e8e4e5
 control_background = "#fbfbfb"          # win11React
-close_button_hover = "#c42b1c"          # WinUI, SystemFillColorCritical
-text_primary = "#000000e4"              # WinUI
-text_secondary = "#0000009e"            # WinUI
+close_button_hover = "#ff0000cc"        # win11React
+text_primary = "#000000"                # win11React
+text_secondary = "#555555"              # win11React
