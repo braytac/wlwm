@@ -15,6 +15,7 @@ use smithay::{
 };
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke};
 use tracing::info;
+use wlwm_xdg::{dirs::Dirs, themes};
 use xcursor::{CursorTheme, parser};
 
 use crate::{
@@ -27,6 +28,8 @@ const DEFAULT_SIZE: u32 = 24;
 const MAX_BYTES: u64 = 16 << 20;
 
 pub struct Cursors {
+    /// Los que pidió la skin.
+    preferred: Vec<String>,
     theme: CursorTheme,
     size: u32,
     /// Por ícono y tamaño en píxeles físicos.
@@ -39,27 +42,32 @@ struct Image {
 }
 
 impl Cursors {
-    /// Usa `XCURSOR_THEME` y `XCURSOR_SIZE`, como el resto de los escritorios.
+    /// Usa `XCURSOR_THEME` y `XCURSOR_SIZE`, como el resto de los escritorios, hasta que se elija
+    /// otro tema.
     pub fn from_env() -> Self {
-        let name = std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".into());
         let size = std::env::var("XCURSOR_SIZE")
             .ok()
             .and_then(|size| size.parse().ok())
             .filter(|size| (8..=256).contains(size))
             .unwrap_or(DEFAULT_SIZE);
-        let theme = CursorTheme::load(&name);
-        if theme
-            .load_icon("default")
-            .or_else(|| theme.load_icon("left_ptr"))
-            .is_none()
-        {
-            info!(theme = name, "no hay cursores instalados; se usa uno propio");
-        }
         Self {
-            theme,
+            preferred: Vec::new(),
+            theme: open(&default_name()),
             size,
             loaded: HashMap::new(),
         }
+    }
+
+    /// Pasa al primer tema instalado de `names`. No hace nada si ya se pidieron los mismos.
+    pub fn set_themes(&mut self, names: &[String]) {
+        if self.preferred == names {
+            return;
+        }
+        let dirs = Dirs::from_env();
+        let name = themes::cursor(&dirs, names).map_or_else(default_name, str::to_owned);
+        self.preferred = names.to_vec();
+        self.theme = open(&name);
+        self.loaded.clear();
     }
 
     fn load(theme: &CursorTheme, icon: CursorIcon, size: u32, scale: f64) -> Image {
@@ -71,6 +79,22 @@ impl Cursors {
             .unwrap_or_else(|| arrow(size))
             .into_image(scale)
     }
+}
+
+fn default_name() -> String {
+    std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".into())
+}
+
+fn open(name: &str) -> CursorTheme {
+    let theme = CursorTheme::load(name);
+    if theme
+        .load_icon("default")
+        .or_else(|| theme.load_icon("left_ptr"))
+        .is_none()
+    {
+        info!(theme = name, "no hay cursores instalados; se usa uno propio");
+    }
+    theme
 }
 
 /// La imagen de tamaño más parecido. De un cursor animado se usa el primer cuadro.

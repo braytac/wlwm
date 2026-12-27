@@ -12,6 +12,7 @@ use crate::{
     i18n::Texts,
     images::{Images, Symbol},
     power::Power,
+    recent::Recent,
     start::StartMsg,
     store::{Store, TileSize},
 };
@@ -37,8 +38,10 @@ pub enum Msg {
     ToggleTaskbarPin(String),
     PinToStart(String),
     UnpinFromStart(String),
+    MoveToFront(String),
     ResizeTile(String, TileSize),
     OpenFolder(PathBuf),
+    OpenFile(PathBuf),
     PowerMenu,
     UserMenu,
     Power(Power),
@@ -86,6 +89,7 @@ pub struct Ctx<'a> {
     pub store: &'a Store,
     pub images: &'a mut Images,
     pub user: &'a User,
+    pub recent: &'a [Recent],
     /// Segundos desde 1970.
     pub now: i64,
     /// Puntero, si está sobre el panel que se dibuja.
@@ -99,6 +103,11 @@ impl Ctx<'_> {
             .and_then(|id| self.catalog.apps.get(id))
             .and_then(|entry| entry.icon.as_deref())
             .unwrap_or("application-x-executable");
+        self.named_icon(name, size)
+    }
+
+    /// Ícono del tema.
+    pub fn named_icon(&mut self, name: &str, size: i32) -> Node<Msg> {
         image(self.images.icon(name, size), size)
     }
 
@@ -118,10 +127,7 @@ fn image(image: Option<Image>, size: i32) -> Node<Msg> {
 }
 
 pub fn fill(color: Color) -> Style {
-    Style {
-        fill: Some(color),
-        border: None,
-    }
+    Style::fill(color)
 }
 
 /// Caja de tamaño fijo con cada hijo en su lugar.

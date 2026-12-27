@@ -4,6 +4,7 @@ mod app;
 mod bar;
 mod catalog;
 mod field;
+mod gtk;
 mod i18n;
 mod images;
 mod menu;
@@ -11,6 +12,7 @@ mod menu;
 mod pictures;
 mod power;
 mod preview;
+mod recent;
 mod run;
 mod search;
 mod start;
@@ -53,7 +55,7 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("warn,wlwm_shell=info,wlwm_xdg=info"));
+        .unwrap_or_else(|_| EnvFilter::new("warn,usvg=error,wlwm_shell=info,wlwm_xdg=info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)

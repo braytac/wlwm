@@ -55,7 +55,7 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("warn,wlwm=info,wlwm_compositor=info"));
+        .unwrap_or_else(|_| EnvFilter::new("warn,usvg=error,wlwm=info,wlwm_compositor=info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
@@ -131,7 +131,7 @@ fn load_skin(config: &Config) -> Option<Skin> {
 /// Vuelve a leer la configuración cuando cambia. Si quedó inválida, sigue la anterior.
 fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher> {
     let (sender, receiver) = channel::channel();
-    let watcher = wlwm_config::watch(&path, move || {
+    let watcher = wlwm_config::watch(&path, &wlwm_theme::folders(), move || {
         // Solo falla si el compositor ya está cerrando.
         let _ = sender.send(());
     });
@@ -143,15 +143,15 @@ fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher
         .insert_source(receiver, move |event, _, state| {
             if let channel::Event::Msg(()) = event {
                 match Config::load(&path) {
-                    Ok(config) if config == *state.config() => {}
                     Ok(config) => {
-                        info!("se aplicó la configuración nueva");
-                        if config.appearance != state.config().appearance
-                            && let Some(skin) = load_skin(&config)
-                        {
+                        // Pudo cambiar el archivo de la skin y no este.
+                        if let Some(skin) = load_skin(&config) {
                             state.set_skin(skin);
                         }
-                        state.apply_config(config);
+                        if config != *state.config() {
+                            info!("se aplicó la configuración nueva");
+                            state.apply_config(config);
+                        }
                     }
                     Err(error) => error!(%error, "configuración inválida; sigue la anterior"),
                 }

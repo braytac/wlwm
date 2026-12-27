@@ -40,5 +40,33 @@
  {"image": "dark-search.png", "reference": "win10/dark/search.jpeg",
   "colors": [
    {"name": "fondo de la búsqueda", "rect": [200, 180, 340, 210], "mine": [150, 222, 280, 244]},
-   {"name": "tarjeta del resultado", "rect": [380, 80, 500, 230], "mine": [320, 140, 420, 290]}]}
+   {"name": "tarjeta del resultado", "rect": [380, 80, 500, 230], "mine": [320, 140, 420, 290]}]},
+ {"image": "win11-light-apps.png", "reference": "win11/light/start-context.jpeg",
+  "edges": [
+   {"name": "menú: arriba", "axis": "y", "line": [300, 420], "at": [81]},
+   {"name": "menú: abajo", "axis": "y", "line": [300, 420], "at": [805], "tol": 1},
+   {"name": "menú: costados", "axis": "x", "line": [620, 650], "at": [13, 653], "tol": 1},
+   {"name": "búsqueda, y", "axis": "y", "line": [400, 500], "at": [114, 144], "tol": 1},
+   {"name": "botón «Atrás», y", "axis": "y", "line": [545, 550], "at": [186, 208], "tol": 1},
+   {"name": "botón «Atrás»: derecha", "axis": "x", "line": [188, 206], "at": [589], "tol": 1},
+   {"name": "pie: línea", "axis": "y", "line": [220, 300], "at": [741], "tol": 1},
+   {"name": "barra: arriba", "axis": "y", "line": [900, 1000], "at": [818], "tol": 1}]},
+ {"image": "win11-light.png", "reference": "win11/light/start.jpeg",
+  "edges": [
+   {"name": "menú: arriba", "axis": "y", "line": [300, 420], "at": [221], "tol": 1},
+   {"name": "menú: abajo", "axis": "y", "line": [400, 440], "at": [945], "tol": 1},
+   {"name": "botón «Más», y", "axis": "y", "line": [545, 550], "at": [730, 752], "tol": 1},
+   {"name": "botón «Más»: derecha", "axis": "x", "line": [733, 735], "at": [589], "tol": 1},
+   {"name": "marca de abierto, x", "axis": "x", "line": [999, 1000], "at": [250, 256], "tol": 1},
+   {"name": "marca de abierto, y", "axis": "y", "line": [252, 254], "at": [998, 1001], "tol": 1}],
+  "colors": [
+   {"name": "marca de abierto", "rect": [251, 999, 255, 1000]}]},
+ {"image": "win11-dark.png", "reference": "win11/dark/start-es.webp",
+  "edges": [
+   {"name": "búsqueda, y", "axis": "y", "line": [400, 500], "at": [23, 55], "tol": 1, "mine": {"at": [147, 179]}},
+   {"name": "botón, y", "axis": "y", "line": [558, 564], "at": [95, 118], "mine": {"at": [219, 242], "line": [577, 582]}}],
+  "colors": [
+   {"name": "fondo del menú", "rect": [330, 250, 590, 480], "mine": [330, 690, 590, 700]},
+   {"name": "cuadro de búsqueda", "rect": [450, 26, 580, 50], "mine": [450, 150, 580, 174]},
+   {"name": "botón", "rect": [545, 98, 552, 102], "mine": [565, 221, 572, 225]}]}
 ]

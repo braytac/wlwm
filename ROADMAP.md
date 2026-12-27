@@ -9,17 +9,13 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 | 2 | Hardware real, decoraciones, acople, atajos, varios monitores, layer-shell | terminada |
 | 3 | `wlwm-ui`, `wlwm-theme`, `wlwm-xdg`, fondo e íconos de escritorio | terminada |
 | 4 | Barra y menú inicio de Windows 10 | terminada |
-| 5 | Skin de Windows 11 y cambio en caliente | siguiente |
-| 6 | Systray, flyouts y notificaciones | |
+| 5 | Skin de Windows 11 y cambio en caliente | terminada |
+| 6 | Systray, flyouts y notificaciones | siguiente |
 | 7 | Panel de control XP | |
 | 8 | Sesión, bloqueo, portales y paquetes | |
 | 9 | Optimización y prueba con una skin de Windows 7 | |
 
 ## Lo que las fases terminadas dejan para después
-
-**Fase 5**
-- Elegir la skin `win11`, y volver a leer una skin al editar su archivo.
-- Menú de diseños de acople de Windows 11.
 
 **Fase 6**
 - Avisos en pantalla de configuración inválida o de un programa que no se pudo abrir. Hoy van al
@@ -27,6 +23,8 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Íconos de sistema, volumen, red, batería y calendario al tocar el reloj.
 
 **Fases 7 y 8**
+- Elegir la skin con vista previa, y restaurar los temas GTK con un botón. Hoy, desde el archivo.
+- Descargar los temas de GTK, íconos y cursor con revisión fija. Hoy se instalan a mano.
 - Panel de control y bloquear, en el menú inicio.
 - Cambiar los monitores desde otro programa (`wlr-output-management`). Hoy, desde el archivo.
 - Métodos de entrada (`text-input`, `input-method`), captura de pantalla y bloqueo de sesión.
@@ -39,6 +37,8 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Barra y menú translúcidos con desenfoque, apagado por defecto. Hoy son de color sólido.
 
 **Sin fase asignada**
+- Animaciones al abrir paneles y ventanas, y carpetas de anclados en el menú de Windows 11.
+- Al acoplar una ventana, ofrecer las demás para los lugares libres.
 - Mover, renombrar y borrar íconos del escritorio, papelera, y desplazarse cuando no entran. Hoy los
   últimos no se ven.
 - Arrastrar un programa de la lista del menú a los mosaicos o a la barra. Hoy, con clic derecho.

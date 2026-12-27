@@ -145,7 +145,13 @@ impl App {
 
     fn show(&mut self, content: Content, output: &WlOutput, origin: (i32, i32), size: (i32, i32)) {
         let (_, height) = self.output_size(output);
-        let panel = self.panel(output, Layer::Top, "wlwm-panel");
+        // El compositor le pone a cada uno la sombra de su forma.
+        let name = match content {
+            Content::Menu(_) => "wlwm-menu",
+            Content::Hover(Hover::Tip(_)) => "wlwm-tip",
+            _ => "wlwm-panel",
+        };
+        let panel = self.panel(output, Layer::Top, name);
         // Anclado abajo, el menú inicio puede crecer sin moverse.
         panel.layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
         panel.layer.set_margin(0, 0, height - origin.1 - size.1, origin.0);
@@ -208,12 +214,15 @@ impl App {
             self.start.open();
         }
         let room = self.room(output);
-        let size = self.start.size(self.model.store.start_size, room);
+        let margin = self.start.traits().margin;
+        let free = (room.0 - 2 * margin, room.1 - 2 * margin);
+        let size = self.start.size(self.model.store.start_size, free);
         let left = match self.model.skin.taskbar.alignment {
-            Alignment::Left => 0,
+            Alignment::Left => margin,
             Alignment::Center => ((room.0 - size.0) / 2).max(0),
         };
-        self.show(Content::Start, output, (left, room.1 - size.1), size);
+        let top = (room.1 - margin - size.1).max(0);
+        self.show(Content::Start, output, (left, top), size);
         self.redraw_bars();
     }
 
@@ -262,8 +271,10 @@ impl App {
         let size = hover.size(room, &ctx, &mut self.fonts);
         let slots = hover.slots(room.0, &ctx);
         let x = (center as i32 - size.0 / 2).min(room.0 - size.0).max(0);
-        // Un nombre flota; las ventanas se apoyan en la barra.
-        let gap = if matches!(hover, Hover::Tip(_)) { 8 } else { 0 };
+        let gap = match hover {
+            Hover::Tip(_) => 8,
+            Hover::Task(_) => self.model.skin.taskbar.preview.gap,
+        };
         self.show(Content::Hover(hover), output, (x, room.1 - size.1 - gap), size);
         if let (Some(manager), Some(popup)) = (&self.previews, self.popups.last_mut())
             && !slots.is_empty()

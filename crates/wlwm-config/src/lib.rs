@@ -68,6 +68,9 @@ pub struct Appearance {
     /// Carpeta de la skin, por ejemplo `win10`.
     pub skin: String,
     pub mode: ColorMode,
+    /// Cambia también el tema, los íconos, el cursor y la fuente de los programas GTK; falso los
+    /// devuelve a como estaban. Sin valor, los cambia salvo dentro de otro escritorio.
+    pub gtk: Option<bool>,
 }
 
 impl Default for Appearance {
@@ -75,6 +78,7 @@ impl Default for Appearance {
         Self {
             skin: "win10".into(),
             mode: ColorMode::Light,
+            gtk: None,
         }
     }
 }
@@ -116,6 +120,17 @@ pub struct Taskbar {
     /// Botones junto al de inicio.
     pub search: bool,
     pub task_view: bool,
+    pub alignment: Alignment,
+}
+
+/// Dónde van los botones de la barra y el menú inicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    /// Donde los pone la skin.
+    Skin,
+    Left,
+    Center,
 }
 
 impl Default for Taskbar {
@@ -125,6 +140,7 @@ impl Default for Taskbar {
             autohide: false,
             search: true,
             task_view: true,
+            alignment: Alignment::Skin,
         }
     }
 }

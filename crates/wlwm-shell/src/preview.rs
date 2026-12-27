@@ -1,6 +1,6 @@
 //! Lo que aparece al dejar el puntero sobre un botón de la barra: las ventanas o un nombre.
 
-use wlwm_ui::{Align, Border, Fonts, Label, Node, Style};
+use wlwm_ui::{Align, Fonts, Label, Node, Style};
 
 use crate::{
     images::Symbol,
@@ -63,18 +63,16 @@ impl Hover {
     }
 
     pub fn view(&self, (width, height): (i32, i32), room: i32, ctx: &mut Ctx) -> Node<Msg> {
-        let colors = ctx.skin.colors;
+        let (colors, radius) = (ctx.skin.colors, ctx.skin.radius);
         let (full, tall) = (width as f32, height as f32);
         let task = match self {
             Self::Tip(tip) => {
                 let label = Label::new(tip.as_str(), colors.menu_text).align(Align::Center);
-                return area(full, tall, vec![((0.0, 0.0), text(label, full, tall))]).style(Style {
-                    fill: Some(colors.menu_background),
-                    border: Some(Border {
-                        width: 1.0,
-                        color: colors.menu_border,
-                    }),
-                });
+                return area(full, tall, vec![((0.0, 0.0), text(label, full, tall))]).style(
+                    Style::fill(colors.menu_background)
+                        .border(1.0, colors.menu_border)
+                        .radius(radius.control),
+                );
             }
             Self::Task(task) => task,
         };
@@ -100,7 +98,7 @@ impl Hover {
             let title = Label::new(window.title.as_str(), colors.taskbar_text);
             let close = ctx.symbol(Symbol::Close, 10, colors.taskbar_text);
             let close = area(line, line, vec![((11.0, 11.0), close)])
-                .hover(fill(colors.close_button_hover))
+                .hover(fill(colors.close_button_hover).radius(radius.control))
                 .on(Msg::Close(vec![window.id]));
             let parts = vec![
                 ((8.0, 8.0), icon),
@@ -108,15 +106,15 @@ impl Hover {
                 ((cell - line, 0.0), close),
             ];
             let mut card = area(cell, cell_height as f32, parts)
-                .hover(fill(colors.taskbar_button_hover))
+                .hover(fill(colors.taskbar_button_hover).radius(radius.panel))
                 .on(Msg::Activate(window.id));
             if window.active {
-                card = card.style(fill(colors.taskbar_button_active));
+                card = card.style(fill(colors.taskbar_button_active).radius(radius.panel));
             }
             children.push(((x as f32, y as f32), card));
         }
         area(full, tall, children)
-            .style(fill(colors.taskbar_background))
+            .style(fill(colors.taskbar_background).radius(radius.panel))
             .on(Msg::Nothing)
     }
 }

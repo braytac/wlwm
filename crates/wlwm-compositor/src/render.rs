@@ -1,6 +1,6 @@
 //! Arma la lista de lo que se ve en un monitor.
 
-use std::sync::Mutex;
+use std::{cell::RefCell, sync::Mutex};
 
 use smithay::{
     backend::renderer::{
@@ -12,9 +12,9 @@ use smithay::{
             surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             utils::{CropRenderElement, RescaleRenderElement},
         },
-        gles::{GlesError, GlesRenderer},
+        gles::{GlesError, GlesRenderer, element::PixelShaderElement},
     },
-    desktop::{Window, layer_map_for_output},
+    desktop::{LayerSurface, PopupManager, Window, layer_map_for_output},
     input::pointer::{CursorImageAttributes, CursorImageStatus},
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -28,10 +28,11 @@ use wlwm_ui::{Canvas, Fonts, Label, Rect as Area};
 use crate::{
     Wlwm,
     frame::Look,
-    geometry::{FramePart, Layout, Rect, frame_rect, zone_rect},
+    geometry::{FramePart, Layout, Rect, Trim, frame_rect, zone_rect},
     overview::{self, CLOSE, Overview, Target, Title, TitleLook},
     paint::{Picture, solid},
     preview::fit,
+    shapes::{Clip, Clipped, Drawn, NO_COLOR, Plate},
     window,
 };
 
@@ -43,6 +44,8 @@ render_elements! {
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Solid=SolidColorRenderElement,
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
+    Clipped=Clipped,
+    Plate=PixelShaderElement,
 }
 
 render_elements! {
@@ -104,6 +107,7 @@ impl View<'_> {
     fn collect(&mut self, state: &mut Wlwm, cursor: Option<&mut dyn NamedCursor>) -> Result<(), GlesError> {
         self.pointer(state, cursor)?;
         self.menu(state)?;
+        self.snap_panel(state);
         self.overview(state)?;
         self.layers(state, Layer::Overlay)?;
         let covered = state.is_covered(self.output);
@@ -169,11 +173,52 @@ impl View<'_> {
             return Ok(());
         }
         let loc = self.physical(rect.loc);
+        let mut plate = Plate::new(self.local(rect), state.skin.radius.menu);
+        plate.shadow = (state.skin.shadow.panel, state.skin.colors.shadow);
+        let shadow = menu.shadow.element(self.renderer, plate, self.scale);
         if let Some(picture) = menu.picture(self.fonts, &state.skin, self.scale) {
             let element = picture.element(self.renderer, loc, Kind::Unspecified)?;
             self.push([Element::Memory(element)]);
         }
+        self.push(shadow.map(Element::Plate));
         Ok(())
+    }
+
+    fn snap_panel(&mut self, state: &mut Wlwm) {
+        let Some(panel) = &mut state.snap_panel else {
+            return;
+        };
+        if !panel.rect.overlaps(self.rect) {
+            return;
+        }
+        let (radius, colors) = (state.skin.radius, &state.skin.colors);
+        let mut whole = Plate::new(self.local(panel.rect), radius.panel);
+        whole.fill = colors.menu_background;
+        whole.border = (1, colors.menu_border);
+        whole.shadow = (state.skin.shadow.panel, colors.shadow);
+        let mut plates: Vec<Plate> = panel
+            .zones()
+            .map(|(rect, selected)| {
+                let mut plate = Plate::new(self.local(rect), radius.control);
+                if selected {
+                    plate.fill = colors.accent;
+                } else {
+                    plate.fill = colors.snap_zone;
+                    plate.border = (1, colors.snap_zone_border);
+                }
+                plate
+            })
+            .collect();
+        plates.push(whole);
+        for (drawn, plate) in panel.plates.iter_mut().zip(plates) {
+            let element = drawn.element(self.renderer, plate, self.scale);
+            self.push(element.map(Element::Plate));
+        }
+    }
+
+    /// En coordenadas de este monitor.
+    fn local(&self, rect: Rect) -> Rect {
+        Rect::new(rect.loc - self.rect.loc, rect.size)
     }
 
     fn push(&mut self, elements: impl IntoIterator<Item = Element>) {
@@ -182,6 +227,8 @@ impl View<'_> {
 
     fn layers(&mut self, state: &mut Wlwm, layer: Layer) -> Result<(), GlesError> {
         let map = layer_map_for_output(self.output);
+        // Con `map` tomado, `state.usable` no volvería nunca.
+        let free = map.non_exclusive_zone();
         for surface in map.layers_on(layer).rev() {
             let Some(rect) = map.layer_geometry(surface) else {
                 continue;
@@ -204,9 +251,30 @@ impl View<'_> {
                 Scale::from(self.scale),
                 1.0,
             );
+            let visible = !elements.is_empty();
             self.push(elements);
+            if visible {
+                self.layer_shadow(state, surface, rect, free);
+            }
         }
         Ok(())
+    }
+
+    /// Los paneles de wlwm van con sombra. Los de otros programas traen la suya, si quieren.
+    fn layer_shadow(&mut self, state: &Wlwm, surface: &LayerSurface, rect: Rect, free: Rect) {
+        let radius = match surface.namespace() {
+            "wlwm-panel" => state.skin.radius.panel,
+            "wlwm-menu" => state.skin.radius.menu,
+            "wlwm-tip" => state.skin.radius.control,
+            _ => return,
+        };
+        let mut plate = Plate::new(rect, radius);
+        plate.shadow = (state.skin.shadow.panel, state.skin.colors.shadow);
+        // No oscurece la barra en la que se apoya.
+        plate.limit = Some(free);
+        let drawn = surface.user_data().get_or_insert(RefCell::<Drawn>::default);
+        let shadow = drawn.borrow_mut().element(self.renderer, plate, self.scale);
+        self.push(shadow.map(Element::Plate));
     }
 
     /// Una ventana con su marco y el contenido en `loc`, en el espacio de todos los monitores.
@@ -218,19 +286,16 @@ impl View<'_> {
         size: Size<i32, Logical>,
     ) -> Result<Vec<Element>, GlesError> {
         let origin = self.physical(loc - window.geometry().loc);
-        let mut elements = AsRenderElements::<GlesRenderer>::render_elements::<Element>(
-            window,
-            self.renderer,
-            origin,
-            Scale::from(self.scale),
-            1.0,
-        );
+        let shape = state.shape(window);
+        let floating = window::data(window).layout.get() == Layout::Floating;
+        let radius = if floating { state.skin.radius.window } else { 0 };
+        let frame = frame_rect(Rect::new(loc - self.rect.loc, size), shape.trim);
+        let mut elements = self.contents(window, origin, frame, shape.trim, radius);
         let hovered = match &state.hovered {
             Some((w, FramePart::Button(button))) if w == window => Some(*button),
             _ => None,
         };
         let (title, app_id) = window::names(window);
-        let shape = state.shape(window);
         // Los diálogos no llevan ícono.
         let icon = if shape.minimizable && shape.trim.title > 0 && state.skin.window.icon_size > 0 {
             state.icon(&app_id, state.skin.window.icon_size, self.scale)
@@ -244,6 +309,8 @@ impl View<'_> {
             hovered,
             shape,
             maximized: window::data(window).layout.get() == Layout::Maximized,
+            floating,
+            radius,
         };
         elements.extend(window::data(window).frame.borrow_mut().elements(
             self.renderer,
@@ -254,6 +321,46 @@ impl View<'_> {
             look,
         )?);
         Ok(elements)
+    }
+
+    /// Lo que dibujó el cliente, con sus menús. Si el marco es del compositor, sigue sus esquinas.
+    fn contents(
+        &mut self,
+        window: &Window,
+        origin: Point<i32, Physical>,
+        frame: Rect,
+        trim: Trim,
+        radius: i32,
+    ) -> Vec<Element> {
+        let Some(surface) = window.toplevel().map(|toplevel| toplevel.wl_surface().clone()) else {
+            return Vec::new();
+        };
+        let scale = Scale::from(self.scale);
+        let mut elements = Vec::new();
+        for (popup, offset) in PopupManager::popups_for_surface(&surface) {
+            let offset = window.geometry().loc + offset - popup.geometry().loc;
+            let loc = origin + offset.to_physical_precise_round(scale);
+            let kind = Kind::Unspecified;
+            let popup =
+                render_elements_from_surface_tree(self.renderer, popup.wl_surface(), loc, scale, 1.0, kind);
+            elements.extend(popup.into_iter().map(Element::Surface));
+        }
+        let border = trim.border;
+        let inside = Rect::new(
+            frame.loc + Point::from((border, border)),
+            (frame.size.w - 2 * border, frame.size.h - 2 * border).into(),
+        );
+        let clip = Clip::new(inside, (radius - border).max(0), self.scale);
+        let tree: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            render_elements_from_surface_tree(self.renderer, &surface, origin, scale, 1.0, Kind::Unspecified);
+        for element in tree {
+            elements.push(if trim == Trim::NONE {
+                Element::Surface(element)
+            } else {
+                clip.apply(element, self.renderer)
+            });
+        }
+        elements
     }
 
     fn windows(&mut self, state: &mut Wlwm) -> Result<(), GlesError> {
@@ -324,6 +431,23 @@ impl View<'_> {
         Ok(())
     }
 
+    /// Rectángulo de un color, con las esquinas de los controles de la skin.
+    fn rounded(&mut self, state: &Wlwm, rect: Rect, fill: Color, border: (i32, Color)) {
+        let mut plate = Plate::new(self.local(rect), state.skin.radius.panel);
+        (plate.fill, plate.border) = (fill, border);
+        if plate.radius > 0
+            && let Some(element) = Drawn::default().element(self.renderer, plate, self.scale)
+        {
+            return self.push([Element::Plate(element)]);
+        }
+        if border.0 > 0 {
+            self.outline(rect, border.0, border.1);
+        }
+        if fill.a > 0 {
+            self.block(rect, fill);
+        }
+    }
+
     /// Rectángulo de un color.
     fn block(&mut self, rect: Rect, color: Color) {
         let buffer = SolidColorBuffer::new(rect.size, solid(color));
@@ -384,11 +508,11 @@ impl View<'_> {
             };
             self.title(state, &mut overview.titles[index], look, card.rect.loc)?;
             if index == overview.selected {
-                self.outline(card.rect, 2, colors.overview_selected);
+                self.rounded(state, card.rect, NO_COLOR, (2, colors.overview_selected));
             }
             self.miniature(state, &window, card.image)?;
             if over.is_some() {
-                self.block(card.rect, colors.overview_hover);
+                self.rounded(state, card.rect, colors.overview_hover, (0, NO_COLOR));
             }
         }
         if overview.kind == overview::Kind::TaskView {
@@ -463,7 +587,7 @@ impl View<'_> {
             Layout::Snapped(zone) => zone_rect(area, zone),
             _ => area,
         };
-        self.block(rect, state.skin.colors.snap_preview);
+        self.rounded(state, rect, state.skin.colors.snap_preview, (0, NO_COLOR));
     }
 }
 

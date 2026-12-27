@@ -79,6 +79,22 @@ impl Store {
         self.groups.retain(|group| !group.tiles.is_empty());
     }
 
+    /// Lleva un anclado al principio del menú.
+    pub fn move_to_front(&mut self, app: &str) {
+        let tiles = self.groups.iter().flat_map(|group| &group.tiles);
+        let Some(tile) = tiles.clone().find(|tile| tile.app == app).cloned() else {
+            return;
+        };
+        self.unpin_from_start(app);
+        match self.groups.first_mut() {
+            Some(group) => group.tiles.insert(0, tile),
+            None => self.groups.push(Group {
+                name: String::new(),
+                tiles: vec![tile],
+            }),
+        }
+    }
+
     pub fn toggle_taskbar(&mut self, app: &str) {
         if self.taskbar.iter().any(|pin| pin == app) {
             self.taskbar.retain(|pin| pin != app);
@@ -127,7 +143,11 @@ pub fn load(path: &Path) -> io::Result<Option<Store>> {
 
 /// Escribe en un temporal y lo renombra: un corte de luz no deja un archivo a medias.
 pub fn save(path: &Path, store: &Store) -> io::Result<()> {
-    let text = toml::to_string(store).map_err(io::Error::other)?;
+    write(path, &toml::to_string(store).map_err(io::Error::other)?)
+}
+
+/// Escribe el archivo entero o nada: si algo falla queda el anterior.
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(folder)?;
     let mut name = path.file_name().unwrap_or(OsStr::new("shell.toml")).to_owned();
@@ -159,6 +179,10 @@ mod tests {
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
 
         assert_eq!(store.groups[0].tiles.len(), 1);
+        store.pin_to_start("otra.desktop");
+        store.move_to_front("otra.desktop");
+        assert_eq!(store.groups[0].tiles[0].app, "otra.desktop");
+        store.unpin_from_start("otra.desktop");
         store.unpin_from_start("foot.desktop");
         store.toggle_taskbar("foot.desktop");
         assert!(store.groups.is_empty() && store.taskbar.is_empty());

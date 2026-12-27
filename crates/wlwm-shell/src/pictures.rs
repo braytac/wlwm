@@ -15,6 +15,7 @@ use crate::{
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
+    recent::Recent,
     start,
     store::{Group, Store, Tile, TileSize},
     tasks::{Task, Window},
@@ -32,14 +33,16 @@ struct Stage {
     store: Store,
     images: Images,
     user: User,
+    recent: Vec<Recent>,
 }
 
 impl Stage {
-    fn new(mode: Mode) -> Self {
-        let mut skin = Skin::builtin(mode);
+    fn new(skin: &str, mode: Mode) -> Self {
+        let mut skin = Skin::load(skin, mode, &[]).unwrap();
         // Transparentes: tampoco se ven los símbolos, que ya tienen su prueba.
         for color in [
             &mut skin.colors.taskbar_text,
+            &mut skin.colors.taskbar_start,
             &mut skin.colors.panel_text,
             &mut skin.colors.panel_text_secondary,
             &mut skin.colors.tile_text,
@@ -86,15 +89,24 @@ impl Stage {
             ],
             ..Store::default()
         };
+        // El ancho de estos botones sale de su texto.
+        let mut texts = Texts::new("es", "es_AR");
+        texts.start.all.clear();
+        texts.start.more.clear();
         let mut images = Images::default();
         images.set_scale(1.0);
         Self {
             skin,
-            texts: Texts::new("es", "es_AR"),
+            texts,
             catalog: catalog(&files),
             store,
             images,
             user: User::default(),
+            recent: vec![Recent {
+                path: "/nota.txt".into(),
+                icon: "text-plain".into(),
+                used: 0,
+            }],
         }
     }
 
@@ -106,6 +118,7 @@ impl Stage {
             store: &self.store,
             images: &mut self.images,
             user: &self.user,
+            recent: &self.recent,
             now: 0,
             pointer: None,
         }
@@ -169,7 +182,13 @@ fn compare(name: &str, (width, height): (i32, i32), pixels: &[u8]) {
     }
 }
 
-const MODES: [(Mode, &str); 2] = [(Mode::Light, "light"), (Mode::Dark, "dark")];
+/// Cada skin en cada modo, y el final del nombre de sus imágenes.
+const LOOKS: [(&str, Mode, &str); 4] = [
+    ("win10", Mode::Light, "light"),
+    ("win10", Mode::Dark, "dark"),
+    ("win11", Mode::Light, "win11-light"),
+    ("win11", Mode::Dark, "win11-dark"),
+];
 
 #[test]
 fn taskbar() {
@@ -193,7 +212,7 @@ fn taskbar() {
         task("d", false, vec![window(3, false), window(4, false)]),
     ];
     let clock = ("15:04".to_owned(), "02/01/2026".to_owned());
-    for (mode, name) in MODES {
+    for (skin, mode, name) in LOOKS {
         for (start_open, suffix) in [(false, ""), (true, "-start-open")] {
             let state = bar::State {
                 tasks: &tasks,
@@ -202,8 +221,10 @@ fn taskbar() {
                 config: &Taskbar::default(),
                 dragged: None,
             };
-            Stage::new(mode).check(&format!("taskbar-{name}{suffix}"), (800, 40), |ctx, _| {
-                bar::view(800, &state, ctx)
+            let mut stage = Stage::new(skin, mode);
+            let size = (800, stage.skin.taskbar.height);
+            stage.check(&format!("taskbar-{name}{suffix}"), size, |ctx, _| {
+                bar::view(size.0, &state, ctx)
             });
         }
     }
@@ -211,8 +232,8 @@ fn taskbar() {
 
 #[test]
 fn start_menu() {
-    for (mode, name) in MODES {
-        let mut stage = Stage::new(mode);
+    for (skin, mode, name) in LOOKS {
+        let mut stage = Stage::new(skin, mode);
         let mut menu = start::layout(&stage.skin.start_menu).unwrap();
         menu.open();
         let size = menu.size(None, (1280, 760));
@@ -228,14 +249,14 @@ fn start_menu() {
 
 #[test]
 fn context_menu() {
-    for (mode, name) in MODES {
+    for (skin, mode, name) in LOOKS {
         let mut menu = Menu::new(vec![
             Item::new("Uno", Msg::Nothing).symbol(Symbol::Pin),
             Item::new("Dos", Msg::Nothing),
             Item::new("Tres", Msg::Nothing).separated(),
         ]);
         menu.list.step(true);
-        let mut stage = Stage::new(mode);
+        let mut stage = Stage::new(skin, mode);
         let metrics = stage.skin.panel_menu;
         let size = menu.list.size(&metrics, &mut Fonts::new(&stage.skin.fonts));
         stage.check(&format!("menu-{name}"), size, |ctx, _| menu.view(size, ctx));

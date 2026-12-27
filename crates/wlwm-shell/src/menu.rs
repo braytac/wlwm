@@ -84,7 +84,13 @@ impl Menu {
         };
         let mut colors = skin.colors;
         colors.menu_border = colors.panel_border;
-        self.list
-            .view(size, &skin.panel_menu, &colors, Msg::MenuItem, icon, Msg::Nothing)
+        self.list.view(
+            size,
+            &skin.panel_menu,
+            (&colors, &skin.radius),
+            Msg::MenuItem,
+            icon,
+            Msg::Nothing,
+        )
     }
 }

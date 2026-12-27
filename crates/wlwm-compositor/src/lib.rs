@@ -22,6 +22,8 @@ mod paint;
 mod preview;
 mod protocols;
 mod render;
+mod shapes;
+mod snap;
 mod state;
 mod window;
 #[cfg(feature = "dev-winit")]

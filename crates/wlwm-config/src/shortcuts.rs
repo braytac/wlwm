@@ -92,6 +92,7 @@ pub enum Action {
     MonitorLeft,
     MonitorRight,
     SystemMenu,
+    SnapLayouts,
     ShowDesktop,
     NextWindow,
     PreviousWindow,
@@ -172,6 +173,7 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
     let mut bindings: BTreeMap<_, _> = [
         (alt("f4"), Action::Close),
         (alt("space"), Action::SystemMenu),
+        (logo("z"), Action::SnapLayouts),
         (alt("tab"), Action::NextWindow),
         (shortcut("tab", false, true, true, false), Action::PreviousWindow),
         (logo("d"), Action::ShowDesktop),

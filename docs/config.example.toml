@@ -6,6 +6,8 @@ version = 1
 [appearance]
 skin = "win10"          # carpeta de una skin; ver docs/skins.md
 mode = "light"          # light o dark
+gtk = true              # viste igual a los programas GTK; false los devuelve a como estaban.
+                        # Sin esta línea, los viste salvo que wlwm corra dentro de otro escritorio
 
 [desktop]
 wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el fondo de wlwm
@@ -17,6 +19,7 @@ monitors = "all"        # all o primary
 autohide = false        # se esconde hasta llevar el puntero al borde
 search = true           # botones de búsqueda y de vista de tareas
 task_view = true
+alignment = "skin"      # skin (donde los pone la skin), left o center
 
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
@@ -50,7 +53,7 @@ position = [1920, 0]
 # Se suman a los atajos de fábrica. "none" anula uno.
 # Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
-# previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
+# snap-layouts, previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
 # run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }

@@ -1,6 +1,6 @@
 //! Cuadro Ejecutar.
 
-use wlwm_ui::{Align, Border, Fonts, Label, Node, Style};
+use wlwm_ui::{Align, Fonts, Label, Node, Style};
 
 use crate::{
     field::Field,
@@ -35,9 +35,10 @@ impl Run {
             Some(command) => texts.failed.replace("{}", command),
             None => texts.help.clone(),
         };
-        let border = |color| Style {
-            fill: Some(colors.panel_background),
-            border: Some(Border { width: 1.0, color }),
+        let border = |color| {
+            Style::fill(colors.panel_background)
+                .border(1.0, color)
+                .radius(ctx.skin.radius.control)
         };
         let input = area(
             308.0,
@@ -55,13 +56,7 @@ impl Run {
                 vec![((0.0, 0.0), text(label(content).align(Align::Center), 80.0, 26.0))],
             )
             .style(border(color))
-            .hover(Style {
-                fill: Some(colors.row_hover),
-                border: Some(Border {
-                    width: 1.0,
-                    color: colors.accent,
-                }),
-            })
+            .hover(border(colors.accent).filled(colors.row_hover))
             .on(msg)
         };
         let icon = ctx.symbol(Symbol::Open, 32, colors.accent);
@@ -82,7 +77,7 @@ impl Run {
             ((width - 98.0, 144.0), cancel),
         ];
         area(width, height, children)
-            .style(border(colors.panel_border))
+            .style(border(colors.panel_border).radius(ctx.skin.radius.panel))
             .on(Msg::Nothing)
     }
 }

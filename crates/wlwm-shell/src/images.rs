@@ -34,10 +34,12 @@ macro_rules! symbols {
 
 symbols! {
     App = "app",
+    Back = "back",
     Close = "close",
     Document = "document",
     Folder = "folder",
     Menu = "menu",
+    Next = "next",
     Open = "open",
     Pictures = "pictures",
     Pin = "pin",

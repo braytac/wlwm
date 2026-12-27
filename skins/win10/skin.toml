@@ -11,20 +11,42 @@ version = "0.0.1"
 family = ["Selawik", "Inter", "Noto Sans", "DejaVu Sans"]
 size = 12                               # 9 puntos
 
-[icons]
-theme = ["Windows-10-Icons", "Adwaita"] # el primero es el de winlook-xfce
+[themes.light]                          # los de winlook-xfce; Adwaita si no están instalados
+gtk = ["Windows-10", "Adwaita"]
+icons = ["Windows-10-Icons", "Adwaita"]
+cursor = ["Windows-10-Icons", "Adwaita"]
+
+[themes.dark]
+gtk = ["Windows-10-Dark", "Adwaita-dark"]
+icons = ["Windows-10-Icons", "Adwaita"]
+cursor = ["Windows-10-Icons", "Adwaita"]
+
+[radius]
+window = 0
+panel = 0
+menu = 0
+control = 0
+
+[shadow]
+window = { size = 16, offset = 4 }      # propio
+panel = { size = 8, offset = 2 }        # propio
 
 [taskbar]
 height = 40
+margin = 0
 button_width = 48
+button_inset = [0, 0]
 task_margin = 3
 task_gap = 1
 icon_size = 24
+symbol_size = 16
 alignment = "left"
-indicator = { open_width = 40, active_width = 48, height = 2 }
+indicator = { open_width = 40, active_width = 48, height = 2, bottom = 0, rounded = false, split = true }
 clock_width = 78
+clock_align = "center"
+clock_lines = [11, 31]
 show_desktop_width = 5
-preview = { width = 216, height = 120, padding = 8 } # propio
+preview = { width = 216, height = 120, padding = 8, gap = 0 } # propio
 
 [start_menu]
 layout = "tiles"
@@ -90,6 +112,8 @@ separator_height = 9                    # propio
 text_margin = 32                        # propio
 icon_margin = 8                         # propio
 inset = [1, 0]                          # propio
+text_size = 12
+full_separator = false
 
 [panel_menu]
 width = 258
@@ -99,11 +123,14 @@ separator_height = 9                    # propio
 text_margin = 43
 icon_margin = 15
 inset = [2, 1]
+text_size = 12
+full_separator = false
 
 [colors.dark]
 accent = "#0063b1"
 search_card = "#4b4b4b"
 action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
+shadow = "#00000059"                    # propio
 window_title_background = "#000000"
 window_title_text = "#ffffff"
 window_title_text_inactive = "#999999"  # propio
@@ -118,6 +145,8 @@ menu_row_hover = "#414141"              # propio
 menu_text = "#ffffff"
 menu_text_disabled = "#6d6d6d"          # propio
 snap_preview = "#ffffff59"              # propio
+snap_zone = "#3a3a3a"                  # propio
+snap_zone_border = "#6b6b6b"           # propio
 overview_background = "#000000cc"       # propio
 overview_text = "#ffffff"
 overview_selected = "#ffffff"           # propio
@@ -129,16 +158,23 @@ desktop_item_hover = "#ffffff26"        # propio
 desktop_item_selected = "#ffffff4d"     # propio
 desktop_item_border = "#ffffff80"       # propio
 taskbar_background = "#101010"          # Win10online; en capturas, mezclado: #222322
+taskbar_border = "#00000000"
+taskbar_start = "taskbar_text"
 taskbar_text = "#ffffff"
 taskbar_button_hover = "#ffffff1a"      # propio; Win10online usa #ffffff33 para los dos
 taskbar_button_active = "#ffffff34"
 taskbar_button_open = "#ffffff33"
 taskbar_indicator = "#77b8e8"
+taskbar_indicator_open = "taskbar_indicator"
 taskbar_separator = "#ffffff66"
 panel_background = "#2b2b2b"            # riel desplegado, sin transparencia; Win10online: #101010
 panel_text = "#ffffff"
 panel_text_secondary = "#a6a6a6"        # propio
 panel_border = "#434343"                # propio
+panel_footer = "panel_background"
+control_background = "#3b3b3b"            # propio
+field_background = "control_background"
+control_border = "#5a5a5a"                # propio
 row_hover = "#ffffff1a"                 # propio; Win10online usa #ffffff33
 row_selected = "#0063b180"              # propio
 rail_background = "#2b2b2b"
@@ -151,6 +187,7 @@ accent = "#0063b1"                      # el mismo del modo oscuro
 caption_button_hover = "#eeeeee"        # Win10online
 close_button_hover = "#ff0000"          # Win10online
 close_button_glyph_hover = "#ffffff"
+shadow = "#00000059"                    # propio
 window_title_background = "#ffffff"
 window_title_text = "#000000"
 window_title_text_inactive = "#999999"
@@ -162,6 +199,8 @@ menu_row_hover = "#ffffff"              # Win10online
 menu_text = "#000000"
 menu_text_disabled = "#999999"          # propio
 snap_preview = "#ffffff59"              # propio
+snap_zone = "#e6e6e6"                  # propio
+snap_zone_border = "#b5b5b5"           # propio
 overview_background = "#000000cc"       # propio
 overview_text = "#ffffff"
 overview_selected = "#ffffff"           # propio
@@ -173,16 +212,23 @@ desktop_item_hover = "#ffffff26"        # propio
 desktop_item_selected = "#ffffff4d"     # propio
 desktop_item_border = "#ffffff80"       # propio
 taskbar_background = "#dadddc"          # mezclado
+taskbar_border = "#00000000"
+taskbar_start = "taskbar_text"
 taskbar_text = "#000000"
 taskbar_button_hover = "#ffffff66"      # propio; Win10online usa #ffffff
 taskbar_button_active = "#ffffff99"     # propio
 taskbar_button_open = "#ffffff40"
 taskbar_indicator = "accent"
+taskbar_indicator_open = "taskbar_indicator"
 taskbar_separator = "#00000033"         # propio
 panel_background = "#e4e4e4"            # propio; en capturas, mezclado: #e9d9c9
 panel_text = "#000000"
 panel_text_secondary = "#5d5d5d"        # propio
 panel_border = "#c0c0c0"                # propio
+panel_footer = "panel_background"
+control_background = "#f2f2f2"            # propio
+field_background = "control_background"
+control_border = "#c0c0c0"                # propio
 row_hover = "#ffffff80"                 # propio; Win10online usa #ffffff
 row_selected = "#0063b14d"              # propio
 rail_background = "#e4e4e4"             # propio

@@ -7,6 +7,7 @@ mod panels;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
+    sync::mpsc::Sender,
     time::Duration,
 };
 
@@ -34,7 +35,7 @@ use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
-use wlwm_theme::{Mode, Skin};
+use wlwm_theme::{Alignment, Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
 use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
@@ -45,10 +46,12 @@ use self::{
 };
 use crate::{
     catalog::Catalog,
+    gtk,
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
     power::Power,
+    recent::Recent,
     run::Run,
     start::{self, Outcome, StartMenuLayout},
     store::{self, Store, TileSize},
@@ -69,6 +72,7 @@ struct Model {
     store: Store,
     images: Images,
     user: User,
+    recent: Vec<Recent>,
 }
 
 impl Model {
@@ -80,6 +84,7 @@ impl Model {
             store: &self.store,
             images: &mut self.images,
             user: &self.user,
+            recent: &self.recent,
             now: Timestamp::now().as_second(),
             pointer: None,
         }
@@ -124,6 +129,8 @@ struct App {
     /// De atrás hacia adelante.
     popups: Vec<Popup>,
     start: Box<dyn StartMenuLayout>,
+    /// Hilo que cambia el aspecto de los programas GTK.
+    gtk: Option<Sender<gtk::Request>>,
     hovering: Hovering,
 }
 
@@ -158,6 +165,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let user = User::from_env(&dirs);
     let store_path = store::default_path();
     let (store, suggest) = load_store(store_path.as_deref());
+    let recent = wlwm_xdg::recent::file(&dirs);
     let folders: Vec<PathBuf> = dirs.data.iter().map(|data| data.join("applications")).collect();
     let (responses, receiver) = channel::channel();
     let mut app = App {
@@ -185,8 +193,12 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             store,
             images: Images::default(),
             user,
+            recent: Vec::new(),
         },
         config,
+        gtk: store_path
+            .as_deref()
+            .map(|path| gtk::start(dirs.clone(), gtk::backup_path(path))),
         worker: worker::start(dirs, store_path, responses),
         ipc: None,
         suggest,
@@ -205,6 +217,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     app.start_clock();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
+    let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
+    app.dress_programs();
     app.scan();
     event_loop
         .run(None, &mut app, App::draw)
@@ -249,7 +263,7 @@ fn receive<T: 'static>(
 
 fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watcher> {
     let (sender, receiver) = channel::channel();
-    let watcher = wlwm_config::watch(&path, move || {
+    let watcher = wlwm_config::watch(&path, &wlwm_theme::folders(), move || {
         // Solo falla si el programa ya está cerrando.
         let _ = sender.send(());
     })
@@ -301,6 +315,18 @@ fn watch_apps(handle: &LoopHandle<'static, App>, folders: &[PathBuf]) -> Option<
     Some(watcher)
 }
 
+/// Los programas anotan en este archivo lo que abren.
+fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watcher> {
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch_folders(&[path.parent()?], QUIET, move || {
+        let _ = sender.send(());
+    })
+    .inspect_err(|error| warn!(%error, "lo recomendado no se va a actualizar"))
+    .ok()?;
+    receive(handle, receiver, |app, ()| app.worker.ask(Request::Recent)).ok()?;
+    Some(watcher)
+}
+
 fn mode(config: &Config) -> Mode {
     match config.appearance.mode {
         ColorMode::Light => Mode::Light,
@@ -309,9 +335,14 @@ fn mode(config: &Config) -> Mode {
 }
 
 fn load_skin(config: &Config) -> Option<(Skin, Box<dyn StartMenuLayout>)> {
-    let skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    let mut skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()?;
+    skin.taskbar.alignment = match config.taskbar.alignment {
+        wlwm_config::Alignment::Skin => skin.taskbar.alignment,
+        wlwm_config::Alignment::Left => Alignment::Left,
+        wlwm_config::Alignment::Center => Alignment::Center,
+    };
     let start = start::layout(&skin.start_menu)
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()?;
@@ -406,9 +437,11 @@ impl App {
 
     fn scan(&self) {
         self.worker.ask(Request::Scan {
-            icon_themes: self.model.skin.icons.theme.clone(),
+            icon_themes: self.model.skin.themes.icons.clone(),
             suggest: self.suggest.then(|| self.terminal()),
         });
+        // Sus íconos también salen del tema.
+        self.worker.ask(Request::Recent);
     }
 
     fn terminal(&self) -> Vec<String> {
@@ -416,27 +449,52 @@ impl App {
     }
 
     fn configure(&mut self, config: Config) {
-        if config == self.config {
+        // Pudo cambiar el archivo de la skin y no este.
+        let loaded = load_skin(&config).filter(|(skin, _)| *skin != self.model.skin);
+        if config == self.config && loaded.is_none() {
             return;
         }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
-        if old.appearance != self.config.appearance
-            && let Some((skin, start)) = load_skin(&self.config)
-        {
+        let dressed = loaded.is_some();
+        if let Some((skin, start)) = loaded {
             self.fonts.set_theme(&skin.fonts);
             self.model.skin = skin;
             self.start = start;
             self.model.images.clear();
             self.scan();
         }
-        if old.appearance != self.config.appearance || old.taskbar != self.config.taskbar {
+        if dressed || old.appearance != self.config.appearance {
+            self.dress_programs();
+        }
+        if dressed || old.taskbar != self.config.taskbar {
             // Puede haber cambiado el alto o el lugar que reservan.
             self.bars.clear();
         }
         self.sync_bars();
         self.redraw_all();
+    }
+
+    /// Lleva la skin a los programas GTK, o les devuelve el aspecto que tenían.
+    fn dress_programs(&self) {
+        let Some(gtk) = &self.gtk else {
+            return;
+        };
+        let skin = &self.model.skin;
+        let request = match self.config.appearance.gtk {
+            Some(false) => gtk::Request::Restore,
+            // La configuración de GTK es la del otro escritorio.
+            None if std::env::var_os(wlwm_ipc::NESTED).is_some() => return,
+            _ => gtk::Request::Apply(gtk::Look {
+                themes: skin.themes.clone(),
+                fonts: skin.fonts.clone(),
+                dark: self.config.appearance.mode == ColorMode::Dark,
+            }),
+        };
+        if gtk.send(request).is_err() {
+            error!("el hilo que cambia los programas GTK terminó");
+        }
     }
 
     fn respond(&mut self, response: Response) {
@@ -463,6 +521,13 @@ impl App {
             Response::Icon(key, image) => {
                 self.model.images.insert(key, image);
                 self.redraw_all();
+            }
+            Response::Recent(recent) => {
+                if recent != self.model.recent {
+                    self.model.recent = recent;
+                    self.preload();
+                    self.redraw_start();
+                }
             }
             Response::Ran(true) => self
                 .popups
@@ -561,7 +626,8 @@ impl App {
                     .filter(|tile| tile.app == app)
                     .for_each(|tile| tile.size = size);
             }),
-            Msg::OpenFolder(path) => {
+            Msg::MoveToFront(app) => self.edit_store(|store| store.move_to_front(&app)),
+            Msg::OpenFolder(path) | Msg::OpenFile(path) => {
                 self.launch(Start::Path(path));
                 self.close_popups();
             }
@@ -696,11 +762,19 @@ impl App {
                     ];
                     let tiles = self.model.store.groups.iter().flat_map(|group| &group.tiles);
                     let current = tiles.clone().find(|tile| tile.app == *app).map(|tile| tile.size);
+                    let sizes = if self.start.traits().tile_sizes {
+                        &sizes[..]
+                    } else {
+                        if tiles.clone().next().is_some_and(|tile| tile.app != *app) {
+                            items.push(Item::new(&*texts.move_front, Msg::MoveToFront(app.clone())));
+                        }
+                        &[]
+                    };
                     items.extend(
                         sizes
-                            .into_iter()
+                            .iter()
                             .filter(|(_, size)| Some(*size) != current)
-                            .map(|(label, size)| Item::new(&**label, Msg::ResizeTile(app.clone(), size))),
+                            .map(|(label, size)| Item::new(&***label, Msg::ResizeTile(app.clone(), *size))),
                     );
                 } else {
                     items
@@ -722,6 +796,14 @@ impl App {
                             .symbol(Symbol::Folder)
                             .separated(),
                     );
+                }
+                Some(items)
+            }
+            Msg::OpenFile(path) => {
+                let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
+                if let Some(folder) = path.parent() {
+                    let open = Msg::OpenFolder(folder.to_owned());
+                    items.push(Item::new(&*texts.open_location, open).symbol(Symbol::Folder));
                 }
                 Some(items)
             }

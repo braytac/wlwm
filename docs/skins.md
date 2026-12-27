@@ -6,19 +6,20 @@ colores, tipografías y nombres de temas de íconos.
 ## Dónde van
 
 wlwm busca `wlwm/skins/<id>/skin.toml` primero en `~/.local/share` y después en las carpetas de
-`$XDG_DATA_DIRS` (por ejemplo `/usr/share`). La skin `win10` viene además dentro del programa, así
-que siempre hay una disponible. Un archivo en disco con el mismo `id` gana sobre la incluida.
+`$XDG_DATA_DIRS` (por ejemplo `/usr/share`). Las skins `win10` y `win11` vienen además dentro del
+programa, así que siempre hay una disponible. Un archivo en disco con el mismo `id` gana sobre la incluida.
 
 La skin y el modo se eligen en `~/.config/wlwm/config.toml`, y el cambio se aplica al guardar:
 
 ```toml
 [appearance]
-skin = "win10"
+skin = "win11"         # win10, win11 o la carpeta de otra
 mode = "dark"
 ```
 
-Si editás el `skin.toml` que está en uso, el cambio se ve al reiniciar wlwm o al volver a elegir
-la skin.
+También se aplica al guardar si editás el `skin.toml` que está en uso. No se cierra ninguna ventana.
+
+Los programas GTK siguen a la skin: ver [Temas de otros programas](#temas-de-otros-programas).
 
 ## Crear una skin
 
@@ -55,25 +56,33 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 |---|---|---|
 | `fonts` | `family` | tipografías en orden de preferencia; gana la primera instalada |
 | | `size` | tamaño del texto |
-| `icons` | `theme` | temas de íconos en orden de preferencia |
+| `themes.light`, `themes.dark` | `gtk`, `icons`, `cursor` | temas en orden de preferencia; gana el primero instalado |
+| `radius` | `window` | esquinas de las ventanas flotantes; cero las deja rectas |
+| | `panel`, `menu`, `control` | esquinas de paneles, menús y botones |
+| `shadow` | `window`, `panel` | sombras: `size`, cuánto se extienden, y `offset`, hacia abajo |
 | `window` | `titlebar_height` | alto de la barra de título |
 | | `caption_button_width` | ancho de minimizar, maximizar y cerrar |
 | | `border_width` | borde de la ventana |
 | | `title_margin`, `icon_size` | espacio antes del ícono y su tamaño |
+| | `snap_layouts` | panel de diseños de acople; sin la clave no aparece: `width`, `height`, `columns`, `gap`, `padding` |
 | `context_menu` | `width`, `row_height` | ancho del menú y alto de cada fila |
 | | `padding_y` | espacio arriba y abajo |
 | | `separator_height` | alto del separador |
 | | `text_margin`, `icon_margin` | espacio antes del texto y antes del ícono |
 | | `inset` | lo que se achica la fila elegida, `[a lo ancho, a lo alto]` |
+| | `text_size`, `full_separator` | tamaño del texto, y si la línea cruza todo el menú |
 | `panel_menu` | las de `context_menu` | menús de la barra y del menú inicio |
 | `taskbar` | `height` | alto de la barra |
 | | `button_width`, `icon_size` | botón y su ícono |
+| | `button_inset`, `symbol_size` | lo que se achica el fondo de un botón, y tamaño de los símbolos |
+| | `margin` | espacio antes del primer botón, si van a la izquierda |
 | | `task_margin`, `task_gap` | espacio antes de los programas y entre uno y otro |
 | | `alignment` | `left` o `center` |
-| | `indicator` | marca de programa abierto: `open_width`, `active_width`, `height` |
+| | `indicator` | marca de programa abierto: `open_width`, `active_width`, `height`, `bottom`, `rounded`, `split` |
 | | `clock_width`, `show_desktop_width` | reloj y botón del extremo |
-| | `preview` | miniaturas: `width`, `height`, `padding` |
-| `start_menu` | `layout` | nombre del diseño; hoy, `tiles` |
+| | `clock_align`, `clock_lines` | `center` o `right`, y altura del centro de cada renglón |
+| | `preview` | miniaturas: `width`, `height`, `padding`, `gap` |
+| `start_menu` | `layout` | nombre del diseño: `tiles` o `pinned-grid` |
 | `overview` | `thumbnail_height` | alto de una ventana en Alt+Tab y en la vista de tareas |
 | | `padding`, `title_height`, `gap`, `margin` | espacios de cada tarjeta |
 | | `desktop_height` | alto de los escritorios virtuales |
@@ -91,8 +100,21 @@ El resto de `start_menu` depende del diseño. Los de `tiles`:
 | `tile` | mosaicos: `small`, `medium`, `wide`, `gap` |
 | `tiles_left`, `tiles_top`, `group_header`, `group_gap` | lugar de los grupos |
 
+Los de `pinned-grid`:
+
+| Clave | Significado |
+|---|---|
+| `width`, `height`, `margin` | tamaño del menú y distancia a la barra. Si la pantalla es baja, pierde filas |
+| `top`, `side`, `search_height` | lugar y alto de la búsqueda |
+| `heading`, `heading_side` | centro y margen del título «Anclado» |
+| `pinned` | anclados: `left`, `top`, `columns`, `rows`, `cell_width`, `cell_height`, `icon_size` |
+| `recommended` | recomendado: lo mismo, y `heading` |
+| `list` | todas las aplicaciones: `top`, `row_height`, `icon_size`, `text_left` |
+| `footer_height`, `footer_button` | franja de abajo y sus botones |
+
 `action_center`, `hidden_icons`, `network_flyout`, `network_list`, `notification`,
-`notification_center`, `quick_settings`, `radius` y `volume_flyout` guardan medidas de fases futuras. Se aceptan, pero todavía no se validan ni tienen efecto.
+`notification_center`, `quick_settings` y `volume_flyout` guardan medidas de fases futuras. Se aceptan, pero todavía
+no se validan ni tienen efecto.
 
 ## Colores
 
@@ -118,20 +140,26 @@ Todos son obligatorios, propios o heredados.
 | `menu_text` | texto del menú |
 | `menu_text_disabled` | texto de una acción no disponible |
 | `snap_preview` | vista previa del acople |
+| `snap_zone`, `snap_zone_border` | lugares del panel de diseños de acople |
+| `shadow` | sombras, con su opacidad máxima |
 | `desktop_background` | se ve hasta que carga el fondo de pantalla |
 | `desktop_text` | nombre de los íconos |
 | `desktop_text_shadow` | sombra del nombre |
 | `desktop_item_hover` | ícono bajo el puntero |
 | `desktop_item_selected` | ícono seleccionado |
 | `desktop_item_border` | borde del ícono señalado o seleccionado |
-| `taskbar_background`, `taskbar_text` | barra de tareas |
+| `taskbar_background`, `taskbar_text`, `taskbar_border` | barra de tareas y la línea de arriba |
+| `taskbar_start` | símbolo del botón inicio |
 | `taskbar_button_hover` | botón bajo el puntero |
 | `taskbar_button_active` | programa en uso |
 | `taskbar_button_open` | botón de inicio con el menú abierto |
-| `taskbar_indicator` | marca de programa abierto |
+| `taskbar_indicator`, `taskbar_indicator_open` | marca del programa en uso y de los demás abiertos |
 | `taskbar_separator` | línea antes de «Mostrar escritorio» |
 | `panel_background`, `panel_border` | menú inicio, Ejecutar y miniaturas |
 | `panel_text`, `panel_text_secondary` | textos de esos paneles |
+| `panel_footer` | franja de abajo del menú inicio |
+| `control_background`, `control_border` | botones de los paneles |
+| `field_background` | cuadro de búsqueda |
 | `row_hover`, `row_selected` | fila bajo el puntero, y resultado elegido |
 | `rail_background` | columna de la izquierda, desplegada |
 | `tile_background`, `tile_text`, `tile_border_hover` | mosaicos |
@@ -139,12 +167,28 @@ Todos son obligatorios, propios o heredados.
 | `overview_background`, `overview_text` | Alt+Tab y vista de tareas |
 | `overview_selected`, `overview_hover` | ventana elegida, y la que está bajo el puntero |
 
+## Temas de otros programas
+
+Cada skin nombra temas de GTK, de íconos y de cursor. wlwm usa el primero que esté instalado, y si
+no hay ninguno deja el que estaba. No los incluye ni los descarga
+([ADR 0003](adr/0003-temas-externos.md)).
+
+Cuando es la sesión, wlwm escribe `~/.config/gtk-3.0/settings.ini` y las
+claves de `org.gnome.desktop.interface`. Los programas GTK abiertos cambian sin reiniciarse. Lo que
+había antes queda en `~/.local/state/wlwm/gtk-backup.toml`.
+
+Dentro de una ventana de otro escritorio no toca nada de eso, porque la configuración es la de esa
+sesión; `gtk = true` en `[appearance]` lo fuerza.
+
+Para recuperar lo anterior, poné `gtk = false` y guardá: vuelve cada valor y se borra el respaldo. Conviene
+hacerlo antes de desinstalar wlwm.
+
 ## Skins incluidas
 
 | Skin | Estado |
 |---|---|
 | `win10` | en uso, con modo claro y oscuro |
-| `win11` | medidas tomadas, todavía no se puede elegir (Fase 5) |
+| `win11` | en uso, con modo claro y oscuro |
 
 En sus archivos, los comentarios indican de dónde salió cada valor. Los marcados «propio» no se
 midieron de Windows.

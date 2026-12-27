@@ -5,7 +5,7 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use wlwm_theme::Skin;
-use wlwm_ui::{Align, Border, Fonts, Image, Label, Length, Node, Rect, Scene, Style};
+use wlwm_ui::{Align, Fonts, Image, Label, Length, Node, Rect, Scene, Style};
 
 use crate::{
     folder::{File, IconRef},
@@ -316,13 +316,7 @@ impl Icons {
 }
 
 fn style(fill: wlwm_ui::Color, border: wlwm_ui::Color) -> Style {
-    Style {
-        fill: Some(fill),
-        border: Some(Border {
-            width: 1.0,
-            color: border,
-        }),
-    }
+    Style::fill(fill).border(1.0, border)
 }
 
 #[cfg(test)]

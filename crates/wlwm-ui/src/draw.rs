@@ -335,6 +335,83 @@ impl Canvas {
         }
     }
 
+    /// Contorno redondeado, en píxeles del lienzo.
+    fn rounded(&self, rect: Rect, inset: f32, radius: f32) -> Option<tiny_skia::Path> {
+        let inset = inset * self.scale;
+        let left = self.x(rect.x) + inset;
+        let top = self.y(rect.y) + inset;
+        let right = self.x(rect.x + rect.width) - inset;
+        let bottom = self.y(rect.y + rect.height) - inset;
+        tiny_skia::Rect::from_ltrb(left, top, right, bottom)?;
+        let limit = (right - left).min(bottom - top) / 2.0;
+        let radius = (radius * self.scale - inset).clamp(0.0, limit);
+        // Distancia de los puntos de control que aproximan un cuarto de círculo.
+        let near = radius * (1.0 - 0.552_284_8);
+        let mut path = PathBuilder::new();
+        path.move_to(left + radius, top);
+        path.line_to(right - radius, top);
+        path.cubic_to(right - near, top, right, top + near, right, top + radius);
+        path.line_to(right, bottom - radius);
+        path.cubic_to(right, bottom - near, right - near, bottom, right - radius, bottom);
+        path.line_to(left + radius, bottom);
+        path.cubic_to(left + near, bottom, left, bottom - near, left, bottom - radius);
+        path.line_to(left, top + radius);
+        path.cubic_to(left, top + near, left + near, top, left + radius, top);
+        path.close();
+        path.finish()
+    }
+
+    pub fn fill_rounded(&mut self, rect: Rect, radius: f32, color: Color) {
+        if radius <= 0.0 {
+            return self.fill(rect, color);
+        }
+        if let Some(path) = self.rounded(rect, 0.0, radius) {
+            let paint = paint(color, true);
+            let rule = tiny_skia::FillRule::Winding;
+            self.pixmap
+                .fill_path(&path, &paint, rule, Transform::identity(), None);
+        }
+    }
+
+    pub fn outline_rounded(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
+        if radius <= 0.0 {
+            return self.outline(rect, width, color);
+        }
+        if let Some(path) = self.rounded(rect, width / 2.0, radius) {
+            let stroke = Stroke {
+                width: width * self.scale,
+                ..Stroke::default()
+            };
+            let paint = paint(color, true);
+            self.pixmap
+                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        }
+    }
+
+    /// Borra lo que queda fuera de `rect` con las esquinas redondeadas. Las esquinas que caen fuera
+    /// del lienzo no cuestan nada.
+    pub fn cut_corners(&mut self, rect: Rect, radius: f32) {
+        let side = radius.ceil();
+        let (width, height) = (self.pixmap.width(), self.pixmap.height());
+        let near = |start: f32, end: f32, size: u32| end > 0.0 && start < size as f32;
+        let columns = [rect.x, rect.x + rect.width - side]
+            .into_iter()
+            .any(|x| near(self.x(x), self.x(x + side), width));
+        let rows = [rect.y, rect.y + rect.height - side]
+            .into_iter()
+            .any(|y| near(self.y(y), self.y(y + side), height));
+        if !columns || !rows {
+            return;
+        }
+        if let Some(inside) = self.rounded(rect, 0.0, radius)
+            && let Some(mut mask) = tiny_skia::Mask::new(width, height)
+        {
+            let rule = tiny_skia::FillRule::Winding;
+            mask.fill_path(&inside, rule, true, Transform::identity());
+            self.pixmap.apply_mask(&mask);
+        }
+    }
+
     /// Borde de `width` por dentro de `rect`.
     pub fn outline(&mut self, rect: Rect, width: f32, color: Color) {
         let Rect { x, y, .. } = rect;

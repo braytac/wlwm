@@ -22,15 +22,18 @@ use wlwm_xdg::{
     locale::Locale,
     matching,
     mime::{Defaults, Types},
+    recent,
 };
 
 use crate::{
     catalog::{Catalog, DESKTOP},
     images::IconKey,
     power::{self, Power},
+    recent::Recent,
     store::{self, Store},
 };
 
+const MAX_RECENT: usize = 30;
 const APP: &[u8] = include_bytes!("../../wlwm-desktop/assets/app.svg");
 
 pub enum Request {
@@ -41,6 +44,8 @@ pub enum Request {
         suggest: Option<Vec<String>>,
     },
     Icon(IconKey),
+    /// Vuelve a leer los archivos recientes.
+    Recent,
     /// Abre algo, con el comando de la terminal y el permiso para pasar al frente.
     Start(Start, How),
     Save(Store),
@@ -60,6 +65,7 @@ pub enum Response {
     /// Aplicaciones, y las que conviene anclar si se pidió.
     Catalog(Catalog, Vec<String>),
     Icon(IconKey, Image),
+    Recent(Vec<Recent>),
     /// Si se pudo abrir lo que se escribió en Ejecutar.
     Ran(bool),
     Power(Vec<Power>),
@@ -136,6 +142,7 @@ impl Reader {
                 let image = self.icon(&key)?;
                 return Some(Response::Icon(key, image));
             }
+            Request::Recent => return Some(Response::Recent(self.recent())),
             Request::Start(Start::App { id, action }, how) => {
                 let entry = self.catalog.apps.get(&id)?;
                 let action = action.and_then(|id| entry.actions.iter().find(|action| action.id == id));
@@ -169,6 +176,23 @@ impl Reader {
             }
         }
         None
+    }
+
+    fn recent(&mut self) -> Vec<Recent> {
+        let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
+        let icons = &mut self.icons;
+        recent::load(&self.dirs, MAX_RECENT)
+            .into_iter()
+            .map(|file| {
+                let names = types.icon_names(&file.mime);
+                let known = names.iter().find(|name| icons.find(name, 32, 1).is_some());
+                Recent {
+                    icon: known.or(names.first()).cloned().unwrap_or_default(),
+                    path: file.path,
+                    used: file.used,
+                }
+            })
+            .collect()
     }
 
     fn icon(&mut self, key: &IconKey) -> Option<Image> {

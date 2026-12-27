@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+jiff.workspace = true
+roxmltree.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
