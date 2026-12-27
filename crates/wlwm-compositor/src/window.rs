@@ -4,14 +4,18 @@ use std::cell::{Cell, RefCell};
 
 use smithay::{
     desktop::Window,
+    output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Serial, Size},
-    wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
+    utils::{Logical, Point, Serial, Size},
+    wayland::{
+        compositor::with_states,
+        shell::xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
+    },
 };
 
 use crate::{
     frame::Frame,
-    geometry::{Edges, Rect},
+    geometry::{Edges, Layout, Rect, Shape, Trim},
 };
 
 /// Redimensionado en curso o a la espera de que el cliente confirme el último tamaño.
@@ -24,21 +28,24 @@ pub struct Resize {
 }
 
 #[derive(Default)]
-struct Data {
-    frame: RefCell<Frame>,
-    resize: Cell<Option<Resize>>,
+pub struct Data {
+    pub frame: RefCell<Frame>,
+    pub resize: Cell<Option<Resize>>,
+    pub layout: Cell<Layout>,
+    /// Contenido al que vuelve cuando deja de estar acomodada.
+    pub restore: Cell<Option<Rect>>,
+    /// Cómo estaba antes de pasar a pantalla completa.
+    pub before_fullscreen: Cell<Layout>,
+    /// Monitor en el que está acomodada.
+    pub output: RefCell<Option<Output>>,
+    pub minimized: Cell<bool>,
+    pub desktop: Cell<usize>,
+    /// Posición mientras no está a la vista.
+    pub loc: Cell<Point<i32, Logical>>,
 }
 
-fn data(window: &Window) -> &Data {
+pub fn data(window: &Window) -> &Data {
     window.user_data().get_or_insert(Data::default)
-}
-
-pub fn frame(window: &Window) -> &RefCell<Frame> {
-    &data(window).frame
-}
-
-pub fn resize(window: &Window) -> &Cell<Option<Resize>> {
-    &data(window).resize
 }
 
 /// Marca en la superficie si el marco lo dibuja el servidor.
@@ -58,7 +65,7 @@ pub fn set_server_decorated(surface: &WlSurface, value: bool) {
     });
 }
 
-pub fn has_frame(window: &Window) -> bool {
+fn is_server_decorated(window: &Window) -> bool {
     window.toplevel().is_some_and(|toplevel| {
         with_states(toplevel.wl_surface(), |states| {
             states
@@ -69,8 +76,32 @@ pub fn has_frame(window: &Window) -> bool {
     })
 }
 
+/// Marco que le corresponde en su estado actual.
+pub fn shape(window: &Window) -> Shape {
+    let layout = data(window).layout.get();
+    let trim = match layout {
+        Layout::Fullscreen => Trim::None,
+        _ if !is_server_decorated(window) => Trim::None,
+        Layout::Maximized => Trim::Title,
+        Layout::Floating | Layout::Snapped(_) => Trim::Full,
+    };
+    // Los diálogos llevan solo el botón de cerrar.
+    let dialog = parent(window).is_some();
+    let resizable = is_resizable(window);
+    Shape {
+        trim,
+        minimizable: !dialog,
+        maximizable: !dialog && resizable,
+        resizable: resizable && matches!(layout, Layout::Floating | Layout::Snapped(_)),
+    }
+}
+
 pub fn owns(window: &Window, surface: &WlSurface) -> bool {
     window.toplevel().is_some_and(|t| t.wl_surface() == surface)
+}
+
+pub fn parent(window: &Window) -> Option<WlSurface> {
+    window.toplevel()?.parent()
 }
 
 /// Tamaños mínimo y máximo que declaró el cliente; 0 significa sin límite.
@@ -88,4 +119,24 @@ pub fn size_limits(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) 
 pub fn is_resizable(window: &Window) -> bool {
     let (min, max) = size_limits(window);
     min != max || max.w == 0 || max.h == 0
+}
+
+/// Título y `app_id` que declaró el cliente.
+pub fn names(window: &Window) -> (String, String) {
+    let Some(toplevel) = window.toplevel() else {
+        return Default::default();
+    };
+    with_states(toplevel.wl_surface(), |states| {
+        states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .and_then(|data| data.lock().ok())
+            .map(|data| {
+                (
+                    data.title.clone().unwrap_or_default(),
+                    data.app_id.clone().unwrap_or_default(),
+                )
+            })
+            .unwrap_or_default()
+    })
 }

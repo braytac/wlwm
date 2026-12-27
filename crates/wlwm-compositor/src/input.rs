@@ -1,43 +1,71 @@
 //! Teclado y puntero.
 
+use std::time::{Duration, Instant};
+
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, InputTime,
-        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
-    desktop::Window,
+    desktop::{LayerSurface, Window},
     input::{
-        keyboard::{FilterResult, Keycode, Keysym},
-        pointer::{AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, Focus, GrabStartData, MotionEvent},
+        keyboard::{FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState},
+        pointer::{
+            AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, Focus, GrabStartData, MotionEvent,
+            RelativeMotionEvent,
+        },
     },
-    utils::{Logical, Point, SERIAL_COUNTER, Serial},
+    utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial},
+    wayland::{
+        pointer_constraints::{PointerConstraint, with_pointer_constraint},
+        shell::wlr_layer::KeyboardInteractivity,
+    },
 };
+use wlwm_config::{Action as Command, Binding};
 
 use crate::{
     Wlwm,
-    geometry::{Edges, FramePart},
+    geometry::{Button, Direction, Edges, FramePart, Layout, nearest},
     grab::{Action, WindowGrab},
     state::Under,
-    window::{self, Resize},
+    window::{Resize, data},
 };
 
-/// Botón izquierdo en `linux/input-event-codes.h`.
+/// Botones en `linux/input-event-codes.h`.
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+/// Cuánto se puede mover el puntero entre los dos clics de un doble clic.
+const DOUBLE_CLICK_DISTANCE: f64 = 4.0;
 
-enum Shortcut {
-    Close,
+enum Intercepted {
+    Run(Binding),
+    Vt(i32),
+    Menu(Keysym),
     /// Liberación de una tecla que ya tomó un atajo.
-    Swallow,
+    Nothing,
+}
+
+/// Lo que limita el movimiento del puntero.
+enum Constraint {
+    Free,
+    Locked,
+    Confined,
 }
 
 impl Wlwm {
     pub fn process_input<I: InputBackend>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event } => self.key(event.key_code(), event.state(), event.time()),
+            InputEvent::PointerMotion { event } => {
+                self.pointer_relative(event.delta(), event.delta_unaccel(), event.time());
+            }
             InputEvent::PointerMotionAbsolute { event } => {
-                let area = self.area();
-                let position = event.position_transformed(area.size) + area.loc.to_f64();
-                self.pointer_motion(position, event.time());
+                // Una tableta o un puntero virtual abarca todos los monitores.
+                let area = self.output_rects().into_iter().reduce(|a, b| a.merge(b));
+                if let Some(area) = area {
+                    let position = event.position_transformed(area.size) + area.loc.to_f64();
+                    self.pointer_motion(position, event.time());
+                }
             }
             InputEvent::PointerButton { event } => {
                 self.pointer_button(event.button_code(), event.state(), event.time());
@@ -51,25 +79,197 @@ impl Wlwm {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
+        self.notify_activity();
         let serial = SERIAL_COUNTER.next_serial();
-        let shortcut = keyboard.input(self, code, key_state, serial, time, |state, modifiers, key| {
-            if key_state == KeyState::Released {
-                return if state.swallowed_keys.remove(&code) {
-                    FilterResult::Intercept(Shortcut::Swallow)
-                } else {
-                    FilterResult::Forward
-                };
-            }
-            if modifiers.alt && key.modified_sym() == Keysym::F4 {
-                state.swallowed_keys.insert(code);
-                return FilterResult::Intercept(Shortcut::Close);
-            }
-            FilterResult::Forward
+        let intercepted = keyboard.input(self, code, key_state, serial, time, |state, modifiers, key| {
+            state.filter_key(code, key_state, modifiers, &key)
         });
-        if let Some(Shortcut::Close) = shortcut
-            && let Some(toplevel) = self.focused().and_then(|w| w.toplevel())
-        {
-            toplevel.send_close();
+        if !keyboard.modifier_state().alt {
+            self.finish_switch();
+        }
+        match intercepted {
+            Some(Intercepted::Run(binding)) => self.run_binding(binding),
+            Some(Intercepted::Vt(vt)) => {
+                self.with_backend(|backend, _| backend.change_vt(vt));
+            }
+            Some(Intercepted::Menu(key)) => self.menu_key(key),
+            Some(Intercepted::Nothing) | None => {}
+        }
+    }
+
+    fn filter_key(
+        &mut self,
+        code: Keycode,
+        key_state: KeyState,
+        modifiers: &ModifiersState,
+        key: &KeysymHandle<'_>,
+    ) -> FilterResult<Intercepted> {
+        if key_state == KeyState::Released {
+            return if self.swallowed_keys.remove(&code) {
+                FilterResult::Intercept(Intercepted::Nothing)
+            } else {
+                FilterResult::Forward
+            };
+        }
+        let modified = key.modified_sym();
+        let first = Keysym::XF86_Switch_VT_1.raw();
+        let vt = modified.raw().wrapping_sub(first);
+        let intercepted = if vt < 12 {
+            Some(Intercepted::Vt(vt as i32 + 1))
+        } else if self.menu.is_some() && !modified.is_modifier_key() {
+            Some(Intercepted::Menu(modified))
+        } else {
+            // El símbolo sin modificadores: con Shift, Tab se convierte en otra tecla.
+            let base = key.raw_latin_sym_or_raw_current_sym().unwrap_or(modified);
+            let pressed = [modifiers.ctrl, modifiers.alt, modifiers.shift, modifiers.logo];
+            self.bindings.get(&(pressed, base)).cloned().map(Intercepted::Run)
+        };
+        match intercepted {
+            Some(intercepted) => {
+                self.swallowed_keys.insert(code);
+                FilterResult::Intercept(intercepted)
+            }
+            None => FilterResult::Forward,
+        }
+    }
+
+    fn menu_key(&mut self, key: Keysym) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        match key {
+            Keysym::Down => menu.step(true),
+            Keysym::Up => menu.step(false),
+            Keysym::Return | Keysym::KP_Enter => return self.choose_menu_item(),
+            _ => return self.close_menu(),
+        }
+        self.queue_redraw();
+    }
+
+    fn run_binding(&mut self, binding: Binding) {
+        let action = match binding {
+            Binding::Run { run } => return self.spawn(&run),
+            Binding::Action(action) => action,
+        };
+        match action {
+            Command::None => {}
+            Command::ShowDesktop => self.toggle_show_desktop(),
+            Command::NextWindow => self.switch_window(true),
+            Command::PreviousWindow => self.switch_window(false),
+            Command::DesktopLeft => {
+                if let Some(desktop) = self.desktop.checked_sub(1) {
+                    self.show_desktop(desktop);
+                }
+            }
+            Command::DesktopRight => self.show_desktop(self.desktop + 1),
+            Command::DesktopNew => self.new_desktop(),
+            Command::DesktopClose => self.close_desktop(),
+            Command::Quit => self.stop(),
+            action => {
+                if let Some(window) = self.active.clone() {
+                    self.run_on_window(&window, action);
+                }
+            }
+        }
+    }
+
+    fn run_on_window(&mut self, window: &Window, action: Command) {
+        match action {
+            Command::Close => {
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.send_close();
+                }
+            }
+            Command::Minimize => self.minimize(window),
+            Command::ToggleMaximize => self.toggle_maximized(window),
+            Command::ToggleFullscreen => {
+                let fullscreen = data(window).layout.get() == Layout::Fullscreen;
+                self.set_fullscreen(window, !fullscreen, None);
+            }
+            Command::SnapLeft => self.snap_window(window, Direction::Left),
+            Command::SnapRight => self.snap_window(window, Direction::Right),
+            Command::SnapUp => self.snap_window(window, Direction::Up),
+            Command::SnapDown => self.snap_window(window, Direction::Down),
+            Command::MonitorLeft => self.move_to_monitor(window, Direction::Left),
+            Command::MonitorRight => self.move_to_monitor(window, Direction::Right),
+            Command::SystemMenu => {
+                let at = self.content(window).loc;
+                self.open_menu(window, at);
+            }
+            _ => {}
+        }
+    }
+
+    fn constraint(&self) -> Constraint {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return Constraint::Free;
+        };
+        let Some(surface) = pointer.current_focus() else {
+            return Constraint::Free;
+        };
+        with_pointer_constraint(&surface, &pointer, |constraint| match constraint {
+            Some(constraint) if constraint.is_active() => match &*constraint {
+                PointerConstraint::Locked(_) => Constraint::Locked,
+                PointerConstraint::Confined(_) => Constraint::Confined,
+            },
+            _ => Constraint::Free,
+        })
+    }
+
+    /// Movimiento de un mouse o un touchpad.
+    pub fn pointer_relative(
+        &mut self,
+        delta: Point<f64, Logical>,
+        delta_unaccel: Point<f64, Logical>,
+        time: InputTime,
+    ) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let location = pointer.current_location();
+        let focus = self.pointer_focus(&self.under(location));
+        pointer.relative_motion(
+            self,
+            focus,
+            &RelativeMotionEvent {
+                delta,
+                delta_unaccel,
+                time,
+            },
+        );
+        let target = location + delta;
+        match self.constraint() {
+            Constraint::Free => self.pointer_motion(target, time),
+            Constraint::Confined => {
+                let current = pointer.current_focus();
+                if matches!(self.under(target), Under::Window(_, surface, _) if Some(&surface) == current.as_ref())
+                {
+                    self.pointer_motion(target, time);
+                } else {
+                    pointer.frame(self);
+                }
+            }
+            Constraint::Locked => {
+                self.notify_activity();
+                pointer.frame(self);
+            }
+        }
+    }
+
+    fn pointer_focus(
+        &self,
+        under: &Under,
+    ) -> Option<(
+        smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+        Point<f64, Logical>,
+    )> {
+        match under {
+            // Con el menú de sistema abierto, los clientes no ven el puntero.
+            _ if self.menu.is_some() => None,
+            Under::Window(_, surface, origin) | Under::Layer(_, surface, origin) => {
+                Some((surface.clone(), *origin))
+            }
+            _ => None,
         }
     }
 
@@ -77,22 +277,32 @@ impl Wlwm {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
-        let area = self.area().to_f64();
-        let position = position.constrain(area);
+        let Some(position) = nearest(&self.output_rects(), position) else {
+            return;
+        };
+        if pointer.current_location() != position {
+            self.notify_activity();
+        }
 
         let under = self.under(position);
-        let focus = match &under {
-            Under::Surface(_, surface, origin) => Some((surface.clone(), *origin)),
-            _ => None,
-        };
+        let focus = self.pointer_focus(&under);
+        if let Some(menu) = &mut self.menu {
+            menu.point_at(position);
+        }
         if focus.is_none() && !pointer.is_grabbed() {
             self.client_cursor = CursorImageStatus::default_named();
         }
-        let hovered = match under {
-            Under::Frame(window, part) if !pointer.is_grabbed() => Some((window, part)),
+        self.hovered = match under {
+            Under::Frame(window, part) if !pointer.is_grabbed() && self.menu.is_none() => {
+                // Con un botón pulsado, los demás no reaccionan.
+                let other = self
+                    .pressed
+                    .as_ref()
+                    .is_some_and(|(w, p, _)| *w != window || *p != part);
+                (!other).then_some((window, part))
+            }
             _ => None,
         };
-        self.hovered = hovered;
 
         pointer.motion(
             self,
@@ -104,6 +314,7 @@ impl Wlwm {
             },
         );
         pointer.frame(self);
+        self.activate_constraint();
         self.queue_redraw();
     }
 
@@ -118,27 +329,32 @@ impl Wlwm {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        self.notify_activity();
         let serial = SERIAL_COUNTER.next_serial();
         let location = pointer.current_location();
+        let pressed = button_state == ButtonState::Pressed;
 
-        if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
+        if pressed && self.menu.is_some() {
+            self.swallowed_buttons.insert(button);
+            self.press_menu(location);
+            return;
+        }
+        if !pressed && self.swallowed_buttons.remove(&button) {
+            if self.menu.as_ref().is_some_and(|menu| menu.armed) {
+                self.choose_menu_item();
+            }
+            return;
+        }
+
+        if pressed && !pointer.is_grabbed() {
             match self.under(location) {
-                Under::Surface(window, ..) => self.focus(Some(&window)),
+                Under::Window(window, ..) => self.focus(Some(&window)),
                 Under::Frame(window, part) => {
                     self.focus(Some(&window));
-                    if button == BTN_LEFT {
-                        self.press_frame(window, part, location, serial);
-                    }
+                    self.press_frame(window, part, button, location, serial);
                 }
+                Under::Layer(layer, ..) => self.click_layer(layer),
                 Under::Nothing => self.focus(None),
-            }
-        } else if button_state == ButtonState::Released && button == BTN_LEFT {
-            // Como en Windows, cierra solo si se suelta sobre el mismo botón.
-            if let Some(window) = self.closing.take()
-                && matches!(self.under(location), Under::Frame(w, FramePart::Close) if w == window)
-                && let Some(toplevel) = window.toplevel()
-            {
-                toplevel.send_close();
             }
         }
 
@@ -152,8 +368,29 @@ impl Wlwm {
             },
         );
         pointer.frame(self);
-        if button_state == ButtonState::Released && !pointer.is_grabbed() {
-            self.refresh_pointer();
+        self.finish_drop();
+        if !pressed {
+            self.release_frame(button, location);
+            if !pointer.is_grabbed() {
+                self.refresh_pointer();
+            }
+        }
+    }
+
+    fn click_layer(&mut self, layer: LayerSurface) {
+        if layer.cached_state().keyboard_interactivity == KeyboardInteractivity::OnDemand {
+            self.focused_layer = Some(layer);
+            self.refresh_keyboard_focus();
+        }
+    }
+
+    fn press_menu(&mut self, location: Point<f64, Logical>) {
+        if let Some(menu) = &mut self.menu
+            && menu.rect.to_f64().contains(location)
+        {
+            menu.armed = true;
+        } else {
+            self.close_menu();
         }
     }
 
@@ -161,18 +398,60 @@ impl Wlwm {
         &mut self,
         window: Window,
         part: FramePart,
+        button: u32,
         location: Point<f64, Logical>,
         serial: Serial,
     ) {
         let start = GrabStartData {
             focus: None,
-            button: BTN_LEFT,
+            button,
             location,
         };
+        match (part, button) {
+            (FramePart::Title, BTN_LEFT) if self.is_double_click(&window, location) => {
+                self.last_title_click = None;
+                self.toggle_maximized(&window);
+            }
+            (FramePart::Title, BTN_LEFT) => {
+                self.last_title_click = Some((window.clone(), Instant::now(), location));
+                self.grab_window(window, start, Action::Move, serial);
+            }
+            (FramePart::Edge(edges), BTN_LEFT) => {
+                self.grab_window(window, start, Action::Resize(edges), serial);
+            }
+            (FramePart::Button(_), BTN_LEFT) | (FramePart::Title, BTN_RIGHT) => {
+                self.pressed = Some((window, part, button));
+            }
+            _ => {}
+        }
+    }
+
+    fn is_double_click(&self, window: &Window, location: Point<f64, Logical>) -> bool {
+        let limit = Duration::from_millis(self.config.mouse.double_click.into());
+        self.last_title_click.as_ref().is_some_and(|(last, at, place)| {
+            let moved = location - *place;
+            last == window && at.elapsed() < limit && moved.x.hypot(moved.y) < DOUBLE_CLICK_DISTANCE
+        })
+    }
+
+    /// Como en Windows, un botón actúa solo si se suelta donde se pulsó.
+    fn release_frame(&mut self, button: u32, location: Point<f64, Logical>) {
+        if self.pressed.as_ref().is_none_or(|(_, _, b)| *b != button) {
+            return;
+        }
+        let Some((window, part, _)) = self.pressed.take() else {
+            return;
+        };
+        let same = matches!(self.under(location), Under::Frame(w, p) if w == window && p == part);
+        if !same || !window.alive() {
+            return;
+        }
         match part {
-            FramePart::Close => self.closing = Some(window),
-            FramePart::Title => self.grab_window(window, start, Action::Move, serial),
-            FramePart::Edge(edges) => self.grab_window(window, start, Action::Resize(edges), serial),
+            FramePart::Button(Button::Close) => self.run_on_window(&window, Command::Close),
+            FramePart::Button(Button::Minimize) => self.minimize(&window),
+            FramePart::Button(Button::Maximize) => self.toggle_maximized(&window),
+            FramePart::Title => self.open_menu(&window, location.to_i32_round()),
+            FramePart::Edge(_) => {}
         }
     }
 
@@ -183,17 +462,33 @@ impl Wlwm {
         action: Action,
         serial: Serial,
     ) {
-        let (Some(initial), Some(pointer)) = (self.space.element_geometry(&window), self.seat.get_pointer())
-        else {
+        let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        let layout = data(&window).layout.get();
+        if !self.is_shown(&window) || layout == Layout::Fullscreen {
+            return;
+        }
+        let initial = self.content(&window);
         self.hovered = None;
         self.grab_cursor = Some(match action {
             Action::Move => CursorIcon::Default,
             Action::Resize(edges) => edge_cursor(edges),
         });
+        let mut restore = Some(initial);
+        if layout != Layout::Floating {
+            restore = data(&window).restore.get();
+        }
         if let Action::Resize(edges) = action {
-            window::resize(&window).set(Some(Resize {
+            if layout == Layout::Maximized {
+                self.grab_cursor = None;
+                return;
+            }
+            // Redimensionar una ventana acoplada la suelta donde está.
+            data(&window).layout.set(Layout::Floating);
+            data(&window).restore.set(None);
+            self.configure(&window, Some(initial.size));
+            data(&window).resize.set(Some(Resize {
                 edges,
                 initial,
                 last_configure: None,
@@ -205,6 +500,7 @@ impl Wlwm {
             window,
             initial,
             action,
+            restore,
         };
         pointer.set_grab(self, grab, serial, Focus::Clear);
         // Si reemplazó a otro arrastre, el anterior borró el cursor al terminar.
@@ -215,6 +511,7 @@ impl Wlwm {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        self.notify_activity();
         let source = event.source();
         let mut frame = AxisFrame::new(event.time()).source(source);
         for axis in [Axis::Horizontal, Axis::Vertical] {
@@ -225,7 +522,9 @@ impl Wlwm {
                 .or_else(|| v120.map(|steps| steps * 15.0 / 120.0))
                 .unwrap_or(0.0);
             if amount != 0.0 {
-                frame = frame.value(axis, amount);
+                frame = frame
+                    .relative_direction(axis, event.relative_direction(axis))
+                    .value(axis, amount);
                 if let Some(steps) = v120 {
                     frame = frame.v120(axis, steps as i32);
                 }
@@ -238,7 +537,6 @@ impl Wlwm {
     }
 
     /// Cursor que corresponde mostrar ahora.
-    #[cfg_attr(not(feature = "dev-winit"), expect(dead_code, reason = "lo usa el backend"))]
     pub(crate) fn cursor(&self) -> CursorImageStatus {
         if let Some(icon) = self.grab_cursor {
             return CursorImageStatus::Named(icon);

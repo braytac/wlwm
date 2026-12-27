@@ -1,0 +1,39 @@
+# Configuración de wlwm. Copiala a ~/.config/wlwm/config.toml y dejá solo lo que quieras cambiar.
+# Los cambios se aplican al guardar. Si hay un error, sigue vigente la última versión válida y
+# el registro indica la línea.
+version = 1
+
+[keyboard]
+layout = "latam"        # varias, separadas por coma: "latam,us"
+variant = ""
+options = ""            # por ejemplo "grp:alt_shift_toggle"
+repeat_delay = 500      # milisegundos
+repeat_rate = 30        # por segundo
+
+[mouse]
+speed = 0.0             # de -1 a 1
+acceleration = true
+left_handed = false
+natural_scroll = false
+double_click = 500      # milisegundos
+
+[touchpad]
+speed = 0.0
+tap = true
+natural_scroll = true
+
+# Un bloque por monitor. Sin bloque, se usa el modo preferido y escala 1.
+[[outputs]]
+name = "HDMI-A-1"
+mode = "1920x1080@60"
+scale = 1.25
+position = [1920, 0]
+
+# Se suman a los atajos de fábrica. "none" anula uno.
+# Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
+# snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
+# previous-window, desktop-left, desktop-right, desktop-new, desktop-close, quit, none.
+[shortcuts]
+"Super+T" = { run = ["foot"] }
+"Super+D" = "none"
+"Super+F11" = "toggle-fullscreen"

@@ -5,4 +5,7 @@
 
 mod common;
 mod hostile;
+mod monitors;
+mod shell;
+mod snapping;
 mod windows;

@@ -1,6 +1,7 @@
 # Arquitectura
 
-Estado: la Fase 1 está implementada en `crates/wlwm-compositor`. El resto es diseño.
+Estado: las Fases 1 y 2 están implementadas en `crates/wlwm-compositor` y `crates/wlwm-config`.
+El resto es diseño.
 
 ## Procesos
 
@@ -96,7 +97,7 @@ válida y se avisa con archivo, línea y campo.
 |---|---|
 | Memoria de 120 MB PSS: cosmic-text y las cachés de íconos pesan | medir desde la Fase 3, no al final; límites en cachés |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
-| Sin GPU ni DRM en mi entorno | Fase 2 requiere prueba en tu equipo o máquina virtual |
+| DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
 | Copiar Mica sin desenfoque | color sólido por defecto, medido de capturas |
 
@@ -112,3 +113,18 @@ Se acepta si:
 - Mover, redimensionar desde los ocho bordes, enfocar y cerrar funcionan, con capturas.
 - La prueba automática abre, mueve y cierra una ventana.
 - `fmt`, `clippy -D warnings` y `test` pasan en todo el workspace.
+
+## Plan y criterios de la Fase 2
+
+Plan: ventanas (minimizar, maximizar, pantalla completa, acople, escritorios), barra de título,
+atajos desde un archivo, protocolos del shell, y pantalla real con varios monitores.
+
+Se acepta si:
+
+- Cada comportamiento tiene una prueba automática o una captura.
+- `wlwm` arranca sin otro escritorio debajo, en una máquina virtual con dos monitores, y soporta
+  conectar y desconectar uno.
+- Una barra externa hecha con layer-shell reserva su espacio, y otra herramienta lista y maneja
+  las ventanas.
+- Un archivo de configuración inválido no impide arrancar.
+- `fmt`, `clippy` y `test` pasan, sin crates de X11 en la compilación para pantalla real.

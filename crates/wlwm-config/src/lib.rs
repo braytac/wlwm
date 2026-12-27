@@ -1,0 +1,342 @@
+//! Configuración de wlwm.
+//!
+//! No depende de Wayland. Todo campo ausente toma su valor por defecto, así que un archivo
+//! vacío, o ninguno, es una configuración válida.
+
+pub mod shortcuts;
+mod watch;
+
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::Deserialize;
+
+pub use shortcuts::{Action, Binding, Shortcut};
+pub use watch::{Watcher, watch};
+
+/// Versión del formato que entiende este programa.
+pub const VERSION: u32 = 1;
+/// Tamaño máximo del archivo; uno mayor no es una configuración.
+const MAX_BYTES: u64 = 1 << 20;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no se pudo leer {path}: {source}")]
+    Read { path: PathBuf, source: io::Error },
+    #[error("{path}: {message}")]
+    Invalid { path: PathBuf, message: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    pub version: u32,
+    pub keyboard: Keyboard,
+    pub mouse: Mouse,
+    pub touchpad: Touchpad,
+    pub outputs: Vec<Output>,
+    pub shortcuts: BTreeMap<Shortcut, Binding>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            keyboard: Keyboard::default(),
+            mouse: Mouse::default(),
+            touchpad: Touchpad::default(),
+            outputs: Vec::new(),
+            shortcuts: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Keyboard {
+    /// Distribuciones de xkb separadas por coma, por ejemplo `latam,us`. Vacío: la del sistema.
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+    /// Milisegundos antes de repetir.
+    pub repeat_delay: u16,
+    /// Repeticiones por segundo; 0 las desactiva.
+    pub repeat_rate: u16,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            layout: String::new(),
+            variant: String::new(),
+            options: String::new(),
+            repeat_delay: 500,
+            repeat_rate: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Mouse {
+    /// De -1 a 1.
+    pub speed: f64,
+    pub acceleration: bool,
+    pub left_handed: bool,
+    pub natural_scroll: bool,
+    /// Milisegundos máximos entre los dos clics de un doble clic.
+    pub double_click: u16,
+}
+
+impl Default for Mouse {
+    fn default() -> Self {
+        Self {
+            speed: 0.0,
+            acceleration: true,
+            left_handed: false,
+            natural_scroll: false,
+            double_click: 500,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Touchpad {
+    pub speed: f64,
+    pub tap: bool,
+    pub natural_scroll: bool,
+}
+
+impl Default for Touchpad {
+    fn default() -> Self {
+        Self {
+            speed: 0.0,
+            tap: true,
+            natural_scroll: true,
+        }
+    }
+}
+
+/// Ajustes de un monitor. Los que no figuran usan su modo preferido, a la derecha del anterior.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Output {
+    /// Nombre del conector, por ejemplo `HDMI-A-1`.
+    pub name: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// `ancho x alto`, con frecuencia opcional en Hz: `1920x1080` o `1920x1080@60`.
+    #[serde(default, deserialize_with = "mode")]
+    pub mode: Option<Mode>,
+    #[serde(default = "one")]
+    pub scale: f64,
+    /// Esquina superior izquierda, en píxeles lógicos.
+    pub position: Option<[i32; 2]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Mode {
+    pub width: u16,
+    pub height: u16,
+    /// Hz.
+    pub refresh: Option<f64>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn mode<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Mode>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    parse_mode(&text)
+        .map(Some)
+        .ok_or_else(|| serde::de::Error::custom(format!("modo inválido `{text}`; se espera 1920x1080@60")))
+}
+
+fn parse_mode(text: &str) -> Option<Mode> {
+    let (size, refresh) = match text.split_once('@') {
+        Some((size, refresh)) => (size, Some(refresh.trim().parse().ok()?)),
+        None => (text, None),
+    };
+    let (width, height) = size.split_once('x')?;
+    let mode = Mode {
+        width: width.trim().parse().ok()?,
+        height: height.trim().parse().ok()?,
+        refresh,
+    };
+    let valid = mode.width > 0 && mode.height > 0 && refresh.is_none_or(|hz| hz > 0.0 && hz < 1000.0);
+    valid.then_some(mode)
+}
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let config: Self = toml::from_str(text).map_err(|error| error.to_string())?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Lee `path`. Si no existe, devuelve los valores por defecto.
+    pub fn load(path: &Path) -> Result<Self, Error> {
+        let read = |source| Error::Read {
+            path: path.to_owned(),
+            source,
+        };
+        match fs::metadata(path) {
+            Ok(data) if data.len() > MAX_BYTES => {
+                return Err(read(io::Error::other("el archivo es demasiado grande")));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(read(error)),
+            Ok(_) => {}
+        }
+        let text = fs::read_to_string(path).map_err(read)?;
+        Self::parse(&text).map_err(|message| Error::Invalid {
+            path: path.to_owned(),
+            message,
+        })
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.version != VERSION {
+            return Err(format!(
+                "version = {}: este programa entiende la versión {VERSION}",
+                self.version
+            ));
+        }
+        for (field, speed) in [
+            ("mouse.speed", self.mouse.speed),
+            ("touchpad.speed", self.touchpad.speed),
+        ] {
+            if !(-1.0..=1.0).contains(&speed) {
+                return Err(format!("{field} = {speed}: tiene que estar entre -1 y 1"));
+            }
+        }
+        for output in &self.outputs {
+            if !(0.5..=4.0).contains(&output.scale) {
+                return Err(format!(
+                    "outputs, {}: scale = {} tiene que estar entre 0.5 y 4",
+                    output.name, output.scale
+                ));
+            }
+            if output
+                .position
+                .is_some_and(|p| p.iter().any(|v| v.unsigned_abs() > 65_535))
+            {
+                return Err(format!("outputs, {}: position está fuera de rango", output.name));
+            }
+        }
+        Ok(())
+    }
+
+    /// Atajos por defecto con los del usuario encima.
+    pub fn bindings(&self) -> BTreeMap<Shortcut, Binding> {
+        let mut all = shortcuts::defaults();
+        all.extend(self.shortcuts.clone());
+        all.retain(|_, binding| *binding != Binding::Action(Action::None));
+        all
+    }
+
+    pub fn output(&self, name: &str) -> Option<&Output> {
+        self.outputs.iter().find(|output| output.name == name)
+    }
+}
+
+/// `$XDG_CONFIG_HOME/wlwm/config.toml`, o su equivalente en `~/.config`.
+pub fn default_path() -> Option<PathBuf> {
+    let absolute = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let base = absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))?;
+    Some(base.join("wlwm/config.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_file_is_the_default() {
+        assert_eq!(Config::parse(""), Ok(Config::default()));
+    }
+
+    #[test]
+    fn missing_file_is_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            Config::load(&dir.path().join("no-existe.toml")).unwrap(),
+            Config::default()
+        );
+    }
+
+    #[test]
+    fn full_example() {
+        let config = Config::parse(include_str!("../../../docs/config.example.toml")).unwrap();
+        assert_eq!(config.keyboard.layout, "latam");
+        let output = config.output("HDMI-A-1").unwrap();
+        assert_eq!(output.scale, 1.25);
+        assert_eq!(output.position, Some([1920, 0]));
+        assert_eq!(
+            output.mode,
+            Some(Mode {
+                width: 1920,
+                height: 1080,
+                refresh: Some(60.0)
+            })
+        );
+        let bindings = config.bindings();
+        assert_eq!(
+            bindings.get(&"Super+T".parse().unwrap()),
+            Some(&Binding::Run {
+                run: vec!["foot".into()]
+            })
+        );
+        assert!(!bindings.contains_key(&"Super+D".parse().unwrap()));
+        assert_eq!(
+            bindings.get(&"Alt+F4".parse().unwrap()),
+            Some(&Binding::Action(Action::Close))
+        );
+    }
+
+    #[test]
+    fn errors_name_the_problem() {
+        for (text, expected) in [
+            ("version = 9", "version"),
+            ("[mouse]\nspeed = 3.0", "mouse.speed"),
+            ("[mouse]\nsped = 0.1", "sped"),
+            ("[[outputs]]\nname = \"X\"\nscale = 0", "scale"),
+            ("[[outputs]]\nname = \"X\"\nmode = \"grande\"", "grande"),
+            ("[shortcuts]\n\"Super+\" = \"close\"", "Super+"),
+            ("[shortcuts]\n\"Hiper+A\" = \"close\"", "Hiper"),
+            ("[shortcuts]\n\"Super+A\" = \"volar\"", "volar"),
+            ("[shortcuts]\n\"Super+A\" = { run = [] }", "run"),
+            ("[mouse", "line 1"),
+        ] {
+            let error = Config::parse(text).unwrap_err();
+            assert!(error.contains(expected), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn invalid_file_names_its_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "version = \"uno\"").unwrap();
+        let error = Config::load(&path).unwrap_err().to_string();
+        assert!(
+            error.contains("config.toml") && error.contains("line 1"),
+            "{error}"
+        );
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+        assert!(matches!(Config::load(&path), Err(Error::Read { .. })));
+    }
+}

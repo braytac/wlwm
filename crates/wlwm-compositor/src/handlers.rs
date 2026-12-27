@@ -6,13 +6,14 @@ use smithay::{
     backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state},
     desktop::{
         PopupGrab, PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window,
-        find_popup_root_surface, get_popup_toplevel_coords,
+        find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output,
     },
     input::{
         Seat, SeatHandler, SeatState,
-        dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source},
         pointer::{CursorImageStatus, Focus, GrabStartData},
     },
+    output::Output,
     reexports::{
         wayland_protocols::xdg::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as XdgMode,
@@ -22,21 +23,21 @@ use smithay::{
             Mode as KdeMode, OrgKdeKwinServerDecoration,
         },
         wayland_server::{
-            Client, Resource, WEnum,
-            protocol::{wl_buffer::WlBuffer, wl_seat::WlSeat, wl_surface::WlSurface},
+            Client, WEnum,
+            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
-    utils::Serial,
+    utils::{Logical, Point, Serial},
     wayland::{
         buffer::BufferHandler,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface,
         },
         output::OutputHandler,
-        pointer_constraints::PointerConstraintsHandler,
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            primary_selection::set_primary_focus,
         },
         shell::{
             kde::decoration::{KdeDecorationHandler, KdeDecorationState},
@@ -52,8 +53,9 @@ use tracing::debug;
 
 use crate::{
     Wlwm,
-    geometry::{Edges, anchored},
+    geometry::{Edges, Layout, anchored},
     grab::Action,
+    protocols::client_of,
     state::{ClientState, same_client},
     window,
 };
@@ -62,11 +64,11 @@ smithay::delegate_dispatch2!(Wlwm);
 
 impl CompositorHandler for Wlwm {
     fn compositor_state(&mut self) -> &mut CompositorState {
-        &mut self.compositor_state
+        &mut self.protocols.compositor
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        // Los clientes entran solo por `state::listen`, que siempre les asigna estos datos.
+        // Los clientes entran solo por `Wlwm::connect`, que siempre les asigna estos datos.
         &client
             .get_data::<ClientState>()
             .expect("cliente sin ClientState")
@@ -85,8 +87,10 @@ impl CompositorHandler for Wlwm {
                 window.on_commit();
             }
         }
-        self.commit_toplevel(surface);
         self.commit_popup(surface);
+        if !self.commit_layer(surface) {
+            self.commit_toplevel(surface);
+        }
     }
 }
 
@@ -100,10 +104,8 @@ impl Wlwm {
                 let window = self.unmapped.remove(index);
                 window.on_commit();
                 self.map_window(window);
-            } else if let Some(toplevel) = self.unmapped[index].toplevel()
-                && !toplevel.is_initial_configure_sent()
-            {
-                toplevel.send_configure();
+            } else {
+                self.configure_unmapped(index);
             }
             return;
         }
@@ -119,20 +121,55 @@ impl Wlwm {
         }
     }
 
+    /// Responde al primer commit de una ventana, que todavía no tiene contenido.
+    fn configure_unmapped(&mut self, index: usize) {
+        let window = self.unmapped[index].clone();
+        let Some(toplevel) = window.toplevel() else {
+            return;
+        };
+        if toplevel.is_initial_configure_sent() {
+            return;
+        }
+        let bounds = self.usable(self.current_output().as_ref()).size;
+        toplevel.with_pending_state(|state| state.bounds = Some(bounds));
+        if window::data(&window).layout.get() != Layout::Floating {
+            self.arrange(&window);
+        }
+        toplevel.send_configure();
+    }
+
+    /// Ventana de un pedido, ya se muestre o esté por abrirse.
+    fn any_window(&self, surface: &WlSurface) -> Option<Window> {
+        self.window_for(surface)
+            .or_else(|| self.unmapped.iter().find(|w| window::owns(w, surface)))
+            .cloned()
+    }
+
+    /// Cambia el acomodo que pidió un cliente. Siempre le responde, aunque no cambie nada.
+    fn layout_request(&mut self, toplevel: &ToplevelSurface, change: impl FnOnce(&mut Self, &Window)) {
+        let Some(window) = self.any_window(toplevel.wl_surface()) else {
+            return;
+        };
+        change(self, &window);
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_configure();
+        }
+    }
+
     /// Acomoda la ventana al tamaño que confirmó el cliente.
     fn finish_resize(&mut self, window: &Window) {
-        let (Some(resize), Some(toplevel)) = (window::resize(window).get(), window.toplevel()) else {
+        let (Some(resize), Some(toplevel)) = (window::data(window).resize.get(), window.toplevel()) else {
             return;
         };
         let loc = anchored(resize.initial, resize.edges, window.geometry().size);
-        self.space.relocate_element(window, loc);
+        self.place(window, loc);
         let acked = toplevel.with_committed_state(|state| state.is_some())
             && toplevel.with_cached_state(|cached| {
                 let acked = cached.last_acked.as_ref().map(|configure| configure.serial);
                 resize.last_configure.is_some_and(|last| acked >= Some(last))
             });
         if acked {
-            window::resize(window).set(None);
+            window::data(window).resize.set(None);
         }
     }
 
@@ -147,18 +184,26 @@ impl Wlwm {
     }
 
     /// Reubica un menú emergente para que entre en la pantalla.
-    fn unconstrain_popup(&self, popup: &PopupSurface) {
+    pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
-        let Some(content) = find_popup_root_surface(&kind)
-            .ok()
-            .and_then(|root| self.window_for(&root))
-            .and_then(|window| self.space.element_geometry(window))
-        else {
+        let Ok(root) = find_popup_root_surface(&kind) else {
+            return;
+        };
+        let (output, origin) = if let Some(window) = self.window_for(&root) {
+            (self.output_of(window), self.content(window).loc)
+        } else if let Some((output, layer)) = self.layer_for(&root) {
+            let local = layer_map_for_output(&output).layer_geometry(&layer);
+            let loc = self.output_rect(&output).loc + local.map_or_else(Default::default, |rect| rect.loc);
+            (Some(output), loc)
+        } else {
+            return;
+        };
+        let Some(output) = output else {
             return;
         };
         // El posicionador trabaja en coordenadas de la superficie madre.
-        let mut target = self.area();
-        target.loc -= content.loc + get_popup_toplevel_coords(&kind);
+        let mut target = self.output_rect(&output);
+        target.loc -= origin + get_popup_toplevel_coords(&kind);
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
@@ -181,11 +226,69 @@ impl Wlwm {
 
 impl XdgShellHandler for Wlwm {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
-        &mut self.xdg_shell_state
+        &mut self.protocols.xdg_shell
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         self.unmapped.push(Window::new_wayland_window(surface));
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        self.layout_request(&surface, |state, window| {
+            state.set_layout(window, Layout::Maximized, None);
+        });
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        self.layout_request(&surface, |state, window| {
+            if window::data(window).layout.get() == Layout::Maximized {
+                state.set_layout(window, Layout::Floating, None);
+            }
+        });
+    }
+
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<WlOutput>) {
+        let output = output
+            .as_ref()
+            .and_then(Output::from_resource)
+            .filter(|output| self.screens.iter().any(|screen| screen.output == *output));
+        self.layout_request(&surface, |state, window| {
+            state.set_fullscreen(window, true, output)
+        });
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        self.layout_request(&surface, |state, window| {
+            state.set_fullscreen(window, false, None)
+        });
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.window_for(surface.wl_surface()).cloned() {
+            self.minimize(&window);
+        }
+    }
+
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        location: Point<i32, Logical>,
+    ) {
+        if let Some(window) = self.window_for(surface.wl_surface()).cloned()
+            && self.is_shown(&window)
+        {
+            // La posición la elige el cliente: se acota para que no desborde al sumar.
+            let content = self.content(&window);
+            let x = location.x.clamp(0, content.size.w.max(0));
+            let y = location.y.clamp(0, content.size.h.max(0));
+            self.open_menu(&window, content.loc + Point::from((x, y)));
+        }
+    }
+
+    fn title_changed(&mut self, _surface: ToplevelSurface) {
+        self.queue_redraw();
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -222,7 +325,7 @@ impl XdgShellHandler for Wlwm {
         let kind = PopupKind::Xdg(surface);
         let Some(root) = find_popup_root_surface(&kind)
             .ok()
-            .filter(|root| self.window_for(root).is_some())
+            .filter(|root| self.window_for(root).is_some() || self.layer_for(root).is_some())
         else {
             return;
         };
@@ -282,9 +385,18 @@ impl Wlwm {
         }
     }
 
+    /// Pone o quita el marco, y reacomoda la ventana porque cambia el lugar que ocupa.
+    fn set_decorated(&mut self, surface: &WlSurface, decorated: bool) {
+        window::set_server_decorated(surface, decorated);
+        if let Some(window) = self.any_window(surface) {
+            self.arrange(&window);
+        }
+        self.queue_redraw();
+    }
+
     fn set_xdg_decoration(&mut self, toplevel: &ToplevelSurface, mode: XdgMode) {
-        window::set_server_decorated(toplevel.wl_surface(), mode == XdgMode::ServerSide);
         toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
+        self.set_decorated(toplevel.wl_surface(), mode == XdgMode::ServerSide);
         if toplevel.is_initial_configure_sent() {
             toplevel.send_pending_configure();
         }
@@ -307,21 +419,19 @@ impl XdgDecorationHandler for Wlwm {
     }
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
-        window::set_server_decorated(toplevel.wl_surface(), false);
-        self.queue_redraw();
+        self.set_decorated(toplevel.wl_surface(), false);
     }
 }
 
 /// Protocolo de KDE. Es el único que entiende GTK3.
 impl KdeDecorationHandler for Wlwm {
     fn kde_decoration_state(&self) -> &KdeDecorationState {
-        &self.kde_decoration_state
+        &self.protocols.kde_decoration
     }
 
     fn new_decoration(&mut self, surface: &WlSurface, decoration: &OrgKdeKwinServerDecoration) {
-        window::set_server_decorated(surface, true);
+        self.set_decorated(surface, true);
         decoration.mode(KdeMode::Server);
-        self.queue_redraw();
     }
 
     fn request_mode(
@@ -331,15 +441,13 @@ impl KdeDecorationHandler for Wlwm {
         mode: WEnum<KdeMode>,
     ) {
         if let WEnum::Value(mode) = mode {
-            window::set_server_decorated(surface, mode == KdeMode::Server);
+            self.set_decorated(surface, mode == KdeMode::Server);
             decoration.mode(mode);
-            self.queue_redraw();
         }
     }
 
     fn release(&mut self, _decoration: &OrgKdeKwinServerDecoration, surface: &WlSurface) {
-        window::set_server_decorated(surface, false);
-        self.queue_redraw();
+        self.set_decorated(surface, false);
     }
 }
 
@@ -349,7 +457,7 @@ impl SeatHandler for Wlwm {
     type TouchFocus = WlSurface;
 
     fn seat_state(&mut self) -> &mut SeatState<Self> {
-        &mut self.seat_state
+        &mut self.protocols.seat
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
@@ -357,9 +465,14 @@ impl SeatHandler for Wlwm {
         self.queue_redraw();
     }
 
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, leds: smithay::input::keyboard::LedState) {
+        self.with_backend(|backend, _| backend.update_leds(leds));
+    }
+
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
-        let client = focused.and_then(|surface| self.display.get_client(surface.id()).ok());
-        set_data_device_focus(&self.display, seat, client);
+        let client = client_of(&self.display, focused);
+        set_data_device_focus(&self.display, seat, client.clone());
+        set_primary_focus(&self.display, seat, client);
     }
 }
 
@@ -369,17 +482,33 @@ impl SelectionHandler for Wlwm {
 
 impl DataDeviceHandler for Wlwm {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
-        &mut self.data_device_state
+        &mut self.protocols.data_device
     }
 }
 
-impl DndGrabHandler for Wlwm {}
+impl DndGrabHandler for Wlwm {
+    fn dropped(
+        &mut self,
+        _target: Option<DndTarget<'_, Self>>,
+        _validated: bool,
+        _seat: Seat<Self>,
+        _location: Point<f64, Logical>,
+    ) {
+        self.drag_icon = None;
+        self.queue_redraw();
+    }
+
+    fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.drag_icon = None;
+        self.queue_redraw();
+    }
+}
 
 impl WaylandDndGrabHandler for Wlwm {
     fn dnd_requested<S: Source>(
         &mut self,
         source: S,
-        _icon: Option<WlSurface>,
+        icon: Option<WlSurface>,
         seat: Seat<Self>,
         serial: Serial,
         kind: GrabType,
@@ -391,6 +520,7 @@ impl WaylandDndGrabHandler for Wlwm {
             (GrabType::Pointer, Some((start, pointer))) => {
                 let grab = DnDGrab::new_pointer(&self.display, start, source, seat);
                 pointer.set_grab(self, grab, serial, Focus::Keep);
+                self.drag_icon = icon;
             }
             _ => source.cancel(),
         }
@@ -403,9 +533,8 @@ impl BufferHandler for Wlwm {
 
 impl ShmHandler for Wlwm {
     fn shm_state(&self) -> &ShmState {
-        &self.shm_state
+        &self.protocols.shm
     }
 }
 
 impl OutputHandler for Wlwm {}
-impl PointerConstraintsHandler for Wlwm {}

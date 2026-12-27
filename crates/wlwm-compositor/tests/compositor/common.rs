@@ -11,6 +11,7 @@ use std::{
 
 use smithay::{
     backend::input::{ButtonState, InputTime, KeyState},
+    output::Output,
     reexports::calloop::{
         EventLoop,
         channel::{Event as ChannelEvent, Sender, channel},
@@ -19,7 +20,7 @@ use smithay::{
 };
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
+    globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
@@ -43,9 +44,11 @@ use wayland_protocols_misc::server_decoration::client::{
     org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration,
     org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager,
 };
-use wlwm_compositor::{Backend, Wlwm, geometry::Rect};
+use wlwm_compositor::{Backend, Rendered, WindowInfo, Wlwm, geometry::Rect};
+use wlwm_config::Config;
 
 pub const BTN_LEFT: u32 = 0x110;
+pub const BTN_RIGHT: u32 = 0x111;
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 type Task = Box<dyn FnOnce(&mut Wlwm) + Send>;
@@ -53,7 +56,9 @@ type Task = Box<dyn FnOnce(&mut Wlwm) + Send>;
 struct NoScreen;
 
 impl Backend for NoScreen {
-    fn render(&mut self, _state: &mut Wlwm) {}
+    fn render(&mut self, _state: &mut Wlwm, _output: &Output) -> Rendered {
+        Rendered::Done
+    }
 }
 
 /// Compositor corriendo en su propio hilo.
@@ -63,13 +68,23 @@ pub struct Server {
 }
 
 impl Server {
+    /// Un monitor de 1280x800.
     pub fn start() -> Self {
+        Self::start_with("", &[(1280, 800)])
+    }
+
+    /// Un monitor por tamaño, llamados `test-0`, `test-1`...
+    pub fn start_with(config: &str, outputs: &[(i32, i32)]) -> Self {
+        let config = Config::parse(config).unwrap();
+        let outputs = outputs.to_vec();
         let (tasks, receiver) = channel::<Task>();
         let (ready, started) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             let mut event_loop: EventLoop<Wlwm> = EventLoop::try_new().unwrap();
-            let size = (1280, 800).into();
-            let mut state = Wlwm::new(&event_loop, "test", size, Transform::Normal).unwrap();
+            let mut state = Wlwm::new(&event_loop, config).unwrap();
+            for (index, size) in outputs.into_iter().enumerate() {
+                state.add_virtual_output(&format!("test-{index}"), size.into(), Transform::Normal);
+            }
             state.set_backend(Box::new(NoScreen));
             event_loop
                 .handle()
@@ -101,6 +116,11 @@ impl Server {
         self.run(|state| state.windows())
     }
 
+    /// Todas las ventanas, de la última usada a la primera.
+    pub fn all(&self) -> Vec<WindowInfo> {
+        self.run(|state| state.describe())
+    }
+
     /// Espera hasta que las ventanas cumplan `condition`.
     pub fn wait_windows(&self, condition: impl Fn(&[Rect]) -> bool) -> Vec<Rect> {
         let start = Instant::now();
@@ -119,12 +139,22 @@ impl Server {
     }
 
     pub fn button(&self, pressed: bool) {
+        self.press(BTN_LEFT, pressed);
+    }
+
+    pub fn click(&self, code: u32, at: (i32, i32)) {
+        self.motion(at.0, at.1);
+        self.press(code, true);
+        self.press(code, false);
+    }
+
+    pub fn press(&self, code: u32, pressed: bool) {
         let button = if pressed {
             ButtonState::Pressed
         } else {
             ButtonState::Released
         };
-        self.run(move |state| state.pointer_button(BTN_LEFT, button, InputTime::now()));
+        self.run(move |state| state.pointer_button(code, button, InputTime::now()));
     }
 
     pub fn drag(&self, from: (i32, i32), to: (i32, i32)) {
@@ -143,6 +173,12 @@ impl Server {
             KeyState::Released
         };
         self.run(move |state| state.key((code + 8).into(), key, InputTime::now()));
+    }
+
+    /// Pulsa `codes` en orden y los suelta al revés.
+    pub fn shortcut(&self, codes: &[u32]) {
+        codes.iter().for_each(|code| self.key(*code, true));
+        codes.iter().rev().for_each(|code| self.key(*code, false));
     }
 
     pub fn connect(&self) -> UnixStream {
@@ -172,15 +208,18 @@ pub struct Events {
     pub size: (i32, i32),
     pub active: bool,
     pub close_requested: bool,
+    pub states: Vec<xdg_toplevel::State>,
     pub has_keyboard: bool,
     pub keys: Vec<(u32, bool)>,
     pub press_serial: u32,
     pub pointer_inside: bool,
+    pub shell: crate::shell::ShellEvents,
 }
 
 pub struct TestClient {
     queue: EventQueue<Events>,
     pub handle: QueueHandle<Events>,
+    pub globals: GlobalList,
     pub events: Events,
     pub compositor: WlCompositor,
     pub shm: WlShm,
@@ -210,6 +249,7 @@ impl TestClient {
             wm_base: globals.bind(&handle, 1..=3, ()).unwrap(),
             kde: globals.bind(&handle, 1..=1, ()).unwrap(),
             seat,
+            globals,
             queue,
             handle,
         }
@@ -254,6 +294,14 @@ impl TestClient {
         self.wait(|events| events.configures > before);
         self.draw(&window, width, height);
         window
+    }
+
+    /// Dibuja la ventana al tamaño que pidió el compositor, como hace un cliente común.
+    pub fn follow_size(&mut self, window: &TestWindow) {
+        self.sync();
+        let (width, height) = self.events.size;
+        assert!(width > 0 && height > 0, "el compositor no pidió un tamaño");
+        self.draw(window, width, height);
     }
 
     pub fn draw(&mut self, window: &TestWindow, width: i32, height: i32) {
@@ -332,11 +380,13 @@ impl Dispatch<XdgToplevel, ()> for Events {
                 states,
             } => {
                 state.size = (width, height);
-                state.active = states
+                state.states = states
                     .as_chunks::<4>()
                     .0
                     .iter()
-                    .any(|value| *value == (xdg_toplevel::State::Activated as u32).to_ne_bytes());
+                    .filter_map(|value| xdg_toplevel::State::try_from(u32::from_ne_bytes(*value)).ok())
+                    .collect();
+                state.active = state.states.contains(&xdg_toplevel::State::Activated);
             }
             xdg_toplevel::Event::Close => state.close_requested = true,
             _ => {}
