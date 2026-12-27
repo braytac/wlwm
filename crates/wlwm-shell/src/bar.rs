@@ -39,7 +39,8 @@ pub struct Places {
 pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> Places {
     let metrics = &ctx.skin.taskbar;
     let fixed = 1 + i32::from(config.search) + i32::from(config.task_view);
-    let before = fixed * metrics.button_width + metrics.task_margin;
+    let buttons = fixed * metrics.button_width + metrics.task_margin;
+    let before = metrics.margin + buttons;
     let after = metrics.clock_width + metrics.show_desktop_width;
     let room = (width - before - after).max(0);
     let least = metrics.icon_size + 2 * LEAST_MARGIN;
@@ -49,13 +50,13 @@ pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> Places {
         }
         _ => metrics.button_width,
     };
-    let used = before + (button + metrics.task_gap) * count as i32;
+    let used = buttons + (button + metrics.task_gap) * count as i32;
     let left = match metrics.alignment {
-        Alignment::Left => 0,
+        Alignment::Left => metrics.margin,
         Alignment::Center => ((width - used) / 2).clamp(0, (width - after - used).max(0)),
     };
     Places {
-        first: (left + before) as f32,
+        first: (left + buttons) as f32,
         width: button as f32,
         step: (button + metrics.task_gap) as f32,
     }
@@ -121,11 +122,12 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
         let label = Label::new(content, colors.taskbar_text).align(align);
         text(label, clock_width - space, 16.0)
     };
-    let top = (height - 36.0) / 2.0;
+    let (first, second) = metrics.clock_lines;
+    let (first, second) = (first as f32 - 8.0, second as f32 - 8.0);
     let clock = area(
         clock_width,
         height,
-        vec![((0.0, top + 1.0), line(time)), ((0.0, top + 21.0), line(date))],
+        vec![((0.0, first), line(time)), ((0.0, second), line(date))],
     );
     children.push(((limit, 0.0), clock));
 

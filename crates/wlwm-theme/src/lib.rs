@@ -202,6 +202,8 @@ pub struct Desktop {
 #[serde(deny_unknown_fields)]
 pub struct Taskbar {
     pub height: i32,
+    /// Antes del primer botón, si van a la izquierda.
+    pub margin: i32,
     pub button_width: i32,
     /// Lo que se achica por lado el fondo de un botón, a lo ancho y a lo alto.
     pub button_inset: (i32, i32),
@@ -216,6 +218,8 @@ pub struct Taskbar {
     pub indicator: Indicator,
     pub clock_width: i32,
     pub clock_align: ClockAlign,
+    /// Altura del centro de la hora y del de la fecha.
+    pub clock_lines: (i32, i32),
     /// Botón «Mostrar escritorio», en el extremo.
     pub show_desktop_width: i32,
     pub preview: Preview,
@@ -533,6 +537,8 @@ impl Skin {
             ("desktop.icon_size", desktop.icon_size, 8),
             ("desktop.label_lines", desktop.label_lines, 1),
             ("taskbar.height", bar.height, 8),
+            ("taskbar.margin", bar.margin, 0),
+            ("taskbar.clock_lines", bar.clock_lines.0.min(bar.clock_lines.1), 0),
             ("taskbar.button_width", bar.button_width, 8),
             ("taskbar.task_margin", bar.task_margin, 0),
             ("taskbar.task_gap", bar.task_gap, 0),

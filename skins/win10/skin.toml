@@ -33,6 +33,7 @@ panel = { size = 8, offset = 2 }        # propio
 
 [taskbar]
 height = 40
+margin = 0
 button_width = 48
 button_inset = [0, 0]
 task_margin = 3
@@ -43,6 +44,7 @@ alignment = "left"
 indicator = { open_width = 40, active_width = 48, height = 2, bottom = 0, rounded = false, split = true }
 clock_width = 78
 clock_align = "center"
+clock_lines = [11, 31]
 show_desktop_width = 5
 preview = { width = 216, height = 120, padding = 8, gap = 0 } # propio
 
