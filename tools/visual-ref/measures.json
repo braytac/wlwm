@@ -1,0 +1,1404 @@
+[
+ {
+  "id": "win10.taskbar.height",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "y",
+  "line": [
+   640,
+   690
+  ],
+  "at": [
+   718,
+   758
+  ]
+ },
+ {
+  "id": "win10.taskbar.start_button.width",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   722,
+   752
+  ],
+  "at": [
+   0,
+   48
+  ]
+ },
+ {
+  "id": "win10.taskbar.indicator.width",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   756,
+   758
+  ],
+  "at": [
+   151,
+   191
+  ]
+ },
+ {
+  "id": "win10.taskbar.indicator.height",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "y",
+  "line": [
+   155,
+   187
+  ],
+  "at": [
+   756,
+   758
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.width",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   560,
+   690
+  ],
+  "at": [
+   0,
+   648
+  ]
+ },
+ {
+  "id": "win10.start.height",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "y",
+  "line": [
+   210,
+   300
+  ],
+  "at": [
+   78,
+   718
+  ]
+ },
+ {
+  "id": "win10.start.tile.medium",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   240,
+   250
+  ],
+  "at": [
+   324,
+   424
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.tile.gap",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   240,
+   250
+  ],
+  "at": [
+   424,
+   428
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.tile.wide",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   216,
+   222
+  ],
+  "at": [
+   428,
+   632
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.tile.small",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   372,
+   376
+  ],
+  "at": [
+   428,
+   476
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.list.row",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "y",
+  "line": [
+   66,
+   70
+  ],
+  "at": [
+   267,
+   303
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.start.list.icon",
+  "kind": "span",
+  "file": "win10/dark/start-context.jpeg",
+  "axis": "x",
+  "line": [
+   270,
+   273
+  ],
+  "at": [
+   64,
+   96
+  ]
+ },
+ {
+  "id": "win10.dark.taskbar.bg",
+  "kind": "color",
+  "file": "win10/dark/start-context.jpeg",
+  "rect": [
+   590,
+   724,
+   690,
+   754
+  ]
+ },
+ {
+  "id": "win10.dark.start.bg",
+  "kind": "color",
+  "file": "win10/dark/start-context.jpeg",
+  "rect": [
+   330,
+   560,
+   640,
+   700
+  ]
+ },
+ {
+  "id": "win10.dark.accent.tile",
+  "kind": "color",
+  "file": "win10/dark/start-context.jpeg",
+  "rect": [
+   330,
+   130,
+   355,
+   155
+  ]
+ },
+ {
+  "id": "win10.dark.indicator",
+  "kind": "color",
+  "file": "win10/dark/start-context.jpeg",
+  "rect": [
+   155,
+   756,
+   187,
+   758
+  ]
+ },
+ {
+  "id": "win10.dark.start_button.open",
+  "kind": "color",
+  "file": "win10/dark/start-context.jpeg",
+  "rect": [
+   2,
+   722,
+   12,
+   754
+  ]
+ },
+ {
+  "id": "win10.dark.taskbar.bg (2)",
+  "kind": "color",
+  "file": "win10/dark/start-ac.jpeg",
+  "rect": [
+   1300,
+   1335,
+   1500,
+   1360
+  ]
+ },
+ {
+  "id": "win10.taskbar.height (2)",
+  "kind": "span",
+  "file": "win10/dark/taskbar-window.jpeg",
+  "axis": "y",
+  "line": [
+   1180,
+   1240
+  ],
+  "at": [
+   1004,
+   1044
+  ]
+ },
+ {
+  "id": "win10.dark.taskbar.bg (3)",
+  "kind": "color",
+  "file": "win10/dark/taskbar-window.jpeg",
+  "rect": [
+   1200,
+   1010,
+   1400,
+   1040
+  ]
+ },
+ {
+  "id": "win10.action_center.width",
+  "kind": "span",
+  "file": "win10/dark/action-center.jpeg",
+  "axis": "x",
+  "line": [
+   330,
+   400
+  ],
+  "at": [
+   706,
+   1102
+  ]
+ },
+ {
+  "id": "win10.action_center.tile.width",
+  "kind": "span",
+  "file": "win10/dark/action-center.jpeg",
+  "axis": "x",
+  "line": [
+   505,
+   512
+  ],
+  "at": [
+   814,
+   902
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.action_center.tile.pitch",
+  "kind": "span",
+  "file": "win10/dark/action-center.jpeg",
+  "axis": "x",
+  "line": [
+   505,
+   512
+  ],
+  "at": [
+   814,
+   906
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win10.action_center.tile.height",
+  "kind": "span",
+  "file": "win10/dark/action-center.jpeg",
+  "axis": "y",
+  "line": [
+   900,
+   915
+  ],
+  "at": [
+   468,
+   532
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win10.taskbar.height (3)",
+  "kind": "span",
+  "file": "win10/dark/action-center.jpeg",
+  "axis": "y",
+  "line": [
+   700,
+   703
+  ],
+  "at": [
+   604,
+   644
+  ]
+ },
+ {
+  "id": "win10.dark.action_center.bg",
+  "kind": "color",
+  "file": "win10/dark/action-center.jpeg",
+  "rect": [
+   900,
+   100,
+   1080,
+   400
+  ]
+ },
+ {
+  "id": "win10.dark.action_center.tile.on",
+  "kind": "color",
+  "file": "win10/dark/action-center.jpeg",
+  "rect": [
+   1035,
+   475,
+   1080,
+   505
+  ]
+ },
+ {
+  "id": "win10.dark.action_center.tile.off",
+  "kind": "color",
+  "file": "win10/dark/action-center.jpeg",
+  "rect": [
+   840,
+   475,
+   895,
+   505
+  ]
+ },
+ {
+  "id": "win10.dark.calendar.bg",
+  "kind": "color",
+  "file": "win10/dark/calendar.jpeg",
+  "rect": [
+   660,
+   40,
+   1000,
+   50
+  ]
+ },
+ {
+  "id": "win10.dark.calendar.today",
+  "kind": "color",
+  "file": "win10/dark/calendar.jpeg",
+  "rect": [
+   932,
+   298,
+   940,
+   328
+  ]
+ },
+ {
+  "id": "win10.dark.taskbar.bg (4)",
+  "kind": "color",
+  "file": "win10/dark/calendar.jpeg",
+  "rect": [
+   300,
+   848,
+   600,
+   880
+  ]
+ },
+ {
+  "id": "win10.search.header.height",
+  "kind": "span",
+  "file": "win10/dark/search.jpeg",
+  "axis": "y",
+  "line": [
+   500,
+   600
+  ],
+  "at": [
+   0,
+   52
+  ]
+ },
+ {
+  "id": "win10.search.list.width",
+  "kind": "span",
+  "file": "win10/dark/search.jpeg",
+  "axis": "x",
+  "line": [
+   100,
+   170
+  ],
+  "at": [
+   0,
+   343
+  ]
+ },
+ {
+  "id": "win10.dark.search.list.bg",
+  "kind": "color",
+  "file": "win10/dark/search.jpeg",
+  "rect": [
+   290,
+   185,
+   310,
+   205
+  ]
+ },
+ {
+  "id": "win10.dark.search.panel.bg",
+  "kind": "color",
+  "file": "win10/dark/search.jpeg",
+  "rect": [
+   370,
+   500,
+   600,
+   590
+  ]
+ },
+ {
+  "id": "win10.dark.search.header.bg",
+  "kind": "color",
+  "file": "win10/dark/search.jpeg",
+  "rect": [
+   340,
+   5,
+   600,
+   40
+  ]
+ },
+ {
+  "id": "win10.toast.width",
+  "kind": "span",
+  "file": "win10/dark/toast-2x.jpeg",
+  "axis": "x",
+  "line": [
+   480,
+   500
+  ],
+  "at": [
+   359,
+   1087
+  ]
+ },
+ {
+  "id": "win10.toast.button.height",
+  "kind": "span",
+  "file": "win10/dark/toast-2x.jpeg",
+  "axis": "y",
+  "line": [
+   420,
+   500
+  ],
+  "at": [
+   546,
+   610
+  ]
+ },
+ {
+  "id": "win10.dark.toast.bg",
+  "kind": "color",
+  "file": "win10/dark/toast-2x.jpeg",
+  "rect": [
+   500,
+   610,
+   900,
+   638
+  ]
+ },
+ {
+  "id": "win10.dark.toast.button",
+  "kind": "color",
+  "file": "win10/dark/toast-2x.jpeg",
+  "rect": [
+   400,
+   550,
+   480,
+   600
+  ]
+ },
+ {
+  "id": "win10.taskbar.height (125%)",
+  "kind": "span",
+  "file": "win10/light/start-ac.jpeg",
+  "axis": "y",
+  "line": [
+   1000,
+   1200
+  ],
+  "at": [
+   1030,
+   1080
+  ]
+ },
+ {
+  "id": "win10.action_center.width (125%)",
+  "kind": "span",
+  "file": "win10/light/start-ac.jpeg",
+  "axis": "x",
+  "line": [
+   400,
+   700
+  ],
+  "at": [
+   1425,
+   1920
+  ],
+  "tol": 10
+ },
+ {
+  "id": "win10.light.taskbar.bg",
+  "kind": "color",
+  "file": "win10/light/start-ac.jpeg",
+  "rect": [
+   1000,
+   1036,
+   1300,
+   1076
+  ]
+ },
+ {
+  "id": "win10.light.action_center.bg",
+  "kind": "color",
+  "file": "win10/light/start-ac.jpeg",
+  "rect": [
+   1500,
+   300,
+   1850,
+   800
+  ]
+ },
+ {
+  "id": "win10.light.start.bg",
+  "kind": "color",
+  "file": "win10/light/start-ac.jpeg",
+  "rect": [
+   650,
+   850,
+   800,
+   1000
+  ]
+ },
+ {
+  "id": "win10.light.taskbar.bg (2)",
+  "kind": "color",
+  "file": "win10/light/taskbar.jpeg",
+  "rect": [
+   700,
+   1036,
+   1300,
+   1076
+  ]
+ },
+ {
+  "id": "win10.taskbar.height (claro)",
+  "kind": "span",
+  "file": "win10/light/start-context-18282.jpeg",
+  "axis": "y",
+  "line": [
+   850,
+   1000
+  ],
+  "at": [
+   1010,
+   1050
+  ],
+  "tol": 6
+ },
+ {
+  "id": "win10.light.taskbar.bg (3)",
+  "kind": "color",
+  "file": "win10/light/start-context-18282.jpeg",
+  "rect": [
+   850,
+   1015,
+   1200,
+   1045
+  ]
+ },
+ {
+  "id": "win10.light.search.list.bg",
+  "kind": "color",
+  "file": "win10/light/search.jpeg",
+  "rect": [
+   320,
+   700,
+   360,
+   900
+  ]
+ },
+ {
+  "id": "win11.taskbar.height",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "y",
+  "line": [
+   900,
+   1100
+  ],
+  "at": [
+   958,
+   1006
+  ]
+ },
+ {
+  "id": "win11.start.width",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "x",
+  "line": [
+   800,
+   850
+  ],
+  "at": [
+   13,
+   653
+  ]
+ },
+ {
+  "id": "win11.start.height",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "y",
+  "line": [
+   300,
+   500
+  ],
+  "at": [
+   221,
+   945
+  ]
+ },
+ {
+  "id": "win11.start.gap_to_taskbar",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "y",
+  "line": [
+   300,
+   500
+  ],
+  "at": [
+   945,
+   958
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win11.start.search.width",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "x",
+  "line": [
+   256,
+   284
+  ],
+  "at": [
+   46,
+   620
+  ]
+ },
+ {
+  "id": "win11.start.footer.height",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "y",
+  "line": [
+   300,
+   440
+  ],
+  "at": [
+   881,
+   945
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.taskbar.start_hover.width",
+  "kind": "span",
+  "file": "win11/light/start.jpeg",
+  "axis": "x",
+  "line": [
+   975,
+   990
+  ],
+  "at": [
+   13,
+   52
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.light.taskbar.bg",
+  "kind": "color",
+  "file": "win11/light/start.jpeg",
+  "rect": [
+   700,
+   965,
+   1000,
+   1000
+  ]
+ },
+ {
+  "id": "win11.light.start.bg",
+  "kind": "color",
+  "file": "win11/light/start.jpeg",
+  "rect": [
+   340,
+   238,
+   600,
+   248
+  ]
+ },
+ {
+  "id": "win11.light.start.footer.bg",
+  "kind": "color",
+  "file": "win11/light/start.jpeg",
+  "rect": [
+   250,
+   890,
+   440,
+   935
+  ]
+ },
+ {
+  "id": "win11.quick.width",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "x",
+  "line": [
+   340,
+   350
+  ],
+  "at": [
+   450,
+   808
+  ]
+ },
+ {
+  "id": "win11.quick.height",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "y",
+  "line": [
+   600,
+   640
+  ],
+  "at": [
+   38,
+   466
+  ]
+ },
+ {
+  "id": "win11.quick.button.width",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "x",
+  "line": [
+   66,
+   72
+  ],
+  "at": [
+   474,
+   570
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.quick.button.height",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "y",
+  "line": [
+   480,
+   484
+  ],
+  "at": [
+   62,
+   110
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.quick.button.pitch_y",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "y",
+  "line": [
+   480,
+   484
+  ],
+  "at": [
+   158,
+   254
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.quick.gap_to_taskbar",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "y",
+  "line": [
+   600,
+   640
+  ],
+  "at": [
+   466,
+   479
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win11.taskbar.height (2)",
+  "kind": "span",
+  "file": "win11/light/quick-settings.jpeg",
+  "axis": "y",
+  "line": [
+   100,
+   300
+  ],
+  "at": [
+   479,
+   527
+  ]
+ },
+ {
+  "id": "win11.light.accent",
+  "kind": "color",
+  "file": "win11/light/quick-settings.jpeg",
+  "rect": [
+   476,
+   66,
+   484,
+   106
+  ]
+ },
+ {
+  "id": "win11.light.quick.bg",
+  "kind": "color",
+  "file": "win11/light/quick-settings.jpeg",
+  "rect": [
+   455,
+   330,
+   600,
+   350
+  ]
+ },
+ {
+  "id": "win11.light.quick.button",
+  "kind": "color",
+  "file": "win11/light/quick-settings.jpeg",
+  "rect": [
+   590,
+   165,
+   610,
+   200
+  ]
+ },
+ {
+  "id": "win11.notifications.width",
+  "kind": "span",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "axis": "x",
+  "line": [
+   590,
+   600
+  ],
+  "at": [
+   1333,
+   1667
+  ]
+ },
+ {
+  "id": "win11.calendar.height",
+  "kind": "span",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "axis": "y",
+  "line": [
+   1500,
+   1560
+  ],
+  "at": [
+   586,
+   989
+  ]
+ },
+ {
+  "id": "win11.notifications.gap",
+  "kind": "span",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "axis": "y",
+  "line": [
+   1500,
+   1560
+  ],
+  "at": [
+   572,
+   586
+  ],
+  "tol": 2
+ },
+ {
+  "id": "win11.taskbar.height (3)",
+  "kind": "span",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "axis": "y",
+  "line": [
+   1290,
+   1400
+  ],
+  "at": [
+   1002,
+   1050
+  ]
+ },
+ {
+  "id": "win11.light.notifications.bg",
+  "kind": "color",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "rect": [
+   1450,
+   15,
+   1570,
+   50
+  ]
+ },
+ {
+  "id": "win11.light.calendar.bg",
+  "kind": "color",
+  "file": "win11/light/notifications-calendar.jpeg",
+  "rect": [
+   1500,
+   980,
+   1640,
+   986
+  ]
+ },
+ {
+  "id": "win11.toast.width",
+  "kind": "span",
+  "file": "win11/light/toast.jpeg",
+  "axis": "x",
+  "line": [
+   180,
+   200
+  ],
+  "at": [
+   452,
+   814
+  ]
+ },
+ {
+  "id": "win11.toast.height",
+  "kind": "span",
+  "file": "win11/light/toast.jpeg",
+  "axis": "y",
+  "line": [
+   560,
+   680
+  ],
+  "at": [
+   153,
+   337
+  ]
+ },
+ {
+  "id": "win11.taskbar.height (4)",
+  "kind": "span",
+  "file": "win11/light/all-apps.jpeg",
+  "axis": "y",
+  "line": [
+   850,
+   950
+  ],
+  "at": [
+   717,
+   765
+  ]
+ },
+ {
+  "id": "win11.light.taskbar.bg (2)",
+  "kind": "color",
+  "file": "win11/light/all-apps.jpeg",
+  "rect": [
+   800,
+   725,
+   1000,
+   760
+  ]
+ },
+ {
+  "id": "win11.dark.start.bg",
+  "kind": "color",
+  "file": "win11/dark/start-es.webp",
+  "rect": [
+   100,
+   380,
+   500,
+   480
+  ]
+ },
+ {
+  "id": "win11.dark.start.bg (2)",
+  "kind": "color",
+  "file": "win11/dark/start.jpeg",
+  "rect": [
+   200,
+   400,
+   400,
+   470
+  ]
+ },
+ {
+  "id": "win11.dark.taskbar.bg (reescalada)",
+  "kind": "color",
+  "file": "win11/dark/start.jpeg",
+  "rect": [
+   585,
+   690,
+   598,
+   725
+  ]
+ },
+ {
+  "id": "win11.quick.width (oscuro)",
+  "kind": "span",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "axis": "x",
+  "line": [
+   400,
+   410
+  ],
+  "at": [
+   1,
+   360
+  ]
+ },
+ {
+  "id": "win11.quick.button.width (oscuro)",
+  "kind": "span",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "axis": "x",
+  "line": [
+   225,
+   232
+  ],
+  "at": [
+   131,
+   227
+  ],
+  "tol": 3
+ },
+ {
+  "id": "win11.dark.quick.bg",
+  "kind": "color",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "rect": [
+   20,
+   485,
+   350,
+   520
+  ]
+ },
+ {
+  "id": "win11.dark.quick.button",
+  "kind": "color",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "rect": [
+   135,
+   320,
+   160,
+   350
+  ]
+ },
+ {
+  "id": "win11.dark.taskbar.bg",
+  "kind": "color",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "rect": [
+   10,
+   645,
+   140,
+   680
+  ]
+ },
+ {
+  "id": "win11.dark.accent (deslizador)",
+  "kind": "color",
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "rect": [
+   60,
+   534,
+   280,
+   536
+  ]
+ },
+ {
+  "id": "win11.taskbar.height (oscuro)",
+  "kind": "span",
+  "file": "win11/dark/tray.png",
+  "axis": "y",
+  "line": [
+   5,
+   15
+  ],
+  "at": [
+   50,
+   98
+  ]
+ },
+ {
+  "id": "win11.dark.taskbar.bg (2)",
+  "kind": "color",
+  "file": "win11/dark/tray.png",
+  "rect": [
+   2,
+   55,
+   20,
+   95
+  ]
+ },
+ {
+  "id": "win11.dark.taskbar.bg (3)",
+  "kind": "color",
+  "file": "win11/dark/tray-overflow.png",
+  "rect": [
+   2,
+   165,
+   30,
+   215
+  ]
+ },
+ {
+  "id": "xp.titlebar.height",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "y",
+  "line": [
+   200,
+   500
+  ],
+  "at": [
+   0,
+   30
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.sidebar.width",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "x",
+  "line": [
+   320,
+   480
+  ],
+  "at": [
+   4,
+   215
+  ],
+  "tol": 3
+ },
+ {
+  "id": "xp.menubar.height",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "y",
+  "line": [
+   300,
+   600
+  ],
+  "at": [
+   30,
+   53
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.toolbar.height",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "y",
+  "line": [
+   400,
+   600
+  ],
+  "at": [
+   53,
+   93
+  ],
+  "tol": 3
+ },
+ {
+  "id": "xp.addressbar.height",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "y",
+  "line": [
+   8,
+   12
+  ],
+  "at": [
+   93,
+   116
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.sidebar.box.width",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "x",
+  "line": [
+   170,
+   185
+  ],
+  "at": [
+   17,
+   202
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.sidebar.box.header.height",
+  "kind": "span",
+  "file": "winxp/luna/menu-1-1.png",
+  "axis": "y",
+  "line": [
+   130,
+   170
+  ],
+  "at": [
+   135,
+   160
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.category.bg",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-1.png",
+  "rect": [
+   230,
+   480,
+   400,
+   500
+  ]
+ },
+ {
+  "id": "xp.sidebar.top",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-1.png",
+  "rect": [
+   6,
+   120,
+   14,
+   124
+  ]
+ },
+ {
+  "id": "xp.sidebar.bottom",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-1.png",
+  "rect": [
+   10,
+   480,
+   200,
+   500
+  ]
+ },
+ {
+  "id": "xp.chrome.bg",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-1.png",
+  "rect": [
+   260,
+   34,
+   600,
+   50
+  ]
+ },
+ {
+  "id": "xp.box.body",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-1.png",
+  "rect": [
+   120,
+   188,
+   195,
+   194
+  ]
+ },
+ {
+  "id": "xp.classic.bg",
+  "kind": "color",
+  "file": "winxp/luna/menu-1-2.png",
+  "rect": [
+   300,
+   420,
+   600,
+   490
+  ]
+ },
+ {
+  "id": "xp.dialog.button.width",
+  "kind": "span",
+  "file": "winxp/luna/mouse-1-1.png",
+  "axis": "x",
+  "line": [
+   430,
+   436
+  ],
+  "at": [
+   159,
+   232
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.dialog.button.height",
+  "kind": "span",
+  "file": "winxp/luna/mouse-1-1.png",
+  "axis": "y",
+  "line": [
+   165,
+   180
+  ],
+  "at": [
+   423,
+   445
+  ],
+  "tol": 2
+ },
+ {
+  "id": "xp.dialog.bg",
+  "kind": "color",
+  "file": "winxp/luna/mouse-1-1.png",
+  "rect": [
+   10,
+   425,
+   150,
+   440
+  ]
+ },
+ {
+  "id": "xp.dialog.tabpage",
+  "kind": "color",
+  "file": "winxp/luna/mouse-1-1.png",
+  "rect": [
+   200,
+   405,
+   380,
+   411
+  ]
+ },
+ {
+  "id": "xp.dialog.group_title",
+  "kind": "color",
+  "file": "winxp/luna/mouse-1-1.png",
+  "rect": [
+   34,
+   73,
+   35,
+   78
+  ]
+ }
+]

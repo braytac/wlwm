@@ -1,0 +1,45 @@
+# Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
+# Cada valor viene de docs/visual-reference.md. "provisorio": mezclado con el fondo de
+# pantalla por la transparencia, o sin segunda captura que lo confirme.
+id = "win11"
+name = "Windows 11"
+version = "0.0.1"
+
+[taskbar]
+height = 48                             # incluye el borde superior de 1
+button_pitch = 44
+button_background = 40
+alignment = "center"
+
+[radius]
+panel = 8
+control = 4                             # guía de Microsoft, sin confirmar midiendo
+
+[start_menu]
+layout = "pinned-grid"
+width = 640
+height = 724
+margin_bottom = 13
+footer_height = 64
+search_width = 574
+
+[quick_settings]
+width = 358
+button = { width = 96, height = 48, pitch_y = 96 }
+
+[notification_center]
+width = 334
+
+[notification]
+width = 362
+
+[colors.dark]
+taskbar_background = "#202022"
+start_background = "#242424"
+panel_background = "#28282a"            # provisorio
+control_background = "#353537"          # provisorio
+accent = "#5fbbf0"                      # provisorio
+
+[colors.light]
+accent = "#0067c0"
+panel_background = "#e8e4e5"            # provisorio

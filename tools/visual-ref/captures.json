@@ -1,0 +1,850 @@
+[
+ {
+  "file": "win10/dark/start-context.jpeg",
+  "size": [
+   1172,
+   758
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/cXTPn4FpnvaAHv3PvreyuS.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1 (18282)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "barra,inicio,lista,contextual,indicadores",
+  "note": "",
+  "sha256": "71e77bf417f535c7b6069f9375b1cf3dfae903fc7488a79f0f2e3885a3459dbf"
+ },
+ {
+  "file": "win10/dark/start-rail.jpeg",
+  "size": [
+   686,
+   713
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/nDarBDsmivyJ46Urw8EwNF.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1 (18282)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "inicio,riel",
+  "note": "",
+  "sha256": "fca3492be81e95149ab2a925eff8bc30b50bdeaf388458725abf0aab099e5e9e"
+ },
+ {
+  "file": "win10/dark/action-center.jpeg",
+  "size": [
+   1102,
+   644
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/3wAPqTdR86pWqjJVX4w3tP.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1 (18282)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "centro de actividades,systray",
+  "note": "recuadro rojo del artículo",
+  "sha256": "d0dc85b4c85c9b9ec35d4fbb1fa0d88bfb70707f2d5ddc6ddde2524ce57a4b6e"
+ },
+ {
+  "file": "win10/dark/calendar.jpeg",
+  "size": [
+   1045,
+   884
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/yHU6uQNfzUfszWQSYtertY.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18956-and-earlier-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 20H1 (18956)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "calendario,systray",
+  "note": "recuadro rojo; barra de 42 px: posible reescalado",
+  "sha256": "1dcb97954aa83839e75b48717d6f0b5ebd5c67c0ee88346987061191abf206ed"
+ },
+ {
+  "file": "win10/dark/notification-menu.jpeg",
+  "size": [
+   865,
+   561
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/5kwAmiK5ihPp6b7UaPuJqj.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18956-and-earlier-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 20H1 (18956)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "notificación,contextual",
+  "note": "recuadro rojo",
+  "sha256": "9f5f4c2ea5274bcc83d27a6beadf5975c476640c98d105144045f437d6021301"
+ },
+ {
+  "file": "win10/dark/tray-onedrive.jpeg",
+  "size": [
+   996,
+   776
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/eVNhQLMoPR2TTJkW8L7ar4.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "systray",
+  "note": "",
+  "sha256": "e8d6fd71f78459a8535d4e0bc82e755b9a1359fb0cdc16f5f335e680eaba5b3a"
+ },
+ {
+  "file": "win10/dark/search.jpeg",
+  "size": [
+   783,
+   600
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/k3uGyvHfPMbfZKmzMFuCUP.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-20215-brings-dark-theme-taskbar-searches",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa (20215)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "búsqueda",
+  "note": "",
+  "sha256": "5eed1e09a3a6da6dced0ac8affc641784ad474528e4d711ff3b0ef001f181000"
+ },
+ {
+  "file": "win10/dark/toast-2x.jpeg",
+  "size": [
+   1118,
+   745
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/MBKEvmYoWQo9RLRpDQSYXP.jpg",
+  "page": "https://www.windowscentral.com/windows-10-october-2020-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 20H2",
+  "mode": "oscuro",
+  "scale": 2,
+  "elements": "notificación,systray",
+  "note": "200 %",
+  "sha256": "754ae32974a8942797d4a0ef9bc57e426d7e2d73e6d766be7e3bc627dbba53a6"
+ },
+ {
+  "file": "win10/dark/start-ac.jpeg",
+  "size": [
+   2048,
+   1365
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/q2Mg6pY7WiZT7KVnjMZ9Mm.jpg",
+  "page": "https://www.windowscentral.com/windows-10-november-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 19H2",
+  "mode": "oscuro",
+  "scale": null,
+  "elements": "barra,inicio,centro de actividades",
+  "note": "3:2 reescalada: solo color",
+  "sha256": "af9da293d79f976f484297e450e1c4b89ceb8e965772430a26ae2bacef1f2a4d"
+ },
+ {
+  "file": "win10/dark/start-20h2.jpeg",
+  "size": [
+   2048,
+   1365
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/tWBuLA7AceRw9tdmqDULN.jpg",
+  "page": "https://www.windowscentral.com/windows-10-october-2020-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 20H2",
+  "mode": "oscuro",
+  "scale": null,
+  "elements": "barra,inicio,lista",
+  "note": "3:2 reescalada: solo color",
+  "sha256": "36ca8f037911c882561f9a10247d1381c773b7714264151dae676002b6097566"
+ },
+ {
+  "file": "win10/dark/taskbar-window.jpeg",
+  "size": [
+   1680,
+   1044
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/YK9pMzFSuRMhCZyJsEZLLe.jpg",
+  "page": "https://www.windowscentral.com/whats-new-start-menu-windows-10-may-2019-update",
+  "date": "2026-12-27",
+  "version": "Win10 22H2",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "barra,ventana clara",
+  "note": "",
+  "sha256": "32e542c89e8b6bf29796fe82bea26235129689b273ca8ddfeeebbe12278f6c5c"
+ },
+ {
+  "file": "win10/dark/explorer.png",
+  "size": [
+   1970,
+   1109
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/nUrNMgrdgZW3JB9xJnMF4d.png",
+  "page": "https://www.windowscentral.com/windows-10-may-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "ventana",
+  "note": "",
+  "sha256": "7856b74e80b4a6bd5583c8609cc08cb5a5fecdd8b300b9e00613339882989ae0"
+ },
+ {
+  "file": "win10/light/start-ac.jpeg",
+  "size": [
+   1920,
+   1080
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/iEeMmoVrzq6DcqdUREcKx9.jpg",
+  "page": "https://www.windowscentral.com/windows-10-may-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "barra,inicio,lista,centro de actividades",
+  "note": "125 %",
+  "sha256": "90608abd47ab20d045ef39323ec1cd3ef33a33d36722e8893f603848c84eee20"
+ },
+ {
+  "file": "win10/light/search.jpeg",
+  "size": [
+   1920,
+   1080
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/xfoCaF56Vypp2ADFCkaJ9R.jpg",
+  "page": "https://www.windowscentral.com/windows-10-may-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "búsqueda,barra",
+  "note": "125 %",
+  "sha256": "234d21c80b47b15239434021e3844a3dd60e8791815873861e4729314fddc3ec"
+ },
+ {
+  "file": "win10/light/search-home.jpeg",
+  "size": [
+   1920,
+   1080
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/rTiQ2bondc25nJyjHJU37m.jpg",
+  "page": "https://www.windowscentral.com/windows-10-may-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "búsqueda,barra",
+  "note": "125 %",
+  "sha256": "20154a6e824d4fcee9bc2db62e22de7740e4689e8865b892b3b1d643e6f51428"
+ },
+ {
+  "file": "win10/light/window.jpeg",
+  "size": [
+   1920,
+   1080
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/qWXDB6LM28MwXE8S3kNwYN.jpg",
+  "page": "https://www.windowscentral.com/windows-10-may-2019-update-review",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "ventana,barra",
+  "note": "125 %",
+  "sha256": "46cb302e32ad22de92510d4f8dc1c3aa1f311a481757c14e36b85b35322c6f5b"
+ },
+ {
+  "file": "win10/light/taskbar.jpeg",
+  "size": [
+   1920,
+   1080
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/2QmdPcuDvhD2DhekEPRK2T.jpg",
+  "page": "https://www.windowscentral.com/microsoft-introduces-system-wide-light-theme-windows-10-19h1",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "barra,systray",
+  "note": "125 %",
+  "sha256": "9ce387bb23a212696aea7a23072c8636728874c2da43a0425063efd047d68aaa"
+ },
+ {
+  "file": "win10/light/start-context.jpeg",
+  "size": [
+   992,
+   696
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/LhFtLN9gZrQHCT7RET88uV.jpg",
+  "page": "https://www.windowscentral.com/whats-new-start-menu-windows-10-may-2019-update",
+  "date": "2026-12-27",
+  "version": "Win10 1903",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "inicio,lista,contextual",
+  "note": "",
+  "sha256": "466f7d201056df6150086ca18af3088d7e2262e3993227aa81222b3883393636"
+ },
+ {
+  "file": "win10/light/start-context-18282.jpeg",
+  "size": [
+   1680,
+   1050
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/CqFUwWLrr9mqbBpPGkBC84.jpg",
+  "page": "https://www.windowscentral.com/windows-10-build-18282-pc-everything-you-need-know",
+  "date": "2026-12-27",
+  "version": "Win10 vista previa 19H1 (18282)",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "barra,inicio,contextual",
+  "note": "",
+  "sha256": "745bb5f0989daf69d60c70bfd27ff79a196d8ed1b261245e6f7f6dbd344992e6"
+ },
+ {
+  "file": "win10/light/start-pin.jpeg",
+  "size": [
+   1024,
+   720
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/oqAqWc8EqGqqDFaDdMaKJd.jpg",
+  "page": "https://www.windowscentral.com/how-customize-your-start-menu-windows-10",
+  "date": "2026-12-27",
+  "version": "Win10 20H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "inicio,lista,contextual,barra",
+  "note": "recuadro rojo",
+  "sha256": "899d41d05dec11ed1623a5f5803ba03e5d422b0342d12aa3aae1b33f146f7dec"
+ },
+ {
+  "file": "win10/light/start.jpeg",
+  "size": [
+   1024,
+   820
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/9SkhabohCi5CduvhnYBg5H.jpg",
+  "page": "https://www.windowscentral.com/how-customize-your-start-menu-windows-10",
+  "date": "2026-12-27",
+  "version": "Win10 20H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "inicio,lista,barra",
+  "note": "",
+  "sha256": "4be1bed45c7b7bef3c7fd539c65e24e088e12db58ee56b75085bb99101cada09"
+ },
+ {
+  "file": "win11/light/start.jpeg",
+  "size": [
+   1664,
+   1006
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/fZKsQmjQaAXTMziSFTLyh4.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2 (vista previa)",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "barra,inicio,notificaciones",
+  "note": "",
+  "sha256": "6094bd596d0d635a78de395942a0103019aa8fb96f1090bccf29ec4a285c4be9"
+ },
+ {
+  "file": "win11/light/all-apps.jpeg",
+  "size": [
+   1140,
+   765
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/mBcvYzojNGn8pwSrnixgvE.jpg",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/whats-new-with-the-start-menu-on-windows-11-september-26-2023-update",
+  "date": "2026-12-27",
+  "version": "Win11 23H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "lista,barra",
+  "note": "recuadro rojo",
+  "sha256": "68b81322b786bea665951d852c7e4b2e70a1a23ea8912af59f7d01a21dbf4f4a"
+ },
+ {
+  "file": "win11/light/all-apps-22h2.jpeg",
+  "size": [
+   1212,
+   808
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/WzKx9EchoUvqaCjzubjAv3.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "lista,barra",
+  "note": "",
+  "sha256": "a25d19a968597aae37b2f202c434b3bdbf8e1d079c02912bd8e8d47cc468b691"
+ },
+ {
+  "file": "win11/light/start-context.jpeg",
+  "size": [
+   1116,
+   866
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/e5dPpgG3Waq2tfDL35RGcd.jpg",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/how-to-change-settings-for-taskbar-on-windows-11",
+  "date": "2026-12-27",
+  "version": "Win11 23H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "lista,contextual,barra",
+  "note": "recuadro rojo",
+  "sha256": "2aa26c7407336a7beae0925655702beaa3cbdffabd29e5bc280a4dbc5e4d33a6"
+ },
+ {
+  "file": "win11/light/start-24h2.jpeg",
+  "size": [
+   1077,
+   797
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/ooqahNDKdRYgHu79gVkVMa.jpg",
+  "page": "https://www.windowscentral.com/how-change-look-and-feel-windows-11",
+  "date": "2026-12-27",
+  "version": "Win11 24H2 (menú anterior)",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "inicio,contextual,barra",
+  "note": "recuadro rojo",
+  "sha256": "0748868cb9f465b2fddce236c72c264e2506504d46fa80e476e3204399f38e12"
+ },
+ {
+  "file": "win11/light/quick-settings.jpeg",
+  "size": [
+   821,
+   527
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/2RAYNyGajwmKKhH6nVzoQ4.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "ajustes rápidos,systray",
+  "note": "recuadro rojo",
+  "sha256": "960381613883919830d9579fb83a512c53e747aac29fb36a94644efda5a254aa"
+ },
+ {
+  "file": "win11/light/volume.jpeg",
+  "size": [
+   1140,
+   768
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/Gp4dvKqZeTs5988w3EBo8S.jpg",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/whats-new-with-taskbar-and-start-menu-on-windows-11-2023-update",
+  "date": "2026-12-27",
+  "version": "Win11 vista previa 23H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "volumen,systray",
+  "note": "recuadro rojo",
+  "sha256": "c404009708485f471f0b9a2643c0914f61cd417fdf73d013b334dbd89f345a60"
+ },
+ {
+  "file": "win11/light/notifications-calendar.jpeg",
+  "size": [
+   1680,
+   1050
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/FMBsX3Pr2pvAp5pTKnbr7o.jpg",
+  "page": "https://www.windowscentral.com/whats-new-action-center-windows-11",
+  "date": "2026-12-27",
+  "version": "Win11 21H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "notificaciones,calendario,systray",
+  "note": "",
+  "sha256": "7eba9c2cc98392b919743697ae3b0d09498d33a343042fa5ce84f16236cac664"
+ },
+ {
+  "file": "win11/light/calendar.jpeg",
+  "size": [
+   987,
+   695
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/8d299wvBkfqTe4BaAP2rEE.jpg",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/whats-new-with-the-desktop-interface-on-windows-11-2022-update",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "calendario,notificaciones",
+  "note": "recuadro rojo",
+  "sha256": "86b6f8bfa6c651321829f79844913e9ea99eb1889801c1115fa558a43bd0f769"
+ },
+ {
+  "file": "win11/light/notification-center.jpeg",
+  "size": [
+   849,
+   528
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/BdcNj7v8dyygMqWw5eWv44.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "notificaciones,systray",
+  "note": "recuadro rojo",
+  "sha256": "b3a996042472861467f3decc4e7789e8d84a8cb7f410e16ae46476a9b0a575de"
+ },
+ {
+  "file": "win11/light/toast.jpeg",
+  "size": [
+   831,
+   399
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/QxtG88ACGbVvjP2L6khNe4.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "notificación,systray",
+  "note": "",
+  "sha256": "afeff0866138ba3dde93d160e89a1dbf8612ebf46b521685e9610fec848b9048"
+ },
+ {
+  "file": "win11/light/desktop-menu.png",
+  "size": [
+   335,
+   375
+  ],
+  "url": "https://www.elevenforum.com/attachments/show_more_options-png.36487/",
+  "page": "https://www.elevenforum.com/t/add-choose-light-or-dark-mode-context-menu-in-windows-11.8316/post-199337",
+  "date": "2026-12-27",
+  "version": "Win11",
+  "mode": "claro",
+  "scale": 1.25,
+  "elements": "contextual",
+  "note": "125 %; marca de agua",
+  "sha256": "0914d7379c1ecfbba15cdc50d56891c3d335622c91419e2606ef1983f38b754b"
+ },
+ {
+  "file": "win11/light/winx.jpeg",
+  "size": [
+   835,
+   642
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/sijhSy7qYcSd9YWJPixLs3.jpg",
+  "page": "https://www.windowscentral.com/whats-new-taskbar-windows-11-version-22h2",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "contextual",
+  "note": "recuadro rojo",
+  "sha256": "f8597a579b37847dd253436e98fbc69b2f02c8f347a6ebb647a913e12eba1a40"
+ },
+ {
+  "file": "win11/light/windows.jpeg",
+  "size": [
+   1238,
+   767
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/9eitnvDJitu7rHWqG8xrfK.jpg",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/whats-new-with-the-desktop-interface-on-windows-11-2022-update",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "claro",
+  "scale": 1,
+  "elements": "ventana,barra",
+  "note": "",
+  "sha256": "3b9c78892d7cbf04724b4fb792673f1f3ad109c648689da7c8fabf10827176c5"
+ },
+ {
+  "file": "win11/dark/start.jpeg",
+  "size": [
+   600,
+   730
+  ],
+  "url": "https://www.elevenforum.com/attachments/all_apps_jump_lists-1-jpg.102653/",
+  "page": "https://www.elevenforum.com/t/open-jump-lists-in-windows-11.27192/",
+  "date": "2026-12-27",
+  "version": "Win11 23H2/24H2",
+  "mode": "oscuro",
+  "scale": null,
+  "elements": "inicio,barra",
+  "note": "reescalada a 600 px: solo color; marca de agua",
+  "sha256": "4a334cc122cb2ad6d0835135b93fe740f1bd65d6a92a905129ef54f950b2a0e3"
+ },
+ {
+  "file": "win11/dark/all-apps.jpeg",
+  "size": [
+   600,
+   733
+  ],
+  "url": "https://www.elevenforum.com/attachments/all_apps_jump_lists-2-jpg.102654/",
+  "page": "https://www.elevenforum.com/t/open-jump-lists-in-windows-11.27192/",
+  "date": "2026-12-27",
+  "version": "Win11 23H2/24H2",
+  "mode": "oscuro",
+  "scale": null,
+  "elements": "lista,contextual,barra",
+  "note": "reescalada: solo color; marca de agua",
+  "sha256": "ef37756eb2b5b5d9d85f788e8e18d420b104d9b2fbdb388488406b71be588879"
+ },
+ {
+  "file": "win11/dark/start-es.webp",
+  "size": [
+   624,
+   645
+  ],
+  "url": "https://www.elevenforum.com/attachments/1739379581635-webp.125180/",
+  "page": "https://www.elevenforum.com/t/enable-or-disable-recommended-tips-shortcuts-new-apps-and-more-on-start-menu-in-windows-11.14346/",
+  "date": "2026-12-27",
+  "version": "Win11 24H2 (menú anterior, en español)",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "inicio",
+  "note": "",
+  "sha256": "b201f3adbc74c9a44590321bd82524e93ae7f246cbb7bd5303e9ffcaf81dc6ca"
+ },
+ {
+  "file": "win11/dark/jumplist.jpeg",
+  "size": [
+   700,
+   689
+  ],
+  "url": "https://www.elevenforum.com/attachments/taskbar_jump_lists-jpg.102656/",
+  "page": "https://www.elevenforum.com/t/open-jump-lists-in-windows-11.27192/",
+  "date": "2026-12-27",
+  "version": "Win11 23H2/24H2",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "contextual,barra",
+  "note": "marca de agua",
+  "sha256": "7671fb35dbfc2ea995396e5937522da47ebc2ab83d6e3b811bd4a6ae9cc997c3"
+ },
+ {
+  "file": "win11/dark/quick-settings-21h2.jpeg",
+  "size": [
+   373,
+   683
+  ],
+  "url": "https://www.elevenforum.com/attachments/quick_settings_on_desktop-jpg.3036/",
+  "page": "https://www.elevenforum.com/t/open-quick-settings-in-windows-11.243",
+  "date": "2026-12-27",
+  "version": "Win11 21H2",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "ajustes rápidos,systray",
+  "note": "marca de agua",
+  "sha256": "f53ba6481e5216c85cd02f32522d0cc01fcbb5267254a86e7a4068571b76e64b"
+ },
+ {
+  "file": "win11/dark/quick-settings.webp",
+  "size": [
+   376,
+   459
+  ],
+  "url": "https://www.elevenforum.com/attachments/1734459351917-webp.119668/",
+  "page": "https://www.elevenforum.com/t/open-quick-settings-in-windows-11.243",
+  "date": "2026-12-27",
+  "version": "Win11 22H2",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "ajustes rápidos",
+  "note": "",
+  "sha256": "8702e89c463b93454bfd944068f146a55050aad67ba95d9a4b0d464e3e24b191"
+ },
+ {
+  "file": "win11/dark/notifications-calendar.webp",
+  "size": [
+   1000,
+   562
+  ],
+  "url": "https://www.elevenforum.com/attachments/notification_center-webp.147541/",
+  "page": "https://www.elevenforum.com/t/open-notification-center-in-windows-11.6444/latest",
+  "date": "2026-12-27",
+  "version": "Win11",
+  "mode": "oscuro",
+  "scale": null,
+  "elements": "notificaciones,calendario",
+  "note": "reescalada: solo color; marca de agua",
+  "sha256": "63eeb9f5dcf44da246e7b900e18529eec707abf97ae23e22b459b1b25d0189a2"
+ },
+ {
+  "file": "win11/dark/tray-overflow.png",
+  "size": [
+   406,
+   219
+  ],
+  "url": "https://www.elevenforum.com/attachments/hidden_icon_menu-on-png.23917/",
+  "page": "https://www.elevenforum.com/t/turn-on-or-off-hidden-icon-menu-on-taskbar-system-tray-in-windows-11.5132/post-100874",
+  "date": "2026-12-27",
+  "version": "Win11 (22572)",
+  "mode": "oscuro",
+  "scale": 1.25,
+  "elements": "systray,íconos ocultos",
+  "note": "125 %; anotada",
+  "sha256": "bdcb074f97fb23c3dc8a50f6482131cace3773bb50a6c24a80de892a8fdf5f67"
+ },
+ {
+  "file": "win11/dark/tray.png",
+  "size": [
+   324,
+   98
+  ],
+  "url": "https://www.elevenforum.com/attachments/drag-2-png.3600/",
+  "page": "https://www.elevenforum.com/t/hide-or-show-notification-icons-on-taskbar-system-tray-in-windows-11.415/post-294203",
+  "date": "2026-12-27",
+  "version": "Win11 21H2",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "systray",
+  "note": "",
+  "sha256": "2d056663c599287e62449cab480e9a5c1254ac71890177bd1935eb7fde99b72d"
+ },
+ {
+  "file": "win11/dark/window.png",
+  "size": [
+   1942,
+   1143
+  ],
+  "url": "https://cdn.mos.cms.futurecdn.net/WVRbcBdgsZGFaV5nJpsCH9.png",
+  "page": "https://www.windowscentral.com/software-apps/windows-11/its-2022-and-windows-11s-dark-mode-is-still-frustratingly-incomplete",
+  "date": "2026-12-27",
+  "version": "Win11",
+  "mode": "oscuro",
+  "scale": 1,
+  "elements": "ventana",
+  "note": "",
+  "sha256": "79bf5d49c184197858f649388ca885fe5a27afb21778330498176ea2ce1b9f7e"
+ },
+ {
+  "file": "winxp/luna/desktop_full.png",
+  "size": [
+   800,
+   600
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/desktop/full/winxppro.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "escritorio",
+  "note": "PNG sin pérdida",
+  "sha256": "b4dd336b826de9887894c818c1ee67e2e66dc3276facb0e4a690fda5f38ac8f2"
+ },
+ {
+  "file": "winxp/luna/appearance-1-1.png",
+  "size": [
+   404,
+   455
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/appearance/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "diálogo",
+  "note": "PNG sin pérdida",
+  "sha256": "d42827b8918c8a7c50d6d54a9bc2d12beccc4cab323bf4728d55d7b3c80abece"
+ },
+ {
+  "file": "winxp/luna/keyboard-1-1.png",
+  "size": [
+   404,
+   455
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/keyboard/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "diálogo",
+  "note": "PNG sin pérdida",
+  "sha256": "50b98eca5627554f425de40605675319d31284f7d4eb0ca21ea93e7062360e5f"
+ },
+ {
+  "file": "winxp/luna/menu-1-1.png",
+  "size": [
+   684,
+   513
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/menu/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "panel de control",
+  "note": "PNG sin pérdida",
+  "sha256": "cc4f01d23afbc0dbbd558632b78c206d18e3d8c8c5aac7227b28d8166373f3da"
+ },
+ {
+  "file": "winxp/luna/menu-1-2.png",
+  "size": [
+   684,
+   513
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/menu/winxppro-1-2.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "panel de control",
+  "note": "PNG sin pérdida",
+  "sha256": "ca83f4e5f51824e5a7b9eb8663551768d3c46b718d4c4cf9a8a5e180902fb75f"
+ },
+ {
+  "file": "winxp/luna/mouse-1-1.png",
+  "size": [
+   404,
+   455
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/mouse/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "diálogo",
+  "note": "PNG sin pérdida",
+  "sha256": "5ba87b784dcaae82468f1db8b1be49963368b9965923cd631db676f8c3a6d457"
+ },
+ {
+  "file": "winxp/luna/power-1-1.png",
+  "size": [
+   404,
+   455
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/power/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "diálogo",
+  "note": "PNG sin pérdida",
+  "sha256": "fea13c585e3f9200b62d6a93565c943befbb0c382b79d7d9bb60c0b869af6148"
+ },
+ {
+  "file": "winxp/luna/timedate-1-1.png",
+  "size": [
+   404,
+   348
+  ],
+  "url": "https://guidebookgallery.org/pics/gui/settings/timedate/winxppro-1-1.png",
+  "page": "https://guidebookgallery.org/screenshots/winxppro/",
+  "date": "2026-12-27",
+  "version": "Windows XP Professional",
+  "mode": "Luna azul",
+  "scale": 1,
+  "elements": "diálogo",
+  "note": "PNG sin pérdida",
+  "sha256": "5bf4d91b34b3c560127cb7e4aeff7d0e06877a1453ff0614ebfce292c0990697"
+ }
+]

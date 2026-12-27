@@ -1,0 +1,37 @@
+# Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
+# Cada valor viene de docs/visual-reference.md. "provisorio": mezclado con el fondo de
+# pantalla por la transparencia, o sin segunda captura que lo confirme.
+id = "win10"
+name = "Windows 10"
+version = "0.0.1"
+
+[taskbar]
+height = 40
+button_width = 48
+alignment = "left"
+indicator = { style = "bar", width = 40, height = 2 }
+
+[start_menu]
+layout = "tiles"
+width = 648
+height = 640
+row_height = 36
+icon_size = 32
+tile = { small = 48, medium = 100, wide = 204, gap = 4 }
+
+[action_center]
+width = 396
+tile = { width = 88, height = 64, gap = 4 }
+
+[notification]
+width = 364
+
+[colors.dark]
+accent = "#0063b1"
+search_background = "#2e2e2e"
+search_header = "#232323"
+taskbar_background = "#222322"          # provisorio
+action_center_tile = "#574e47"          # provisorio
+
+[colors.light]
+taskbar_background = "#dadddc"          # provisorio
