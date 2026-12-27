@@ -372,6 +372,7 @@ impl App {
             let here = pointer_on(surface.wl_surface());
             self.model.images.set_scale(surface.scale());
             let mut ctx = self.model.ctx();
+            ctx.pointer = here;
             let node = match &popup.content {
                 Content::Start => self.start.view(size, &mut ctx, &mut self.fonts),
                 Content::Run(run) => run.view(&mut ctx, &mut self.fonts),

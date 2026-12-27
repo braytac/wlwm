@@ -23,6 +23,7 @@ use crate::common::{BTN_LEFT, Events, Server, TestClient};
 
 const SUPER: u32 = 125;
 const ALT: u32 = 56;
+const TAB: u32 = 15;
 const UP: u32 = 103;
 const KEY_Q: u32 = 16;
 const F4: u32 = 62;
@@ -41,14 +42,23 @@ pub struct ShellEvents {
     layer_size: (u32, u32),
 }
 
-fn panel(
+pub fn panel(
     client: &mut TestClient,
+    height: u32,
+    keyboard: KeyboardInteractivity,
+) -> (WlSurface, ZwlrLayerSurfaceV1) {
+    panel_on(client, Layer::Top, height, keyboard)
+}
+
+fn panel_on(
+    client: &mut TestClient,
+    layer: Layer,
     height: u32,
     keyboard: KeyboardInteractivity,
 ) -> (WlSurface, ZwlrLayerSurfaceV1) {
     let shell: ZwlrLayerShellV1 = client.globals.bind(&client.handle, 1..=4, ()).unwrap();
     let surface = client.compositor.create_surface(&client.handle, ());
-    let panel = shell.get_layer_surface(&surface, None, Layer::Top, "prueba".into(), &client.handle, ());
+    let panel = shell.get_layer_surface(&surface, None, layer, "prueba".into(), &client.handle, ());
     panel.set_anchor(Anchor::Bottom | Anchor::Left | Anchor::Right);
     panel.set_size(0, height);
     panel.set_exclusive_zone(height as i32);
@@ -124,6 +134,39 @@ fn panels_can_take_the_keyboard() {
     let content = server.windows()[0];
     server.click(BTN_LEFT, (content.loc.x + 5, content.loc.y + 5));
     client.wait(|events| events.has_keyboard);
+}
+
+#[test]
+fn the_desktop_takes_the_focus_from_windows() {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    client.open_window(true, 400, 300);
+    client.wait(|events| events.has_keyboard);
+    let mut bar = TestClient::new(&server);
+    let _manager: Manager = bar.globals.bind(&bar.handle, 1..=3, ()).unwrap();
+    let activated = |bar: &TestClient| {
+        let (_, info) = bar.events.shell.toplevels.values().next().unwrap();
+        info.states.contains(&(handle::State::Activated as u32))
+    };
+    bar.wait(|events| !events.shell.toplevels.is_empty());
+    assert!(activated(&bar));
+
+    let mut desktop = TestClient::new(&server);
+    panel_on(&mut desktop, Layer::Bottom, 100, KeyboardInteractivity::OnDemand);
+    server.click(BTN_LEFT, (600, 750));
+    desktop.wait(|events| events.has_keyboard);
+    bar.sync();
+    assert!(!activated(&bar), "la barra no la muestra en uso");
+
+    // Los atajos de ventanas no actúan y Alt+Tab vuelve a la última.
+    server.shortcut(&[SUPER, UP]);
+    assert_eq!(server.all()[0].layout, Layout::Floating);
+    client.sync();
+    assert!(!client.events.has_keyboard);
+    server.shortcut(&[ALT, TAB]);
+    client.wait(|events| events.has_keyboard);
+    bar.sync();
+    assert!(activated(&bar));
 }
 
 #[test]

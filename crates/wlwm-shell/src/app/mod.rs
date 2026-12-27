@@ -81,6 +81,7 @@ impl Model {
             images: &mut self.images,
             user: &self.user,
             now: Timestamp::now().as_second(),
+            pointer: None,
         }
     }
 }

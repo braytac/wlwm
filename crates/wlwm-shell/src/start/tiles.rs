@@ -275,7 +275,13 @@ impl Tiles {
             (0.0, 0.0),
             sized(Node::scroll(list, self.list_offset), width, view),
         )];
-        layers.extend(scrollbar(self.list_offset, view, total, width, ctx));
+        layers.extend(scrollbar(
+            self.list_offset,
+            view,
+            total,
+            (self.options.rail_width as f32, width),
+            ctx,
+        ));
         area(width, view, layers)
     }
 
@@ -383,7 +389,13 @@ impl Tiles {
             (0.0, 0.0),
             sized(Node::scroll(content, self.tiles_offset), view, height as f32),
         )];
-        layers.extend(scrollbar(self.tiles_offset, height as f32, total, view, ctx));
+        layers.extend(scrollbar(
+            self.tiles_offset,
+            height as f32,
+            total,
+            (self.options.tiles_left as f32, view),
+            ctx,
+        ));
         area(view, height as f32, layers)
     }
 
@@ -1022,9 +1034,17 @@ fn rail_items(ctx: &Ctx) -> Vec<(Symbol, String, Msg)> {
     items
 }
 
-/// Marca fina de por dónde va la vista. No aparece si entra todo.
-fn scrollbar(offset: f32, view: f32, total: f32, width: f32, ctx: &Ctx) -> Option<((f32, f32), Node<Msg>)> {
-    if total <= view || view <= 0.0 {
+/// Marca fina de por dónde va la vista, que empieza en `left`. No aparece si entra todo ni
+/// si el puntero está en otro lado.
+fn scrollbar(
+    offset: f32,
+    view: f32,
+    total: f32,
+    (left, width): (f32, f32),
+    ctx: &Ctx,
+) -> Option<((f32, f32), Node<Msg>)> {
+    let here = |(x, _): (f64, f64)| (left..left + width).contains(&(x as f32));
+    if total <= view || view <= 0.0 || !ctx.pointer.is_some_and(here) {
         return None;
     }
     let length = (view * view / total).max(24.0);
@@ -1230,6 +1250,7 @@ mod tests {
                 images: &mut self.images,
                 user: &self.user,
                 now: 0,
+                pointer: None,
             }
         }
     }

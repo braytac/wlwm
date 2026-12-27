@@ -646,6 +646,17 @@ impl Wlwm {
         self.window_for(root.as_ref().unwrap_or(&surface))
     }
 
+    /// Ventana que se está usando: ninguna si el último clic fue en el escritorio.
+    ///
+    /// Sigue siendo la misma mientras un panel, como el menú inicio, tiene el teclado.
+    pub(crate) fn in_use(&self) -> Option<&Window> {
+        let on_desktop = self
+            .focused_layer
+            .as_ref()
+            .is_some_and(|layer| matches!(layer.layer(), Layer::Background | Layer::Bottom));
+        self.active.as_ref().filter(|_| !on_desktop)
+    }
+
     /// Da el teclado a quien le corresponde: un panel que lo exige, uno que lo pidió, o la
     /// ventana activa.
     pub(crate) fn refresh_keyboard_focus(&mut self) {

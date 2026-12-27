@@ -88,6 +88,8 @@ pub struct Ctx<'a> {
     pub user: &'a User,
     /// Segundos desde 1970.
     pub now: i64,
+    /// Puntero, si está sobre el panel que se dibuja.
+    pub pointer: Option<(f64, f64)>,
 }
 
 impl Ctx<'_> {

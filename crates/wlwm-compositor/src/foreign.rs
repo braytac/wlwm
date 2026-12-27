@@ -71,7 +71,7 @@ fn snapshot(state: &Wlwm, window: &Window) -> Snapshot {
     let states = [
         (handle::State::Maximized, layout == Layout::Maximized),
         (handle::State::Minimized, data(window).minimized.get()),
-        (handle::State::Activated, state.active.as_ref() == Some(window)),
+        (handle::State::Activated, state.in_use() == Some(window)),
         (handle::State::Fullscreen, layout == Layout::Fullscreen),
     ];
     Snapshot {

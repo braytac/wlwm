@@ -8,7 +8,12 @@ use std::{
 
 use wlwm_ipc::{Command, Decoder, Event, MAX_LINE, Request, encode};
 
-use crate::common::Server;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
+
+use crate::{
+    common::{BTN_LEFT, Server, TestClient},
+    shell::panel,
+};
 
 const ESC: u32 = 1;
 const KEY_3: u32 = 4;
@@ -129,4 +134,27 @@ fn a_bad_program_does_not_affect_the_others() {
         });
         good.commands(100);
     }
+}
+
+#[test]
+fn clicks_outside_a_panel_are_announced() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    // Sin un panel con el teclado no hay nada que cerrar.
+    server.click(BTN_LEFT, (600, 100));
+
+    let mut menu = TestClient::new(&server);
+    panel(&mut menu, 100, KeyboardInteractivity::Exclusive);
+    menu.wait(|events| events.has_keyboard);
+    server.click(BTN_LEFT, (600, 750));
+    server.shortcut(&[SUPER]);
+    assert!(matches!(
+        shell.next().as_slice(),
+        [Event::Shell {
+            command: Command::StartMenu,
+            ..
+        }]
+    ));
+    server.click(BTN_LEFT, (600, 100));
+    assert!(matches!(shell.next().as_slice(), [Event::ClickedOutside]));
 }

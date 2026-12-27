@@ -185,7 +185,7 @@ impl Wlwm {
             Command::AdminMenu => self.shell_command(ShellCommand::AdminMenu),
             Command::TaskbarItem(index) => self.shell_command(ShellCommand::TaskbarItem(index)),
             action => {
-                if let Some(window) = self.active.clone() {
+                if let Some(window) = self.in_use().cloned() {
                     self.run_on_window(&window, action);
                 }
             }

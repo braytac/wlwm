@@ -230,7 +230,7 @@ impl Wlwm {
             let count = windows.len();
             let mut overview = Overview::new(Kind::Switcher, output, windows);
             // Sin ventana activa, la primera es la última que se usó.
-            overview.selected = match (self.active.is_some(), forward) {
+            overview.selected = match (self.in_use().is_some(), forward) {
                 (true, true) => 1 % count,
                 (false, true) => 0,
                 (_, false) => count - 1,
@@ -356,7 +356,8 @@ impl Wlwm {
                 area.loc.y += strip;
                 area.size.h = (usable.size.h - strip).max(1);
                 overview.cards = arrange(sizes, inset(area, 2 * metrics.margin, metrics.margin), &metrics);
-                overview.panel = screen;
+                // La barra de tareas queda a la vista.
+                overview.panel = usable;
 
                 // Los escritorios, con la forma del monitor.
                 let count = self.desktop_count as i32;
