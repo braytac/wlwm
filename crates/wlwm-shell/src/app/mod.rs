@@ -7,6 +7,7 @@ mod panels;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
+    sync::mpsc::Sender,
     time::Duration,
 };
 
@@ -45,6 +46,7 @@ use self::{
 };
 use crate::{
     catalog::Catalog,
+    gtk,
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
@@ -127,6 +129,8 @@ struct App {
     /// De atrás hacia adelante.
     popups: Vec<Popup>,
     start: Box<dyn StartMenuLayout>,
+    /// Hilo que cambia el aspecto de los programas GTK.
+    gtk: Option<Sender<gtk::Request>>,
     hovering: Hovering,
 }
 
@@ -192,6 +196,9 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             recent: Vec::new(),
         },
         config,
+        gtk: store_path
+            .as_deref()
+            .map(|path| gtk::start(dirs.clone(), gtk::backup_path(path))),
         worker: worker::start(dirs, store_path, responses),
         ipc: None,
         suggest,
@@ -211,6 +218,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
+    app.dress_programs();
     app.scan();
     event_loop
         .run(None, &mut app, App::draw)
@@ -255,7 +263,7 @@ fn receive<T: 'static>(
 
 fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watcher> {
     let (sender, receiver) = channel::channel();
-    let watcher = wlwm_config::watch(&path, move || {
+    let watcher = wlwm_config::watch(&path, &wlwm_theme::folders(), move || {
         // Solo falla si el programa ya está cerrando.
         let _ = sender.send(());
     })
@@ -441,28 +449,51 @@ impl App {
     }
 
     fn configure(&mut self, config: Config) {
-        if config == self.config {
+        // Pudo cambiar el archivo de la skin y no este.
+        let loaded = load_skin(&config).filter(|(skin, _)| *skin != self.model.skin);
+        if config == self.config && loaded.is_none() {
             return;
         }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
-        let looks = |config: &Config| (config.appearance.clone(), config.taskbar.alignment);
-        if looks(&old) != looks(&self.config)
-            && let Some((skin, start)) = load_skin(&self.config)
-        {
+        let dressed = loaded.is_some();
+        if let Some((skin, start)) = loaded {
             self.fonts.set_theme(&skin.fonts);
             self.model.skin = skin;
             self.start = start;
             self.model.images.clear();
             self.scan();
         }
-        if old.appearance != self.config.appearance || old.taskbar != self.config.taskbar {
+        if dressed || old.appearance != self.config.appearance {
+            self.dress_programs();
+        }
+        if dressed || old.taskbar != self.config.taskbar {
             // Puede haber cambiado el alto o el lugar que reservan.
             self.bars.clear();
         }
         self.sync_bars();
         self.redraw_all();
+    }
+
+    /// Lleva la skin a los programas GTK, o les devuelve el aspecto que tenían.
+    fn dress_programs(&self) {
+        let Some(gtk) = &self.gtk else {
+            return;
+        };
+        let skin = &self.model.skin;
+        let request = if self.config.appearance.gtk {
+            gtk::Request::Apply(gtk::Look {
+                themes: skin.themes.clone(),
+                fonts: skin.fonts.clone(),
+                dark: self.config.appearance.mode == ColorMode::Dark,
+            })
+        } else {
+            gtk::Request::Restore
+        };
+        if gtk.send(request).is_err() {
+            error!("el hilo que cambia los programas GTK terminó");
+        }
     }
 
     fn respond(&mut self, response: Response) {

@@ -143,7 +143,11 @@ pub fn load(path: &Path) -> io::Result<Option<Store>> {
 
 /// Escribe en un temporal y lo renombra: un corte de luz no deja un archivo a medias.
 pub fn save(path: &Path, store: &Store) -> io::Result<()> {
-    let text = toml::to_string(store).map_err(io::Error::other)?;
+    write(path, &toml::to_string(store).map_err(io::Error::other)?)
+}
+
+/// Escribe el archivo entero o nada: si algo falla queda el anterior.
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(folder)?;
     let mut name = path.file_name().unwrap_or(OsStr::new("shell.toml")).to_owned();

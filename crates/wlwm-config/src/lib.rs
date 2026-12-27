@@ -68,6 +68,8 @@ pub struct Appearance {
     /// Carpeta de la skin, por ejemplo `win10`.
     pub skin: String,
     pub mode: ColorMode,
+    /// Cambia también el tema, los íconos, el cursor y la fuente de los programas GTK.
+    pub gtk: bool,
 }
 
 impl Default for Appearance {
@@ -75,6 +77,7 @@ impl Default for Appearance {
         Self {
             skin: "win10".into(),
             mode: ColorMode::Light,
+            gtk: true,
         }
     }
 }

@@ -13,6 +13,7 @@ pub mod locale;
 pub mod matching;
 pub mod mime;
 pub mod recent;
+pub mod themes;
 
 use std::{fs, io, io::Read, path::Path};
 
