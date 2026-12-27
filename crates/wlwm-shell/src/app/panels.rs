@@ -334,7 +334,11 @@ impl App {
     /// Dibuja lo que cambió, si el compositor está listo.
     pub fn draw(&mut self) {
         self.hide_bars();
-        let start_open = self.start_size().is_some();
+        let start_on = self
+            .popups
+            .iter()
+            .find(|popup| matches!(popup.content, Content::Start))
+            .map(|popup| popup.output.clone());
         let pointer = self.input.pointer_at.clone();
         let pointer_on = |surface: &WlSurface| {
             let (over, at) = pointer.as_ref()?;
@@ -353,7 +357,7 @@ impl App {
             let state = bar::State {
                 tasks: &self.tasks,
                 clock: &self.clock,
-                start_open,
+                start_open: start_on.as_ref() == Some(&bar.output),
                 config: &self.config.taskbar,
                 dragged: dragged.filter(|_| here.is_some()),
             };

@@ -96,7 +96,7 @@ válida y se avisa con archivo, línea y campo.
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: medidos 153 MB en la Fase 3 sin GPU, 48 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
+| Memoria de 120 MB PSS: medidos 166 MB en la Fase 4 sin GPU, 47 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |

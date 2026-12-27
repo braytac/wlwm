@@ -164,19 +164,19 @@ impl Tiles {
         let rows = rows(ctx).len() as f32 * row;
         let most = (rows - self.list_height(height)).max(0.0);
         self.list_offset = self.list_offset.clamp(0.0, most);
-        let (_, _, tiles) = self.place(width, &ctx.store.groups);
+        let (_, _, tiles) = self.place(width, ctx);
         self.tiles_offset = self.tiles_offset.clamp(0.0, (tiles - height as f32).max(0.0));
     }
 
     /// Ubica los mosaicos y los encabezados. Devuelve también el alto que ocupan.
-    fn place(&self, width: i32, groups: &[Group]) -> (Vec<Placed>, Vec<Rect>, f32) {
+    fn place(&self, width: i32, ctx: &Ctx) -> (Vec<Placed>, Vec<Rect>, f32) {
         let options = &self.options;
         let pitch = self.group_width() + options.group_gap;
         let columns = ((width - options.tiles_left) / pitch.max(1)).max(1) as usize;
         let mut bottoms = vec![options.tiles_top; columns];
         let (mut tiles, mut headers) = (Vec::new(), Vec::new());
         let cell = options.tile.small + options.tile.gap;
-        for (group, content) in groups.iter().enumerate() {
+        for (group, content) in ctx.store.groups.iter().enumerate() {
             // Va en la columna más corta, y entre iguales en la primera.
             let column = (0..columns).min_by_key(|column| bottoms[*column]).unwrap_or(0);
             let (x, y) = (column as i32 * pitch, bottoms[column]);
@@ -187,10 +187,13 @@ impl Tiles {
                 options.group_header as f32,
             ));
             let top = y + options.group_header;
-            let sizes: Vec<_> = content.tiles.iter().map(|tile| tile.size).collect();
+            // Los de programas que ya no están conservan su lugar por si vuelven, como al actualizar.
+            let installed = |index: &usize| ctx.catalog.apps.get(&content.tiles[*index].app).is_some();
+            let shown: Vec<usize> = (0..content.tiles.len()).filter(installed).collect();
+            let sizes: Vec<_> = shown.iter().map(|index| content.tiles[*index].size).collect();
             let mut rows = 0;
-            for (tile, (left, row)) in pack(&sizes).into_iter().enumerate() {
-                let (width, height) = self.tile_size(sizes[tile]);
+            for ((tile, size), (left, row)) in shown.into_iter().zip(&sizes).zip(pack(&sizes)) {
+                let (width, height) = self.tile_size(*size);
                 let rect = Rect::new(
                     (x + left as i32 * cell) as f32,
                     (top + row as i32 * cell) as f32,
@@ -198,7 +201,7 @@ impl Tiles {
                     height as f32,
                 );
                 tiles.push(Placed { group, tile, rect });
-                rows = rows.max(row + span(sizes[tile]).1);
+                rows = rows.max(row + span(*size).1);
             }
             bottoms[column] = top + (rows as i32 * cell - options.tile.gap).max(0);
         }
@@ -333,7 +336,7 @@ impl Tiles {
     fn view_tiles(&self, (width, height): (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
         let colors = ctx.skin.colors;
         let store = ctx.store;
-        let (tiles, headers, total) = self.place(width, &store.groups);
+        let (tiles, headers, total) = self.place(width, ctx);
         let pointer = ctx.pointer.map(|(x, y)| {
             let left = f64::from(self.options.tiles_left);
             (x - left, y + f64::from(self.tiles_offset))
@@ -661,7 +664,7 @@ impl Tiles {
                 into_view(&mut self.list_offset, top, top + row, view);
             }
             Focus::Tile(index) => {
-                let (tiles, ..) = self.place(size.0, &ctx.store.groups);
+                let (tiles, ..) = self.place(size.0, ctx);
                 if let Some(Placed { rect, .. }) = tiles.get(index) {
                     let margin = self.options.group_header as f32;
                     let (top, bottom) = (rect.y - margin, rect.y + rect.height + 8.0);
@@ -675,7 +678,7 @@ impl Tiles {
 
     fn move_focus(&mut self, key: Key, size: (i32, i32), ctx: &Ctx) {
         let rows = rows(ctx);
-        let (tiles, ..) = self.place(size.0, &ctx.store.groups);
+        let (tiles, ..) = self.place(size.0, ctx);
         let rail = rail_items(ctx).len() + 1;
         let is_app = |index: &usize| matches!(rows.get(*index), Some(Row::App(_)));
         let first_row = (0..rows.len()).find(is_app).map_or(Focus::None, Focus::Row);
@@ -734,7 +737,7 @@ impl Tiles {
                 _ => None,
             },
             Focus::Tile(index) => {
-                let (tiles, ..) = self.place(size.0, &ctx.store.groups);
+                let (tiles, ..) = self.place(size.0, ctx);
                 let placed = tiles.get(index)?;
                 let tile = ctx.store.groups.get(placed.group)?.tiles.get(placed.tile)?;
                 Some(launch(&tile.app))
@@ -950,7 +953,7 @@ impl StartMenuLayout for Tiles {
             drag.to = to;
             return true;
         }
-        let (tiles, ..) = self.place(size.0, &ctx.store.groups);
+        let (tiles, ..) = self.place(size.0, ctx);
         let Some(placed) = tiles.iter().find(|placed| placed.rect.contains(from)) else {
             return false;
         };
@@ -967,7 +970,7 @@ impl StartMenuLayout for Tiles {
         let Some(drag) = self.drag.take() else {
             return Outcome::Nothing;
         };
-        let (tiles, headers, _) = self.place(size.0, &ctx.store.groups);
+        let (tiles, headers, _) = self.place(size.0, ctx);
         let mut store = ctx.store.clone();
         let target = target(&tiles, &headers, (drag.group, drag.tile), drag.to);
         move_tile(&mut store.groups, (drag.group, drag.tile), target);
@@ -1378,10 +1381,13 @@ mod tests {
     #[test]
     fn removed_apps_do_not_break_the_tiles() {
         let mut fixture = Fixture::new();
-        fixture.store.groups[0].tiles.push(Tile {
-            app: "borrada.desktop".into(),
-            size: TileSize::Wide,
-        });
+        fixture.store.groups[0].tiles.insert(
+            0,
+            Tile {
+                app: "borrada.desktop".into(),
+                size: TileSize::Wide,
+            },
+        );
         let mut menu = tiles(&fixture);
         let mut fonts = Fonts::new(&fixture.skin.fonts);
         let node = menu.view(SIZE, &mut fixture.ctx(), &mut fonts);
