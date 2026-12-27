@@ -5,6 +5,9 @@ use crate::{
     entry::{Entry, Kind},
 };
 
+/// Si un programa, por su ID sin extensión y su contenido, es el buscado.
+type Test<'a> = dyn Fn(&str, &Entry) -> bool + 'a;
+
 /// ID del `.desktop` de la ventana que se identifica como `app_id`.
 pub fn find(app_id: &str, apps: &Apps) -> Option<String> {
     if app_id.is_empty() {
@@ -18,7 +21,7 @@ pub fn find(app_id: &str, apps: &Apps) -> Option<String> {
     let stem = |id: &str| id.strip_suffix(".desktop").unwrap_or(id).to_owned();
     let last = |id: &str| stem(id).rsplit('.').next().unwrap_or_default().to_owned();
     // De la coincidencia más firme a la más débil.
-    let tests: [&dyn Fn(&str, &Entry) -> bool; 5] = [
+    let tests: [&Test; 5] = [
         &|_, entry| entry.startup_wm_class.as_deref() == Some(app_id),
         &|id, entry| same(&stem(id)) || entry.startup_wm_class.as_deref().is_some_and(same),
         &|id, _| same(&last(id)),

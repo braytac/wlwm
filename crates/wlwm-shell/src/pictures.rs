@@ -134,7 +134,9 @@ impl Stage {
         // `wl_shm` lleva los canales al revés.
         let pixels: Vec<u8> = canvas
             .data()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| [p[2], p[1], p[0], p[3]])
             .collect();
         compare(name, size, &pixels);
@@ -154,8 +156,10 @@ fn compare(name: &str, (width, height): (i32, i32), pixels: &[u8]) {
     assert_eq!(saved.dimensions(), size, "{name}");
     let wrong = saved
         .as_raw()
-        .chunks_exact(4)
-        .zip(pixels.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(pixels.as_chunks::<4>().0.iter())
         .position(|(a, b)| a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > TOLERANCE));
     if let Some(index) = wrong {
         let actual = std::env::temp_dir().join(format!("wlwm-{name}.png"));

@@ -42,6 +42,9 @@ pub struct Card {
     pub image: Rect,
 }
 
+/// Tamaños de las ventanas, monitor y cantidad de escritorios.
+type Layout = (Vec<(i32, i32)>, Rect, usize);
+
 pub struct Overview {
     pub kind: Kind,
     pub output: Output,
@@ -57,7 +60,7 @@ pub struct Overview {
     /// Textos ya dibujados, uno por tarjeta y por escritorio.
     pub titles: Vec<Option<Title>>,
     /// De qué dependen los lugares.
-    placed: Option<(Vec<(i32, i32)>, Rect, usize)>,
+    placed: Option<Layout>,
 }
 
 pub struct Title {
