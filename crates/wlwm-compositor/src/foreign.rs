@@ -253,7 +253,7 @@ impl Dispatch2<Handle, Wlwm> for HandleData {
             return;
         };
         match request {
-            handle::Request::SetMaximized if window::shape(&window).maximizable => {
+            handle::Request::SetMaximized if state.shape(&window).maximizable => {
                 state.set_layout(&window, Layout::Maximized, None);
             }
             handle::Request::UnsetMaximized if data(&window).layout.get() == Layout::Maximized => {

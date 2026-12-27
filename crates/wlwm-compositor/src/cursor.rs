@@ -3,9 +3,12 @@
 use std::{collections::HashMap, fs, path::Path};
 
 use smithay::{
-    backend::renderer::{
-        element::Kind,
-        gles::{GlesError, GlesRenderer},
+    backend::{
+        allocator::Fourcc,
+        renderer::{
+            element::Kind,
+            gles::{GlesError, GlesRenderer},
+        },
     },
     input::pointer::CursorIcon,
     utils::{Physical, Point},
@@ -113,7 +116,12 @@ impl Pixels {
             to[..from.len()].copy_from_slice(from);
         }
         Image {
-            picture: Picture::new(&padded, (width as i32, height as i32), size.into()),
+            picture: Picture::new(
+                &padded,
+                Fourcc::Abgr8888,
+                (width as i32, height as i32),
+                size.into(),
+            ),
             hotspot: (f64::from(self.hotspot.0), f64::from(self.hotspot.1)).into(),
         }
     }

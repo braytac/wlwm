@@ -19,7 +19,6 @@ mod paint;
 mod protocols;
 mod render;
 mod state;
-mod theme;
 mod window;
 #[cfg(feature = "dev-winit")]
 pub mod winit;

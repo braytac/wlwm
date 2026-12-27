@@ -23,6 +23,26 @@ pub struct Watcher {
 /// Vigila la carpeta y no el archivo, porque muchos editores lo reemplazan por uno nuevo. Si es
 /// un enlace, también la carpeta del archivo real. Crea la carpeta si no existe.
 pub fn watch(path: &Path, changed: impl Fn() + Send + 'static) -> notify::Result<Watcher> {
+    let real = fs::canonicalize(path).ok();
+    let mut folders: Vec<_> = [Some(path), real.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(Path::parent)
+        .collect();
+    folders.dedup();
+    for folder in &folders {
+        fs::create_dir_all(folder)?;
+    }
+    watch_folders(&folders, QUIET, changed)
+}
+
+/// Llama a `changed` desde otro hilo cuando cambia algo de `folders`, sin sus subcarpetas, y
+/// pasa `quiet` sin que cambie nada más.
+pub fn watch_folders(
+    folders: &[&Path],
+    quiet: Duration,
+    changed: impl Fn() + Send + 'static,
+) -> notify::Result<Watcher> {
     let (sender, receiver) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
         // Leer el archivo también genera eventos.
@@ -32,22 +52,14 @@ pub fn watch(path: &Path, changed: impl Fn() + Send + 'static) -> notify::Result
         }
     })?;
 
-    let real = fs::canonicalize(path).ok();
-    let mut folders: Vec<_> = [Some(path), real.as_deref()]
-        .into_iter()
-        .flatten()
-        .filter_map(Path::parent)
-        .collect();
-    folders.dedup();
     for folder in folders {
-        fs::create_dir_all(folder)?;
         watcher.watch(folder, RecursiveMode::NonRecursive)?;
     }
 
     thread::spawn(move || {
         while receiver.recv().is_ok() {
             loop {
-                match receiver.recv_timeout(QUIET) {
+                match receiver.recv_timeout(quiet) {
                     Ok(()) => {}
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => return,

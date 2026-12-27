@@ -1,7 +1,7 @@
 # Arquitectura
 
-Estado: las Fases 1 y 2 están implementadas en `crates/wlwm-compositor` y `crates/wlwm-config`.
-El resto es diseño.
+Estado: las Fases 1 a 3 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
+`wlwm-ui`, `wlwm-xdg` y `wlwm-desktop`. El resto es diseño.
 
 ## Procesos
 
@@ -27,7 +27,7 @@ wlwm-config   wlwm-xdg   wlwm-theme   wlwm-ipc      sin Wayland, se prueban solo
         ┌─────────────┼──────────────┐
    wlwm-shell    wlwm-desktop   wlwm-control
 
-wlwm-compositor  →  smithay, wlwm-config, wlwm-theme, wlwm-ipc
+wlwm-compositor  →  smithay, wlwm-config, wlwm-theme, wlwm-ipc, wlwm-ui sin SCTK
 wlwm-ctl         →  wlwm-ipc
 wlwm-session     →  wlwm-config, wlwm-ipc
 ```
@@ -95,7 +95,7 @@ válida y se avisa con archivo, línea y campo.
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: cosmic-text y las cachés de íconos pesan | medir desde la Fase 3, no al final; límites en cachés |
+| Memoria de 120 MB PSS: medidos 153 MB en la Fase 3 sin GPU, 48 de ellos de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
@@ -128,3 +128,19 @@ Se acepta si:
   las ventanas.
 - Un archivo de configuración inválido no impide arrancar.
 - `fmt`, `clippy` y `test` pasan, sin crates de X11 en la compilación para pantalla real.
+
+## Plan y criterios de la Fase 3
+
+Plan: skins, interfaz propia, aplicaciones e íconos según las normas de freedesktop, y escritorio.
+
+Se acepta si:
+
+- Cambiar un color en `skin.toml` cambia el marco sin tocar código, y una skin inválida no impide
+  arrancar.
+- Una skin puede heredar de otra; un ciclo de herencia da un error claro.
+- Un `.desktop` defectuoso se omite y ningún comando pasa por una shell.
+- El fondo y los íconos se ven a la escala de su monitor, y crear o borrar un archivo actualiza el
+  escritorio.
+- Con doble clic se abre una carpeta en pcmanfm y un archivo en su programa.
+- En reposo no usa CPU, y se mide la memoria de compositor y escritorio juntos.
+- `fmt`, `clippy` y `test` pasan.

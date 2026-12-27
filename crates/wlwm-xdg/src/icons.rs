@@ -1,0 +1,353 @@
+//! Búsqueda de íconos según la Icon Theme Specification.
+
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+};
+
+use crate::{
+    dirs::Dirs,
+    ini::{Group, Ini},
+    read_text,
+};
+
+const MAX_INDEX: u64 = 4 << 20;
+/// Tema en el que las aplicaciones instalan su ícono.
+const FALLBACK: &str = "hicolor";
+const EXTENSIONS: [&str; 2] = ["png", "svg"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sizing {
+    Fixed,
+    Scalable { min: u32, max: u32 },
+    Threshold(u32),
+}
+
+/// Subcarpeta de un tema con íconos de un tamaño.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Folder {
+    path: String,
+    size: u32,
+    scale: u32,
+    sizing: Sizing,
+}
+
+impl Folder {
+    fn new(path: &str, group: &Group) -> Option<Self> {
+        let number = |key: &str| group.get(key).and_then(|value| value.parse::<u32>().ok());
+        let size = number("Size").filter(|size| *size > 0)?;
+        let sizing = match group.get("Type").map(String::as_str) {
+            Some("Fixed") => Sizing::Fixed,
+            Some("Scalable") => Sizing::Scalable {
+                min: number("MinSize").unwrap_or(size),
+                max: number("MaxSize").unwrap_or(size),
+            },
+            _ => Sizing::Threshold(number("Threshold").unwrap_or(2)),
+        };
+        Some(Self {
+            path: path.to_owned(),
+            size,
+            scale: number("Scale").unwrap_or(1).max(1),
+            sizing,
+        })
+    }
+
+    /// Píxeles que hay entre lo que ofrece la carpeta y lo pedido. Cero: sirve tal cual.
+    fn distance(&self, size: u32, scale: u32) -> u32 {
+        let wanted = size.saturating_mul(scale);
+        let (min, max) = match self.sizing {
+            Sizing::Fixed => (self.size, self.size),
+            Sizing::Scalable { min, max } => (min, max),
+            Sizing::Threshold(margin) => (self.size.saturating_sub(margin), self.size.saturating_add(margin)),
+        };
+        let (min, max) = (min.saturating_mul(self.scale), max.saturating_mul(self.scale));
+        if wanted < min {
+            min - wanted
+        } else {
+            wanted.saturating_sub(max)
+        }
+    }
+}
+
+struct Theme {
+    /// Carpetas en las que está instalado; puede haber parte en la del usuario.
+    roots: Vec<PathBuf>,
+    folders: Vec<Folder>,
+}
+
+/// Temas de íconos instalados, con lo ya buscado en memoria.
+pub struct Icons {
+    bases: Vec<PathBuf>,
+    pixmaps: Vec<PathBuf>,
+    /// Tema elegido, sus padres y `hicolor`.
+    themes: Vec<Theme>,
+    /// Archivos de cada carpeta leída.
+    listed: HashMap<PathBuf, HashSet<String>>,
+    found: HashMap<(String, u32, u32), Option<PathBuf>>,
+}
+
+impl Icons {
+    /// Usa el primer tema de `preferred` que esté instalado.
+    pub fn new(dirs: &Dirs, preferred: &[String]) -> Self {
+        let mut bases = vec![dirs.home.join(".icons")];
+        bases.extend(dirs.data.iter().map(|folder| folder.join("icons")));
+        let mut pixmaps: Vec<_> = dirs.data.iter().map(|folder| folder.join("pixmaps")).collect();
+        pixmaps.push("/usr/share/pixmaps".into());
+        let mut icons = Self {
+            bases,
+            pixmaps,
+            themes: Vec::new(),
+            listed: HashMap::new(),
+            found: HashMap::new(),
+        };
+        let mut seen = HashSet::new();
+        for name in preferred {
+            icons.add_theme(name, &mut seen);
+            if !icons.themes.is_empty() {
+                break;
+            }
+        }
+        icons.add_theme(FALLBACK, &mut seen);
+        icons
+    }
+
+    /// Suma un tema y después a sus padres, en el orden en que los declara.
+    fn add_theme(&mut self, name: &str, seen: &mut HashSet<String>) {
+        // El nombre viene de un archivo y termina en una ruta.
+        if name.is_empty() || name.contains('/') || name.starts_with('.') || !seen.insert(name.to_owned()) {
+            return;
+        }
+        let roots: Vec<_> = self
+            .bases
+            .iter()
+            .map(|base| base.join(name))
+            .filter(|root| root.is_dir())
+            .collect();
+        let index = roots
+            .iter()
+            .find_map(|root| read_text(&root.join("index.theme"), MAX_INDEX).ok())
+            .and_then(|text| Ini::parse(&text).ok());
+        let Some((index, main)) = index
+            .as_ref()
+            .and_then(|index| Some((index, index.group("Icon Theme")?)))
+        else {
+            return;
+        };
+        let names = |key: &str| {
+            main.get(key)
+                .map(String::as_str)
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+        };
+        let folders = names("Directories")
+            .chain(names("ScaledDirectories"))
+            .filter_map(|path| Folder::new(path, index.group(path)?))
+            .collect();
+        self.themes.push(Theme { roots, folders });
+        for parent in names("Inherits").filter(|parent| *parent != FALLBACK) {
+            self.add_theme(parent, seen);
+        }
+    }
+
+    /// Archivo del ícono `name`, que también puede ser una ruta absoluta.
+    ///
+    /// `size` es lógico y `scale`, la del monitor redondeada hacia arriba.
+    pub fn find(&mut self, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
+        if name.starts_with('/') {
+            return Some(PathBuf::from(name)).filter(|path| path.is_file());
+        }
+        if name.is_empty() || name.contains('/') {
+            return None;
+        }
+        let key = (name.to_owned(), size, scale);
+        if let Some(found) = self.found.get(&key) {
+            return found.clone();
+        }
+        let found = self.search(name, size, scale);
+        self.found.insert(key, found.clone());
+        found
+    }
+
+    /// El primero de `names` que exista.
+    pub fn find_any(&mut self, names: &[String], size: u32, scale: u32) -> Option<PathBuf> {
+        names.iter().find_map(|name| self.find(name, size, scale))
+    }
+
+    fn search(&mut self, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
+        // Hay aplicaciones que ponen la extensión, aunque no corresponde.
+        let name = [".png", ".svg", ".xpm"]
+            .iter()
+            .find_map(|extension| name.strip_suffix(extension))
+            .unwrap_or(name);
+        for theme in &self.themes {
+            let mut folders: Vec<_> = theme
+                .folders
+                .iter()
+                .map(|folder| (folder.distance(size, scale), folder))
+                .collect();
+            // El orden de igual distancia es el del archivo del tema.
+            folders.sort_by_key(|(distance, _)| *distance);
+            for (_, folder) in folders {
+                for root in &theme.roots {
+                    if let Some(path) = pick(&mut self.listed, &root.join(&folder.path), name) {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+        self.bases
+            .iter()
+            .chain(&self.pixmaps)
+            .find_map(|folder| pick(&mut self.listed, folder, name))
+    }
+}
+
+/// Busca `name` con alguna extensión conocida en `folder`, que se lee una sola vez.
+fn pick(listed: &mut HashMap<PathBuf, HashSet<String>>, folder: &Path, name: &str) -> Option<PathBuf> {
+    if !listed.contains_key(folder) {
+        let files = fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        listed.insert(folder.to_owned(), files);
+    }
+    let files = listed.get(folder)?;
+    EXTENSIONS
+        .iter()
+        .map(|extension| format!("{name}.{extension}"))
+        .find(|file| files.contains(file))
+        .map(|file| folder.join(file))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        root: tempfile::TempDir,
+        dirs: Dirs,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let mut dirs = Dirs::from(|_| None);
+            dirs.home = root.path().join("home");
+            dirs.data = vec![root.path().join("user"), root.path().join("system")];
+            Self { root, dirs }
+        }
+
+        fn theme(&self, base: &str, name: &str, inherits: &str, folders: &[(&str, &str)]) {
+            let list: Vec<_> = folders.iter().map(|(path, _)| *path).collect();
+            let mut text = format!(
+                "[Icon Theme]\nName={name}\nInherits={inherits}\nDirectories={}\n",
+                list.join(",")
+            );
+            for (path, keys) in folders {
+                text.push_str(&format!("[{path}]\n{keys}\n"));
+            }
+            self.file(&format!("{base}/icons/{name}/index.theme"), &text);
+        }
+
+        fn file(&self, path: &str, text: &str) {
+            let path = self.root.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+
+        fn find(&self, theme: &str, name: &str, size: u32, scale: u32) -> Option<String> {
+            Icons::new(&self.dirs, &[theme.to_owned()])
+                .find(name, size, scale)
+                .map(|path| {
+                    path.strip_prefix(self.root.path())
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .to_owned()
+                })
+        }
+    }
+
+    #[test]
+    fn closest_size_wins() {
+        let f = Fixture::new();
+        f.theme(
+            "system",
+            "T",
+            "",
+            &[
+                ("16", "Size=16\nType=Fixed"),
+                ("48", "Size=48\nType=Threshold"),
+                ("48@2", "Size=48\nScale=2\nType=Fixed"),
+                ("any", "Size=128\nType=Scalable\nMinSize=100\nMaxSize=512"),
+            ],
+        );
+        for folder in ["16", "48", "48@2"] {
+            f.file(&format!("system/icons/T/{folder}/a.png"), "");
+        }
+        f.file("system/icons/T/any/a.svg", "");
+        let find = |size, scale| f.find("T", "a", size, scale).unwrap();
+        assert_eq!(find(16, 1), "system/icons/T/16/a.png");
+        assert_eq!(find(20, 1), "system/icons/T/16/a.png");
+        assert_eq!(find(46, 1), "system/icons/T/48/a.png");
+        assert_eq!(find(48, 2), "system/icons/T/48@2/a.png");
+        assert_eq!(find(256, 1), "system/icons/T/any/a.svg");
+        assert_eq!(find(1000, 1), "system/icons/T/any/a.svg");
+    }
+
+    #[test]
+    fn parents_then_hicolor_then_pixmaps() {
+        let f = Fixture::new();
+        let folder = [("48", "Size=48")];
+        f.theme("system", "Hijo", "Padre", &folder);
+        f.theme("system", "Padre", "Hijo,../../etc", &folder);
+        f.theme("system", "hicolor", "", &folder);
+        f.file("system/icons/Padre/48/a.png", "");
+        f.file("system/icons/hicolor/48/a.png", "");
+        f.file("system/icons/hicolor/48/b.png", "");
+        f.file("user/icons/hicolor/48/c.svg", "");
+        f.file("system/pixmaps/d.png", "");
+        let find = |name| f.find("Hijo", name, 48, 1);
+        assert_eq!(find("a").unwrap(), "system/icons/Padre/48/a.png");
+        assert_eq!(find("b").unwrap(), "system/icons/hicolor/48/b.png");
+        // Una aplicación del usuario suma íconos al tema del sistema.
+        assert_eq!(find("c").unwrap(), "user/icons/hicolor/48/c.svg");
+        assert_eq!(find("d").unwrap(), "system/pixmaps/d.png");
+        assert_eq!(find("d.png").unwrap(), "system/pixmaps/d.png");
+        assert_eq!(find("e"), None);
+        assert_eq!(find("../48/a"), None);
+        assert_eq!(
+            f.find("No instalado", "b", 48, 1).unwrap(),
+            "system/icons/hicolor/48/b.png"
+        );
+    }
+
+    #[test]
+    fn broken_themes_are_ignored() {
+        let f = Fixture::new();
+        f.file("system/icons/Roto/index.theme", "[Icon Theme\nbasura");
+        f.theme(
+            "system",
+            "Raro",
+            "Raro",
+            &[("0", "Size=0"), ("x", "Size=grande"), ("sin", "")],
+        );
+        assert_eq!(f.find("Roto", "a", 48, 1), None);
+        assert_eq!(f.find("Raro", "a", u32::MAX, u32::MAX), None);
+    }
+
+    #[test]
+    fn absolute_paths() {
+        let f = Fixture::new();
+        f.file("foto.png", "");
+        let path = f.root.path().join("foto.png");
+        let mut icons = Icons::new(&f.dirs, &[]);
+        assert_eq!(icons.find(path.to_str().unwrap(), 48, 1), Some(path));
+        assert_eq!(icons.find("/no/existe.png", 48, 1), None);
+    }
+}

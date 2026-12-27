@@ -73,7 +73,7 @@ impl WindowGrab {
                 let mut target = self.initial;
                 target.loc += delta.to_i32_round();
                 target.size = self.window.geometry().size;
-                let loc = keep_reachable(target, window::shape(&self.window).trim, state.bounds(pointer));
+                let loc = keep_reachable(target, state.shape(&self.window).trim, state.bounds(pointer));
                 state.place(&self.window, loc);
                 state.snap = self.snap_target(state, pointer);
             }
@@ -101,14 +101,14 @@ impl WindowGrab {
         let mut rect = torn_off(current, size, self.start.location);
         data.layout.set(Layout::Floating);
         // Una ventana sin marco se tomó de su contenido; una con marco, del título.
-        let title = window::shape(&self.window).trim.title();
+        let title = state.shape(&self.window).trim.title;
         rect.loc.y = rect.loc.y.max(current.loc.y - title);
         state.configure(&self.window, Some(size));
         self.initial = rect;
     }
 
     fn snap_target(&self, state: &Wlwm, pointer: Point<f64, Logical>) -> Option<(Output, Layout)> {
-        if !window::shape(&self.window).maximizable {
+        if !state.shape(&self.window).maximizable {
             return None;
         }
         let output = state.output_at(pointer)?;

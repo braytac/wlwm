@@ -1,0 +1,701 @@
+//! Conexión con el compositor: monitores, superficies y entrada.
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use anyhow::Context;
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState},
+    delegate_dispatch2, delegate_registry,
+    output::{OutputHandler, OutputState},
+    reexports::{
+        calloop::{
+            EventLoop, LoopHandle,
+            channel::{self, Channel},
+        },
+        calloop_wayland_source::WaylandSource,
+        client::{
+            Connection, QueueHandle,
+            globals::registry_queue_init,
+            protocol::{
+                wl_keyboard::WlKeyboard,
+                wl_output::{Transform, WlOutput},
+                wl_pointer::WlPointer,
+                wl_seat::WlSeat,
+                wl_surface::WlSurface,
+            },
+        },
+        protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+    },
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        keyboard::{self, KeyEvent, KeyboardHandler, Keysym, RawModifiers},
+        pointer::{
+            BTN_LEFT, PointerEvent, PointerEventKind, PointerHandler, cursor_shape::CursorShapeManager,
+        },
+    },
+    shell::{
+        WaylandSurface,
+        wlr_layer::{
+            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerSurfaceConfigure,
+        },
+    },
+    shm::{Shm, ShmHandler},
+};
+use tracing::{error, info, warn};
+use wlwm_config::{ColorMode, Config, Watcher};
+use wlwm_theme::{Mode, Skin};
+use wlwm_ui::{Fonts, Globals, ScaleHandler, Surface};
+use wlwm_xdg::dirs::Dirs;
+
+use crate::{
+    grid::{Direction, Grid},
+    icons::{Icons, Modifiers},
+    worker::{self, Request, Response, Wallpaper, Worker},
+};
+
+/// Al copiar o descomprimir llegan muchos cambios juntos.
+const QUIET: Duration = Duration::from_millis(300);
+
+/// Superficie pegada a un monitor.
+struct Panel {
+    // Va antes que `layer`: se suelta primero, como pide el protocolo de escala.
+    content: Surface<usize>,
+    layer: LayerSurface,
+}
+
+struct Screen {
+    output: WlOutput,
+    wallpaper: Panel,
+}
+
+struct App {
+    registry: RegistryState,
+    outputs: OutputState,
+    seats: SeatState,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    shm: Shm,
+    ui: Globals,
+    cursor_shapes: Option<CursorShapeManager>,
+    qh: QueueHandle<Self>,
+
+    pointer: Option<(WlPointer, Option<WpCursorShapeDeviceV1>)>,
+    keyboard: Option<WlKeyboard>,
+    modifiers: Modifiers,
+
+    config: Config,
+    skin: Skin,
+    fonts: Fonts,
+    worker: Worker,
+    folder: Option<PathBuf>,
+
+    screens: Vec<Screen>,
+    /// Los íconos van en un solo monitor, como en Windows.
+    icons_panel: Option<(WlOutput, Panel)>,
+    icons: Icons,
+    /// Hay algo sin dibujar en el panel de íconos.
+    dirty: bool,
+}
+
+pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
+    let connection = Connection::connect_to_env().context("no hay un compositor Wayland")?;
+    let (globals, queue) = registry_queue_init(&connection).context("falló la conexión con el compositor")?;
+    let qh: QueueHandle<App> = queue.handle();
+    let mut event_loop: EventLoop<App> =
+        EventLoop::try_new().context("no se pudo crear el bucle de eventos")?;
+    let handle = event_loop.handle();
+    WaylandSource::new(connection, queue)
+        .insert(handle.clone())
+        .map_err(|error| error.error)
+        .context("no se pudo atender al compositor")?;
+
+    let (responses, receiver) = channel::channel();
+    let dirs = Dirs::from_env();
+    let folder = dirs.desktop();
+    let config = config_path.as_deref().map_or_else(Config::default, |path| {
+        Config::load(path).unwrap_or_else(|error| {
+            error!(%error, "configuración inválida; se usan los valores por defecto");
+            Config::default()
+        })
+    });
+    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(mode(&config)));
+    let mut app = App {
+        registry: RegistryState::new(&globals),
+        outputs: OutputState::new(&globals, &qh),
+        seats: SeatState::new(&globals, &qh),
+        compositor: CompositorState::bind(&globals, &qh).context("falta wl_compositor")?,
+        layer_shell: LayerShell::bind(&globals, &qh).context("el compositor no soporta wlr-layer-shell")?,
+        shm: Shm::bind(&globals, &qh).context("falta wl_shm")?,
+        ui: Globals::bind(&globals, &qh),
+        cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
+        qh,
+        pointer: None,
+        keyboard: None,
+        modifiers: Modifiers::default(),
+        fonts: Fonts::new(&skin.fonts),
+        config,
+        skin,
+        worker: worker::start(dirs, responses),
+        folder,
+        screens: Vec::new(),
+        icons_panel: None,
+        icons: Icons::default(),
+        dirty: false,
+    };
+    receive(&handle, receiver, |app, response| app.respond(response))?;
+    let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
+    let _folder_watcher = app
+        .folder
+        .clone()
+        .and_then(|folder| watch_folder(&handle, &folder));
+    app.scan();
+    event_loop
+        .run(None, &mut app, App::draw)
+        .context("se cortó la conexión con el compositor")
+}
+
+fn receive<T: 'static>(
+    handle: &LoopHandle<'static, App>,
+    receiver: Channel<T>,
+    mut each: impl FnMut(&mut App, T) + 'static,
+) -> anyhow::Result<()> {
+    handle
+        .insert_source(receiver, move |event, _, app| {
+            if let channel::Event::Msg(message) = event {
+                each(app, message);
+            }
+        })
+        .map_err(|error| error.error)
+        .context("no se pudo atender a otro hilo")?;
+    Ok(())
+}
+
+fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watcher> {
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch(&path, move || {
+        // Solo falla si el programa ya está cerrando.
+        let _ = sender.send(());
+    })
+    .inspect_err(|error| warn!(%error, "los cambios de configuración van a pedir un reinicio"))
+    .ok()?;
+    receive(handle, receiver, move |app, ()| match Config::load(&path) {
+        Ok(config) => app.configure(config),
+        Err(error) => error!(%error, "configuración inválida; sigue la anterior"),
+    })
+    .ok()?;
+    Some(watcher)
+}
+
+fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watcher> {
+    // Sin la carpeta no se podría saber cuándo aparece un archivo.
+    let created = std::fs::create_dir_all(folder);
+    created
+        .inspect_err(|error| warn!(folder = %folder.display(), %error, "no se pudo crear el escritorio"))
+        .ok()?;
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch_folders(&[folder], QUIET, move || {
+        let _ = sender.send(());
+    })
+    .inspect_err(|error| warn!(%error, "el escritorio no se va a actualizar solo"))
+    .ok()?;
+    receive(handle, receiver, |app, ()| app.scan()).ok()?;
+    Some(watcher)
+}
+
+fn mode(config: &Config) -> Mode {
+    match config.appearance.mode {
+        ColorMode::Light => Mode::Light,
+        ColorMode::Dark => Mode::Dark,
+    }
+}
+
+fn load_skin(config: &Config) -> Option<Skin> {
+    Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+        .ok()
+}
+
+impl App {
+    fn ask(&self, request: Request) {
+        if self.worker.files.send(request).is_err() {
+            error!("el hilo que lee archivos terminó");
+        }
+    }
+
+    fn scan(&self) {
+        if let Some(folder) = self.folder.clone().filter(|_| self.config.desktop.icons) {
+            let icon_themes = self.skin.icons.theme.clone();
+            self.ask(Request::Scan { folder, icon_themes });
+        }
+    }
+
+    fn configure(&mut self, config: Config) {
+        if config == self.config {
+            return;
+        }
+        info!("se aplicó la configuración nueva");
+        let old = std::mem::replace(&mut self.config, config);
+        if old.appearance != self.config.appearance
+            && let Some(skin) = load_skin(&self.config)
+        {
+            self.fonts.set_theme(&skin.fonts);
+            self.skin = skin;
+            self.icons.clear_images();
+            self.scan();
+        }
+        if old.desktop != self.config.desktop {
+            for screen in &self.screens {
+                self.ask_wallpaper(&screen.wallpaper.content);
+            }
+            self.place_icons();
+            self.scan();
+        }
+        self.dirty = true;
+    }
+
+    fn respond(&mut self, response: Response) {
+        match response {
+            Response::Files(files) => {
+                self.icons.set_files(files);
+                self.ask_icons();
+                self.dirty = true;
+            }
+            Response::Icon { icon, pixels, image } => {
+                // Uno pedido para otra escala ya no sirve.
+                if self.icon_pixels() == Some(pixels) {
+                    self.icons.set_image(icon, image);
+                    self.dirty = true;
+                }
+            }
+            Response::Wallpaper(image) => {
+                for screen in &mut self.screens {
+                    let content = &mut screen.wallpaper.content;
+                    if content.pixels() == image.size()
+                        && let Err(error) = content.show_image(&image, &self.shm, &self.qh)
+                    {
+                        warn!(%error, "no se pudo mostrar el fondo");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Lado de un ícono en píxeles. `None` si no hay dónde mostrarlo.
+    fn icon_pixels(&self) -> Option<u32> {
+        let (_, panel) = self.icons_panel.as_ref()?;
+        let side = f64::from(self.skin.desktop.icon_size) * panel.content.scale();
+        Some(side.round() as u32)
+    }
+
+    fn ask_icons(&self) {
+        let Some(pixels) = self.icon_pixels() else {
+            return;
+        };
+        let size = self.skin.desktop.icon_size as u32;
+        for icon in self.icons.missing() {
+            self.ask(Request::Icon { icon, size, pixels });
+        }
+    }
+
+    fn ask_wallpaper(&self, content: &Surface<usize>) {
+        let pixels = content.pixels();
+        if pixels.0 > 0 && pixels.1 > 0 {
+            let sent = self.worker.wallpapers.send(Wallpaper {
+                path: self.config.desktop.wallpaper.clone(),
+                fit: self.config.desktop.fit,
+                pixels,
+            });
+            if sent.is_err() {
+                error!("el hilo que lee el fondo terminó");
+            }
+        }
+    }
+
+    fn panel(&self, output: &WlOutput, layer: Layer, name: &str) -> Panel {
+        let surface = self.compositor.create_surface(&self.qh);
+        let content = Surface::new(surface.clone(), &self.ui, &self.qh);
+        let layer = self
+            .layer_shell
+            .create_layer_surface(&self.qh, surface, layer, Some(name), Some(output));
+        layer.set_anchor(Anchor::all());
+        Panel { content, layer }
+    }
+
+    fn add_screen(&mut self, output: WlOutput) {
+        let wallpaper = self.panel(&output, Layer::Background, "wlwm-wallpaper");
+        // Por debajo de las barras también.
+        wallpaper.layer.set_exclusive_zone(-1);
+        wallpaper.layer.commit();
+        self.screens.push(Screen { output, wallpaper });
+        self.place_icons();
+    }
+
+    /// Monitor principal: el que está en el origen, o el de más a la izquierda.
+    fn primary(&self) -> Option<WlOutput> {
+        let position = |screen: &&Screen| {
+            let info = self.outputs.info(&screen.output)?;
+            Some(info.logical_position.unwrap_or(info.location))
+        };
+        self.screens
+            .iter()
+            .min_by_key(|screen| {
+                let (x, y) = position(screen).unwrap_or((i32::MAX, i32::MAX));
+                ((x, y) != (0, 0), x, y)
+            })
+            .map(|screen| screen.output.clone())
+    }
+
+    /// Pone los íconos en el monitor que corresponde, o los quita si están apagados.
+    fn place_icons(&mut self) {
+        let wanted = self.primary().filter(|_| self.config.desktop.icons);
+        let current = self.icons_panel.as_ref().map(|(output, _)| output);
+        if current == wanted.as_ref() {
+            return;
+        }
+        self.icons_panel = wanted.map(|output| {
+            let panel = self.panel(&output, Layer::Bottom, "wlwm-desktop");
+            panel
+                .layer
+                .set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+            panel.layer.commit();
+            (output, panel)
+        });
+        self.icons.clear_images();
+        self.dirty = true;
+    }
+
+    fn grid(&self, content: &Surface<usize>) -> Grid {
+        let metrics = &self.skin.desktop;
+        Grid::new(content.size(), (metrics.cell_width, metrics.cell_height))
+    }
+
+    /// Dibuja los íconos si cambió algo y el compositor está listo.
+    fn draw(&mut self) {
+        let Some((_, panel)) = &mut self.icons_panel else {
+            return;
+        };
+        if !self.dirty || !panel.content.ready() {
+            return;
+        }
+        self.dirty = false;
+        let scene = self.icons.view(panel.content.size(), &self.skin, &mut self.fonts);
+        if let Err(error) = panel.content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
+            warn!(%error, "no se pudieron dibujar los íconos");
+        }
+    }
+
+    /// Cambió el tamaño o la escala de una superficie.
+    fn resized(&mut self, surface: &WlSurface, change: impl FnOnce(&mut Surface<usize>)) {
+        if let Some((_, panel)) = &mut self.icons_panel
+            && panel.content.wl_surface() == surface
+        {
+            let old = panel.content.pixels();
+            change(&mut panel.content);
+            if old != panel.content.pixels() {
+                self.icons.clear_images();
+                self.ask_icons();
+                self.dirty = true;
+            }
+            return;
+        }
+        let found = self
+            .screens
+            .iter_mut()
+            .position(|screen| screen.wallpaper.content.wl_surface() == surface);
+        if let Some(index) = found {
+            let content = &mut self.screens[index].wallpaper.content;
+            let old = content.pixels();
+            change(content);
+            if old != content.pixels() {
+                self.ask_wallpaper(&self.screens[index].wallpaper.content);
+            }
+        }
+    }
+
+    fn open(&self, paths: Vec<PathBuf>) {
+        if !paths.is_empty() {
+            let terminal = self.config.programs.terminal.clone();
+            self.ask(Request::Open { paths, terminal });
+        }
+    }
+
+    fn key(&mut self, key: Keysym) {
+        let Some((_, panel)) = &self.icons_panel else {
+            return;
+        };
+        let grid = self.grid(&panel.content);
+        let direction = match key {
+            Keysym::Left => Direction::Left,
+            Keysym::Right => Direction::Right,
+            Keysym::Up => Direction::Up,
+            Keysym::Down => Direction::Down,
+            Keysym::Return | Keysym::KP_Enter => return self.open(self.icons.activate()),
+            Keysym::a | Keysym::A if self.modifiers.ctrl => {
+                self.icons.select_all();
+                self.dirty = true;
+                return;
+            }
+            Keysym::Escape => {
+                self.icons.clear_selection();
+                self.dirty = true;
+                return;
+            }
+            _ => return,
+        };
+        self.icons.arrow(direction, self.modifiers.shift, grid);
+        self.dirty = true;
+    }
+}
+
+impl CompositorHandler for App {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &WlSurface,
+        scale: i32,
+    ) {
+        self.resized(surface, |content| content.set_integer_scale(scale));
+    }
+
+    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: Transform) {}
+
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
+        let icons = self.icons_panel.iter_mut().map(|(_, panel)| panel);
+        let wallpapers = self.screens.iter_mut().map(|screen| &mut screen.wallpaper);
+        for panel in icons.chain(wallpapers) {
+            if panel.content.wl_surface() == surface {
+                panel.content.frame_done();
+            }
+        }
+    }
+
+    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &WlOutput) {}
+
+    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: &WlOutput) {}
+}
+
+impl ScaleHandler for App {
+    fn scale_changed(&mut self, surface: &WlSurface, scale: f64) {
+        self.resized(surface, |content| content.set_scale(scale));
+    }
+}
+
+impl OutputHandler for App {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.outputs
+    }
+
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        self.add_screen(output);
+    }
+
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {
+        self.place_icons();
+    }
+
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        self.screens.retain(|screen| screen.output != output);
+        self.place_icons();
+    }
+}
+
+impl LayerShellHandler for App {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        // Se fue el monitor.
+        self.screens.retain(|screen| screen.wallpaper.layer != *layer);
+        if self
+            .icons_panel
+            .as_ref()
+            .is_some_and(|(_, panel)| panel.layer == *layer)
+        {
+            self.icons_panel = None;
+        }
+        self.place_icons();
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        self.resized(layer.wl_surface(), |content| content.resize(configure.new_size));
+    }
+}
+
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seats
+    }
+
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: WlSeat,
+        capability: Capability,
+    ) {
+        match capability {
+            Capability::Pointer if self.pointer.is_none() => {
+                if let Ok(pointer) = self.seats.get_pointer(qh, &seat) {
+                    let shape = self
+                        .cursor_shapes
+                        .as_ref()
+                        .map(|shapes| shapes.get_shape_device(&pointer, qh));
+                    self.pointer = Some((pointer, shape));
+                }
+            }
+            Capability::Keyboard if self.keyboard.is_none() => {
+                self.keyboard = self
+                    .seats
+                    .get_keyboard(qh, &seat, None)
+                    .inspect_err(|error| warn!(%error, "no hay teclado"))
+                    .ok();
+            }
+            _ => {}
+        }
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: WlSeat,
+        capability: Capability,
+    ) {
+        match capability {
+            Capability::Pointer => {
+                if let Some((pointer, shape)) = self.pointer.take() {
+                    if let Some(shape) = shape {
+                        shape.destroy();
+                    }
+                    pointer.release();
+                }
+            }
+            Capability::Keyboard => {
+                if let Some(keyboard) = self.keyboard.take() {
+                    keyboard.release();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            if let PointerEventKind::Enter { serial } = event.kind
+                && let Some((_, Some(shape))) = &self.pointer
+            {
+                shape.set_shape(serial, Shape::Default);
+            }
+            let Some((_, panel)) = &self.icons_panel else {
+                continue;
+            };
+            if panel.content.wl_surface() != &event.surface {
+                continue;
+            }
+            let (scene, at) = (panel.content.scene(), event.position);
+            match event.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    self.dirty |= self.icons.motion(Some(at), scene);
+                }
+                PointerEventKind::Leave { .. } => self.dirty |= self.icons.motion(None, scene),
+                PointerEventKind::Press { time, button, .. } if button == BTN_LEFT => {
+                    let target = scene.at(at).copied();
+                    let delay = self.config.mouse.double_click;
+                    let paths = self.icons.press(target, at, time, self.modifiers, delay);
+                    self.dirty = true;
+                    self.open(paths);
+                }
+                PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
+                    self.icons.release();
+                    self.dirty = true;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl KeyboardHandler for App {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: &WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: &WlSurface, _: u32) {}
+
+    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
+        self.key(event.keysym);
+    }
+
+    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
+        // Mantener apretado Intro no abre lo mismo muchas veces.
+        if !matches!(event.keysym, Keysym::Return | Keysym::KP_Enter) {
+            self.key(event.keysym);
+        }
+    }
+
+    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, _: KeyEvent) {}
+
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        modifiers: keyboard::Modifiers,
+        _: RawModifiers,
+        _: u32,
+    ) {
+        self.modifiers = Modifiers {
+            ctrl: modifiers.ctrl,
+            shift: modifiers.shift,
+        };
+    }
+}
+
+impl ShmHandler for App {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for App {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(App);
+delegate_dispatch2!(App);

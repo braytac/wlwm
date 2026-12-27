@@ -48,13 +48,14 @@ use smithay::{
 };
 use tracing::{error, info, warn};
 use wlwm_config::{Binding, Config};
+use wlwm_theme::{Mode, Skin};
+use wlwm_ui::Fonts;
 
 use crate::{
-    geometry::{FramePart, Layout, Rect, frame_part},
+    geometry::{FramePart, Layout, Rect, Shape, frame_part},
     grab::Dropped,
     i18n::Texts,
     menu::SystemMenu,
-    paint::Fonts,
     protocols::Protocols,
     window,
 };
@@ -162,6 +163,8 @@ pub struct Wlwm {
     pub(crate) config: Config,
     pub(crate) bindings: HashMap<(Modifiers, Keysym), Binding>,
     pub(crate) texts: Texts,
+    pub(crate) skin: Skin,
+    /// Se cargan con el primer texto, porque leer las del sistema tarda.
     pub(crate) fonts: Option<Fonts>,
 
     pub(crate) screens: Vec<Screen>,
@@ -226,6 +229,7 @@ impl Wlwm {
             config: Config::default(),
             bindings: HashMap::new(),
             texts: Texts::from_env(),
+            skin: Skin::builtin(Mode::default()),
             fonts: None,
             screens: Vec::new(),
             space: Space::default(),
@@ -291,6 +295,32 @@ impl Wlwm {
         self.place_outputs();
         self.with_backend(|backend, state| backend.configure(state));
         self.queue_redraw();
+    }
+
+    pub fn skin(&self) -> &Skin {
+        &self.skin
+    }
+
+    /// Cambia el aspecto y acomoda las ventanas a las medidas nuevas.
+    pub fn set_skin(&mut self, skin: Skin) {
+        if self.skin == skin {
+            return;
+        }
+        if let Some(fonts) = &mut self.fonts {
+            fonts.set_theme(&skin.fonts);
+        }
+        self.skin = skin;
+        for window in &self.recent {
+            window::data(window).frame.take();
+        }
+        self.close_menu();
+        self.arrange_all();
+        self.refresh_pointer();
+        self.queue_redraw();
+    }
+
+    pub(crate) fn shape(&self, window: &Window) -> Shape {
+        window::shape(window, &self.skin.window)
     }
 
     pub fn config(&self) -> &Config {
@@ -593,7 +623,7 @@ impl Wlwm {
             {
                 return Some(Under::Window(window.clone(), surface, (offset + origin).to_f64()));
             }
-            let part = frame_part(content, window::shape(window), point)?;
+            let part = frame_part(content, self.shape(window), point)?;
             Some(Under::Frame(window.clone(), part))
         })
     }

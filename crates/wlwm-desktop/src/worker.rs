@@ -1,0 +1,247 @@
+//! Todo lo que lee del disco, en un hilo aparte para no demorar el dibujo.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+};
+
+use smithay_client_toolkit::reexports::calloop::channel::Sender;
+use tracing::{info, warn};
+use wlwm_config::Fit;
+use wlwm_ui::{
+    Image,
+    image::{self, Fit as Placement},
+};
+use wlwm_xdg::{
+    apps::Apps,
+    dirs::Dirs,
+    entry::Kind,
+    exec::Target,
+    icons::Icons,
+    launch,
+    locale::Locale,
+    mime::{Defaults, Types},
+};
+
+use crate::folder::{self, File, Generic, IconRef};
+
+const OWN_WALLPAPER: &[u8] = include_bytes!("../assets/wallpaper.svg");
+const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
+const FILE: &[u8] = include_bytes!("../assets/file.svg");
+const APP: &[u8] = include_bytes!("../assets/app.svg");
+
+pub enum Request {
+    /// Vuelve a leer la carpeta Escritorio.
+    Scan {
+        folder: PathBuf,
+        icon_themes: Vec<String>,
+    },
+    Icon {
+        icon: IconRef,
+        /// Lado lógico y en píxeles.
+        size: u32,
+        pixels: u32,
+    },
+    Open {
+        paths: Vec<PathBuf>,
+        terminal: Vec<String>,
+    },
+}
+
+/// Pedido de un fondo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wallpaper {
+    /// Vacía: el fondo propio.
+    pub path: PathBuf,
+    pub fit: Fit,
+    pub pixels: (u32, u32),
+}
+
+/// Hilos que atienden los pedidos. Terminan cuando se suelta.
+pub struct Worker {
+    pub files: mpsc::Sender<Request>,
+    pub wallpapers: mpsc::Sender<Wallpaper>,
+}
+
+pub enum Response {
+    Files(Vec<File>),
+    Icon {
+        icon: IconRef,
+        pixels: u32,
+        image: Image,
+    },
+    Wallpaper(Image),
+}
+
+pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
+    let (files, requests) = mpsc::channel();
+    let sender = responses.clone();
+    thread::spawn(move || {
+        let locale = Locale::from_env();
+        let mut reader = Reader {
+            types: Types::load(&dirs),
+            icons: Icons::new(&dirs, &[]),
+            dirs,
+            locale,
+        };
+        while let Ok(request) = requests.recv() {
+            if let Some(response) = reader.handle(request)
+                && sender.send(response).is_err()
+            {
+                break;
+            }
+        }
+    });
+    // Un fondo grande tarda, y mientras tanto los íconos tienen que responder.
+    let (wallpapers, requests) = mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(first) = requests.recv() {
+            let mut pending = vec![first];
+            pending.extend(requests.try_iter());
+            for request in newest(pending) {
+                if let Some(image) = draw_wallpaper(&request)
+                    && responses.send(Response::Wallpaper(image)).is_err()
+                {
+                    return;
+                }
+            }
+        }
+    });
+    Worker { files, wallpapers }
+}
+
+/// Deja el último pedido de cada tamaño: los anteriores ya no se van a ver.
+fn newest(requests: Vec<Wallpaper>) -> Vec<Wallpaper> {
+    let mut kept: Vec<Wallpaper> = Vec::new();
+    for request in requests {
+        kept.retain(|other| other.pixels != request.pixels);
+        kept.push(request);
+    }
+    kept
+}
+
+struct Reader {
+    dirs: Dirs,
+    locale: Locale,
+    types: Types,
+    icons: Icons,
+}
+
+impl Reader {
+    fn handle(&mut self, request: Request) -> Option<Response> {
+        match request {
+            Request::Scan { folder, icon_themes } => {
+                // Desde la última vez se pudo instalar un programa con íconos nuevos.
+                self.icons = Icons::new(&self.dirs, &icon_themes);
+                Some(Response::Files(folder::scan(&folder, &self.types, &self.locale)))
+            }
+            Request::Icon { icon, size, pixels } => {
+                let image = self.icon(&icon, size, pixels)?;
+                Some(Response::Icon { icon, pixels, image })
+            }
+            Request::Open { paths, terminal } => {
+                // Se leen al abrir: así no ocupan memoria y siempre están al día.
+                let apps = Apps::scan(&self.dirs, &self.locale);
+                let defaults = Defaults::load(&self.dirs, "wlwm");
+                for path in paths {
+                    if let Err(error) = self.open(&path, &apps, &defaults, &terminal) {
+                        warn!(path = %path.display(), %error, "no se pudo abrir");
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    fn icon(&mut self, icon: &IconRef, size: u32, pixels: u32) -> Option<Image> {
+        let scale = pixels.div_ceil(size.max(1)).max(1);
+        if let Some(path) = self.icons.find_any(&icon.names, size, scale) {
+            match image::load(&path, pixels, pixels, Placement::Contain) {
+                Ok(image) => return Some(image),
+                Err(error) => warn!(path = %path.display(), %error, "no se pudo leer un ícono"),
+            }
+        }
+        let own = match icon.generic {
+            Generic::Folder => FOLDER,
+            Generic::File => FILE,
+            Generic::App => APP,
+        };
+        image::decode(own, pixels, pixels, Placement::Contain).ok()
+    }
+
+    fn open(
+        &self,
+        path: &Path,
+        apps: &Apps,
+        defaults: &Defaults,
+        terminal: &[String],
+    ) -> Result<(), launch::Error> {
+        let (target, mime) = match folder::trusted_entry(path, &self.locale) {
+            Some(entry) => match &entry.kind {
+                Kind::Application { .. } => return launch::open(&entry, &[], terminal),
+                Kind::Link { url } => {
+                    let scheme = url.split(':').next().unwrap_or_default().to_lowercase();
+                    (Target::Uri(url.clone()), format!("x-scheme-handler/{scheme}"))
+                }
+            },
+            None => (Target::File(path.to_owned()), self.types.of(path)),
+        };
+        let app = defaults
+            .app_for(&mime, &self.types, apps)
+            .and_then(|id| Some((apps.get(&id)?, id)));
+        let Some((app, id)) = app else {
+            return Err(launch::Error::NoApp(mime));
+        };
+        info!(path = %path.display(), mime, app = id, "abriendo");
+        launch::open(app, &[target], terminal)
+    }
+}
+
+fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
+    let (width, height) = request.pixels;
+    let path = &request.path;
+    if !path.as_os_str().is_empty() {
+        let fit = match request.fit {
+            Fit::Fill => Placement::Fill,
+            Fit::Contain => Placement::Contain,
+            Fit::Stretch => Placement::Stretch,
+            Fit::Center => Placement::Center,
+        };
+        match image::load(path, width, height, fit) {
+            Ok(image) => return Some(image),
+            Err(error) => warn!(%error, "no se pudo usar el fondo elegido; queda el de wlwm"),
+        }
+    }
+    image::decode(OWN_WALLPAPER, width, height, Placement::Fill)
+        .inspect_err(|error| warn!(%error, "no se pudo dibujar el fondo"))
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(path: &str, side: u32) -> Wallpaper {
+        Wallpaper {
+            path: path.into(),
+            fit: Fit::Fill,
+            pixels: (side, side),
+        }
+    }
+
+    #[test]
+    fn only_the_last_wallpaper_of_each_size_is_drawn() {
+        let all = vec![request("/a", 1), request("/a", 2), request("/b", 1)];
+        assert_eq!(newest(all), [request("/a", 2), request("/b", 1)]);
+    }
+
+    #[test]
+    fn own_images_are_valid() {
+        for data in [OWN_WALLPAPER, FOLDER, FILE, APP] {
+            assert!(image::decode(data, 64, 64, Placement::Fill).is_ok());
+        }
+        // Un fondo que no se puede leer no deja la pantalla vacía.
+        assert!(draw_wallpaper(&request("/no/existe.png", 32)).is_some());
+    }
+}

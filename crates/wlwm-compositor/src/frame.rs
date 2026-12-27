@@ -10,19 +10,14 @@ use smithay::{
     },
     utils::{Logical, Physical, Point, Size},
 };
+use wlwm_theme::{Color, Colors, Skin};
+use wlwm_ui::{Canvas, Fonts, Label, Rect as Area};
 
 use crate::{
     geometry::{Button, Rect, Shape, Trim, frame_rect, title_rect},
-    paint::{Canvas, Fonts, Picture},
+    paint::{Picture, solid},
     render::Element,
-    theme::{
-        BORDER_ACTIVE, BORDER_INACTIVE, BUTTON_HOVER, BUTTON_WIDTH, CLOSE_GLYPH_HOVER, CLOSE_HOVER, Rgb,
-        TITLE_ACTIVE, TITLE_BACKGROUND, TITLE_INACTIVE, TITLEBAR,
-    },
 };
-
-/// Separación entre el borde y el título.
-const TITLE_MARGIN: f32 = 8.0;
 
 /// De qué depende el dibujo de la barra de título. Si no cambia, se reutiliza la textura.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,29 +45,28 @@ struct Title {
 }
 
 impl Frame {
-    /// Elementos del marco para un monitor que empieza en `origin`.
+    /// Elementos del marco. `content` va en coordenadas del monitor.
     pub fn elements(
         &mut self,
         renderer: &mut GlesRenderer,
         fonts: &mut Fonts,
+        skin: &Skin,
         content: Rect,
-        origin: Point<i32, Logical>,
         scale: f64,
         look: Look,
     ) -> Result<Vec<Element>, GlesError> {
         let trim = look.shape.trim;
         let mut elements = Vec::with_capacity(4);
-        if trim == Trim::None {
+        if trim == Trim::NONE {
             return Ok(elements);
         }
         let color = if look.active {
-            BORDER_ACTIVE
+            solid(skin.colors.window_border)
         } else {
-            BORDER_INACTIVE
+            solid(skin.colors.window_border_inactive)
         };
-        let physical = |loc: Point<i32, Logical>| -> Point<i32, Physical> {
-            (loc - origin).to_physical_precise_round(scale)
-        };
+        let physical =
+            |loc: Point<i32, Logical>| -> Point<i32, Physical> { loc.to_physical_precise_round(scale) };
 
         let title = title_rect(content, trim);
         let current = self
@@ -80,7 +74,7 @@ impl Frame {
             .as_ref()
             .is_some_and(|t| t.look == look && t.width == title.size.w && t.scale == scale);
         if !current {
-            self.title = draw_title(fonts, &look, title.size.w, trim.border(), scale).map(|picture| Title {
+            self.title = draw_title(fonts, skin, &look, title.size.w, scale).map(|picture| Title {
                 look,
                 width: title.size.w,
                 scale,
@@ -94,7 +88,7 @@ impl Frame {
             elements.push(Element::Memory(element));
         }
 
-        let border = trim.border();
+        let border = trim.border;
         if border > 0 {
             let frame = frame_rect(content, trim);
             let side: Size<i32, Logical> = (border, content.size.h).into();
@@ -122,45 +116,52 @@ impl Frame {
     }
 }
 
-fn draw_title(fonts: &mut Fonts, look: &Look, width: i32, border: i32, scale: f64) -> Option<Picture> {
-    let mut canvas = Canvas::new(width, TITLEBAR, scale)?;
-    let (full, height) = (width as f32, TITLEBAR as f32);
-    canvas.fill(0.0, 0.0, full, height, TITLE_BACKGROUND);
+fn draw_title(fonts: &mut Fonts, skin: &Skin, look: &Look, width: i32, scale: f64) -> Option<Picture> {
+    let colors = &skin.colors;
+    let trim = look.shape.trim;
+    let mut canvas = Canvas::new(width, trim.title, scale)?;
+    let (full, height) = (width as f32, trim.title as f32);
+    canvas.fill(Area::new(0.0, 0.0, full, height), colors.window_title_background);
 
-    let mut right = (width - border) as f32;
+    let mut right = (width - trim.border) as f32;
     for button in look.shape.buttons() {
-        right -= BUTTON_WIDTH as f32;
-        draw_button(&mut canvas, look, button, right);
+        right -= look.shape.button_width as f32;
+        draw_button(&mut canvas, colors, look, button, right);
     }
-    let color = if look.active { TITLE_ACTIVE } else { TITLE_INACTIVE };
+    let margin = skin.window.title_margin as f32;
+    let label = Label::new(look.title.as_str(), title_color(colors, look));
     canvas.text(
         fonts,
-        &look.title,
-        TITLE_MARGIN,
-        0.0,
-        right - 2.0 * TITLE_MARGIN,
-        height,
-        color,
+        Area::new(margin, 0.0, right - 2.0 * margin, height),
+        &label,
     );
-    Some(canvas.into_picture())
+    Some(Picture::from_canvas(&canvas, (width, trim.title).into()))
 }
 
-fn draw_button(canvas: &mut Canvas, look: &Look, button: Button, x: f32) {
+fn title_color(colors: &Colors, look: &Look) -> Color {
+    if look.active {
+        colors.window_title_text
+    } else {
+        colors.window_title_text_inactive
+    }
+}
+
+fn draw_button(canvas: &mut Canvas, colors: &Colors, look: &Look, button: Button, x: f32) {
     const GLYPH: f32 = 10.0;
-    let (width, height) = (BUTTON_WIDTH as f32, TITLEBAR as f32);
+    let (width, height) = (look.shape.button_width as f32, look.shape.trim.title as f32);
     let hovered = look.hovered == Some(button);
-    let color: Rgb = match (button, hovered, look.active) {
-        (Button::Close, true, _) => CLOSE_GLYPH_HOVER,
-        (_, true, _) | (_, _, true) => TITLE_ACTIVE,
-        _ => TITLE_INACTIVE,
+    let color = match button {
+        Button::Close if hovered => colors.close_button_glyph_hover,
+        _ if hovered => colors.window_title_text,
+        _ => title_color(colors, look),
     };
     if hovered {
         let background = if button == Button::Close {
-            CLOSE_HOVER
+            colors.close_button_hover
         } else {
-            BUTTON_HOVER
+            colors.caption_button_hover
         };
-        canvas.fill(x, 0.0, width, height, background);
+        canvas.fill(Area::new(x, 0.0, width, height), background);
     }
 
     let (l, t) = (x + (width - GLYPH) / 2.0, (height - GLYPH) / 2.0);

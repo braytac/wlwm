@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#04182f"/>
+      <stop offset="0.55" stop-color="#07407a"/>
+      <stop offset="1" stop-color="#0a6bb0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.74" cy="0.4" r="0.55">
+      <stop offset="0" stop-color="#7fd3ff" stop-opacity="0.75"/>
+      <stop offset="0.35" stop-color="#2f9be6" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#0a4f8f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0b3f74" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#3aa0e0" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="middle" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0" stop-color="#062c55"/>
+      <stop offset="1" stop-color="#1773b8"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="1" y2="0.3">
+      <stop offset="0" stop-color="#031a36"/>
+      <stop offset="1" stop-color="#084a82"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <path d="M0 760C260 640 470 660 720 730S1210 800 1480 640 1800 500 1920 520V1080H0Z" fill="url(#far)"/>
+  <path d="M0 850C300 760 560 800 840 860S1400 880 1640 760 1850 680 1920 690V1080H0Z" fill="url(#middle)"/>
+  <path d="M0 960C340 880 640 930 980 980S1560 980 1920 860V1080H0Z" fill="url(#near)"/>
+</svg>

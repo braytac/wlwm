@@ -1,0 +1,24 @@
+[package]
+name = "wlwm-desktop"
+description = "Fondo de pantalla e íconos del escritorio de wlwm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+smithay-client-toolkit.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wlwm-config.workspace = true
+wlwm-theme.workspace = true
+wlwm-ui = { workspace = true, features = ["client"] }
+wlwm-xdg.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

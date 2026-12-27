@@ -5,7 +5,8 @@ use smithay::reexports::calloop::{EventLoop, channel};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use wlwm_compositor::{Wlwm, drm};
-use wlwm_config::{Config, Watcher};
+use wlwm_config::{ColorMode, Config, Watcher};
+use wlwm_theme::{Mode, Skin};
 
 const USAGE: &str = "\
 Uso: wlwm [--config ARCHIVO] [--socket NOMBRE] [-- PROGRAMA [ARGUMENTOS...]]
@@ -68,7 +69,12 @@ fn run(options: Options) -> anyhow::Result<()> {
     let mut event_loop: EventLoop<Wlwm> =
         EventLoop::try_new().context("no se pudo crear el bucle de eventos")?;
     let path = options.config.or_else(wlwm_config::default_path);
-    let mut state = Wlwm::new(&event_loop, load(path.as_deref()))?;
+    let config = load(path.as_deref());
+    let skin = load_skin(&config);
+    let mut state = Wlwm::new(&event_loop, config)?;
+    if let Some(skin) = skin {
+        state.set_skin(skin);
+    }
     init_backend(&event_loop, &mut state)?;
     let _watcher = path.and_then(|path| watch(&event_loop, path));
     state.listen(options.socket.as_deref())?;
@@ -113,6 +119,17 @@ fn load(path: Option<&Path>) -> Config {
     })
 }
 
+/// Skin elegida. Si no se puede usar, se avisa y sigue la que estaba: al arrancar, la incluida.
+fn load_skin(config: &Config) -> Option<Skin> {
+    let mode = match config.appearance.mode {
+        ColorMode::Light => Mode::Light,
+        ColorMode::Dark => Mode::Dark,
+    };
+    Skin::load(&config.appearance.skin, mode, &wlwm_theme::folders())
+        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+        .ok()
+}
+
 /// Vuelve a leer la configuración cuando cambia. Si quedó inválida, sigue la anterior.
 fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher> {
     let (sender, receiver) = channel::channel();
@@ -131,6 +148,11 @@ fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher
                     Ok(config) if config == *state.config() => {}
                     Ok(config) => {
                         info!("se aplicó la configuración nueva");
+                        if config.appearance != state.config().appearance
+                            && let Some(skin) = load_skin(&config)
+                        {
+                            state.set_skin(skin);
+                        }
                         state.apply_config(config);
                     }
                     Err(error) => error!(%error, "configuración inválida; sigue la anterior"),

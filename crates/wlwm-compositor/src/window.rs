@@ -77,19 +77,24 @@ fn is_server_decorated(window: &Window) -> bool {
 }
 
 /// Marco que le corresponde en su estado actual.
-pub fn shape(window: &Window) -> Shape {
+pub fn shape(window: &Window, metrics: &wlwm_theme::Window) -> Shape {
     let layout = data(window).layout.get();
+    let title = metrics.titlebar_height;
     let trim = match layout {
-        Layout::Fullscreen => Trim::None,
-        _ if !is_server_decorated(window) => Trim::None,
-        Layout::Maximized => Trim::Title,
-        Layout::Floating | Layout::Snapped(_) => Trim::Full,
+        Layout::Fullscreen => Trim::NONE,
+        _ if !is_server_decorated(window) => Trim::NONE,
+        Layout::Maximized => Trim { title, border: 0 },
+        Layout::Floating | Layout::Snapped(_) => Trim {
+            title,
+            border: metrics.border_width,
+        },
     };
     // Los diálogos llevan solo el botón de cerrar.
     let dialog = parent(window).is_some();
     let resizable = is_resizable(window);
     Shape {
         trim,
+        button_width: metrics.caption_button_width,
         minimizable: !dialog,
         maximizable: !dialog && resizable,
         resizable: resizable && matches!(layout, Layout::Floating | Layout::Snapped(_)),

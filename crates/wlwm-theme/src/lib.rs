@@ -1,0 +1,476 @@
+//! Skins de wlwm. Una skin es un directorio con `skin.toml`; no contiene código.
+//!
+//! No depende de Wayland. Ver `docs/skins.md`.
+
+mod color;
+
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
+
+use serde::{Deserialize, de::DeserializeOwned};
+use toml::{Table, Value};
+
+pub use color::Color;
+
+/// Skin incluida en el programa. Es la que queda si las del disco fallan.
+pub const DEFAULT: &str = "win10";
+const BUILTIN: &[(&str, &str)] = &[(DEFAULT, include_str!("../../../skins/win10/skin.toml"))];
+
+/// Una cadena de herencia más larga es un error.
+const MAX_DEPTH: usize = 8;
+/// Tamaño máximo de un `skin.toml`.
+const MAX_BYTES: u64 = 1 << 20;
+/// Medidas razonables, en píxeles lógicos. Evita que una skin rota pida memoria sin límite.
+const MAX_SIZE: i32 = 4096;
+
+/// Secciones con medidas de fases futuras. Se aceptan sin validar hasta que algo las use.
+const PENDING: &[&str] = &[
+    "action_center",
+    "hidden_icons",
+    "network_flyout",
+    "network_list",
+    "notification",
+    "notification_center",
+    "quick_settings",
+    "radius",
+    "start_menu",
+    "taskbar",
+    "volume_flyout",
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no existe la skin `{0}`")]
+    NotFound(String),
+    #[error("no se pudo leer {path}: {source}")]
+    Read { path: PathBuf, source: io::Error },
+    #[error("{path}: {message}")]
+    Invalid { path: PathBuf, message: String },
+}
+
+/// Modo de color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Light,
+    Dark,
+}
+
+/// Skin lista para usar, con la herencia resuelta y un solo modo de color.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skin {
+    pub id: String,
+    pub name: String,
+    pub fonts: Fonts,
+    pub icons: Icons,
+    pub window: Window,
+    pub context_menu: ContextMenu,
+    pub desktop: Desktop,
+    pub colors: Colors,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fonts {
+    /// En orden de preferencia; la primera instalada gana.
+    pub family: Vec<String>,
+    pub size: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Icons {
+    /// Temas de íconos en orden de preferencia; el primero instalado gana.
+    pub theme: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Window {
+    pub titlebar_height: i32,
+    pub caption_button_width: i32,
+    pub border_width: i32,
+    pub title_margin: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextMenu {
+    pub width: i32,
+    pub row_height: i32,
+    pub padding_y: i32,
+    pub separator_height: i32,
+    pub text_margin: i32,
+}
+
+/// Cuadrícula de íconos del escritorio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Desktop {
+    pub cell_width: i32,
+    pub cell_height: i32,
+    pub icon_size: i32,
+    /// Líneas de texto como máximo cuando el ícono no está seleccionado.
+    pub label_lines: i32,
+}
+
+macro_rules! colors {
+    ($($(#[$doc:meta])* $name:ident,)*) => {
+        /// Colores del modo elegido. Todos son obligatorios.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Colors {
+            $($(#[$doc])* pub $name: Color,)*
+        }
+
+        impl Colors {
+            fn new(section: &str, values: &BTreeMap<String, String>) -> Result<Self, String> {
+                Ok(Self {
+                    $($name: resolve(section, values, stringify!($name))?,)*
+                })
+            }
+        }
+    };
+}
+
+colors! {
+    accent,
+    window_title_background,
+    window_title_text,
+    window_title_text_inactive,
+    window_border,
+    window_border_inactive,
+    caption_button_hover,
+    close_button_hover,
+    close_button_glyph_hover,
+    menu_background,
+    menu_border,
+    menu_row_hover,
+    menu_text,
+    menu_text_disabled,
+    snap_preview,
+    /// Se ve hasta que carga el fondo de pantalla.
+    desktop_background,
+    desktop_text,
+    desktop_text_shadow,
+    desktop_item_hover,
+    desktop_item_selected,
+    desktop_item_border,
+}
+
+/// Un color es un valor o el nombre de otro color de la misma sección.
+fn resolve(section: &str, values: &BTreeMap<String, String>, name: &str) -> Result<Color, String> {
+    let mut current = name;
+    for _ in 0..=values.len() {
+        let value = values.get(current).ok_or_else(|| {
+            if current == name {
+                format!("falta {section}.{name}")
+            } else {
+                format!("{section}.{name}: no existe el color `{current}`")
+            }
+        })?;
+        if value.starts_with('#') {
+            return Color::from_str(value)
+                .map_err(|()| format!("{section}.{current} = \"{value}\": se espera #rrggbb o #rrggbbaa"));
+        }
+        current = value;
+    }
+    Err(format!("{section}.{name}: los colores se nombran en círculo"))
+}
+
+impl Skin {
+    /// Carga la skin `id` de la primera carpeta de `folders` que la tenga, o la incluida.
+    pub fn load(id: &str, mode: Mode, folders: &[PathBuf]) -> Result<Self, Error> {
+        let mut chain: Vec<String> = Vec::new();
+        let mut merged = Table::new();
+        let mut path = PathBuf::new();
+        let mut next = Some(id.to_owned());
+        while let Some(id) = next {
+            let (file, mut table) = read(&id, folders)?;
+            let invalid = |message| Error::Invalid {
+                path: file.clone(),
+                message,
+            };
+            let declared = table.get("id").and_then(Value::as_str);
+            if declared != Some(&id) {
+                return Err(invalid(format!(
+                    "id: se espera \"{id}\", el nombre de la carpeta"
+                )));
+            }
+            chain.push(id);
+            next = match table.remove("inherits") {
+                None => None,
+                Some(Value::String(parent)) if chain.contains(&parent) => {
+                    return Err(invalid(format!(
+                        "inherits: herencia en círculo, {} → {parent}",
+                        chain.join(" → ")
+                    )));
+                }
+                Some(Value::String(parent)) if chain.len() < MAX_DEPTH => Some(parent),
+                Some(Value::String(_)) => {
+                    return Err(invalid(format!("inherits: más de {MAX_DEPTH} niveles")));
+                }
+                Some(_) => return Err(invalid("inherits: se espera el id de otra skin".into())),
+            };
+            if path.as_os_str().is_empty() {
+                path = file;
+            }
+            merge(&mut merged, table);
+        }
+        Self::build(merged, mode).map_err(|message| Error::Invalid { path, message })
+    }
+
+    /// La skin incluida.
+    pub fn builtin(mode: Mode) -> Self {
+        #[expect(
+            clippy::expect_used,
+            reason = "el archivo está en el binario y tiene una prueba"
+        )]
+        Self::load(DEFAULT, mode, &[]).expect("la skin incluida es válida")
+    }
+
+    fn build(mut table: Table, mode: Mode) -> Result<Self, String> {
+        let skin = Self {
+            id: field(&mut table, "id")?,
+            name: field(&mut table, "name")?,
+            fonts: field(&mut table, "fonts")?,
+            icons: field(&mut table, "icons")?,
+            window: field(&mut table, "window")?,
+            context_menu: field(&mut table, "context_menu")?,
+            desktop: field(&mut table, "desktop")?,
+            colors: {
+                let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
+                let name = match mode {
+                    Mode::Light => "light",
+                    Mode::Dark => "dark",
+                };
+                let values = both.remove(name).ok_or_else(|| format!("falta colors.{name}"))?;
+                Colors::new(&format!("colors.{name}"), &values)?
+            },
+        };
+        let _version: String = field(&mut table, "version")?;
+        if let Some(key) = table.keys().find(|key| !PENDING.contains(&key.as_str())) {
+            return Err(format!("{key}: sección desconocida"));
+        }
+        skin.validate()?;
+        Ok(skin)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
+        for (name, value, least) in [
+            ("window.titlebar_height", window.titlebar_height, 8),
+            ("window.caption_button_width", window.caption_button_width, 8),
+            ("window.border_width", window.border_width, 0),
+            ("window.title_margin", window.title_margin, 0),
+            ("context_menu.width", menu.width, 32),
+            ("context_menu.row_height", menu.row_height, 8),
+            ("context_menu.padding_y", menu.padding_y, 0),
+            ("context_menu.separator_height", menu.separator_height, 1),
+            ("context_menu.text_margin", menu.text_margin, 0),
+            ("desktop.cell_width", desktop.cell_width, 16),
+            ("desktop.cell_height", desktop.cell_height, 16),
+            ("desktop.icon_size", desktop.icon_size, 8),
+            ("desktop.label_lines", desktop.label_lines, 1),
+        ] {
+            if !(least..=MAX_SIZE).contains(&value) {
+                return Err(format!(
+                    "{name} = {value}: tiene que estar entre {least} y {MAX_SIZE}"
+                ));
+            }
+        }
+        if !(4.0..=96.0).contains(&self.fonts.size) {
+            return Err(format!(
+                "fonts.size = {}: tiene que estar entre 4 y 96",
+                self.fonts.size
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Saca `key` y lo convierte. El error nombra la sección; el de TOML, el campo.
+fn field<T: DeserializeOwned>(table: &mut Table, key: &str) -> Result<T, String> {
+    let value = table.remove(key).ok_or_else(|| format!("falta {key}"))?;
+    value
+        .try_into()
+        .map_err(|error: toml::de::Error| format!("{key}: {}", error.to_string().trim().replace('\n', " ")))
+}
+
+/// Completa `child` con lo que solo tiene `parent`.
+fn merge(child: &mut Table, parent: Table) {
+    for (key, value) in parent {
+        match (child.get_mut(&key), value) {
+            (Some(Value::Table(child)), Value::Table(parent)) => merge(child, parent),
+            (Some(_), _) => {}
+            (None, value) => {
+                child.insert(key, value);
+            }
+        }
+    }
+}
+
+fn read(id: &str, folders: &[PathBuf]) -> Result<(PathBuf, Table), Error> {
+    // El id sale de un archivo y termina en una ruta.
+    let valid = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
+    if !valid {
+        return Err(Error::NotFound(id.to_owned()));
+    }
+    for folder in folders {
+        let path = folder.join(id).join("skin.toml");
+        match read_text(&path) {
+            Ok(text) => return parse(path, &text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(source) => return Err(Error::Read { path, source }),
+        }
+    }
+    let (_, text) = BUILTIN
+        .iter()
+        .find(|(name, _)| *name == id)
+        .ok_or_else(|| Error::NotFound(id.to_owned()))?;
+    parse(PathBuf::from(format!("(incluida)/{id}/skin.toml")), text)
+}
+
+fn read_text(path: &Path) -> io::Result<String> {
+    if fs::metadata(path)?.len() > MAX_BYTES {
+        return Err(io::Error::other("el archivo es demasiado grande"));
+    }
+    fs::read_to_string(path)
+}
+
+fn parse(path: PathBuf, text: &str) -> Result<(PathBuf, Table), Error> {
+    match text.parse() {
+        Ok(table) => Ok((path, table)),
+        Err(error) => Err(Error::Invalid {
+            path,
+            message: error.to_string(),
+        }),
+    }
+}
+
+/// Carpetas donde se buscan skins: la del usuario y las del sistema.
+pub fn folders() -> Vec<PathBuf> {
+    let absolute = |path: PathBuf| path.is_absolute().then_some(path);
+    let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+    let user = var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .and_then(absolute)
+        .or_else(|| Some(PathBuf::from(var("HOME")?).join(".local/share")));
+    let system = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    user.into_iter()
+        .chain(std::env::split_paths(&system).filter_map(absolute))
+        .map(|folder| folder.join("wlwm/skins"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Carpeta con las skins `(id, texto)`.
+    fn skins(files: &[(&str, &str)]) -> (tempfile::TempDir, Vec<PathBuf>) {
+        let dir = tempfile::tempdir().unwrap();
+        for (id, text) in files {
+            fs::create_dir(dir.path().join(id)).unwrap();
+            let head = format!("id = \"{id}\"\nname = \"{id}\"\nversion = \"1\"\n");
+            fs::write(dir.path().join(id).join("skin.toml"), head + text).unwrap();
+        }
+        let folders = vec![dir.path().to_owned()];
+        (dir, folders)
+    }
+
+    #[test]
+    fn builtin_is_valid_in_both_modes() {
+        let light = Skin::builtin(Mode::Light);
+        let dark = Skin::builtin(Mode::Dark);
+        assert_eq!(light.window.caption_button_width, 46);
+        assert_ne!(
+            light.colors.window_title_background,
+            dark.colors.window_title_background
+        );
+    }
+
+    #[test]
+    fn child_overrides_only_what_it_names() {
+        let (_dir, folders) = skins(&[
+            ("a", "inherits = \"b\"\n[window]\nborder_width = 3\n"),
+            (
+                "b",
+                "inherits = \"win10\"\n[window]\nborder_width = 2\ntitle_margin = 20\n[colors.light]\naccent = \"#ff0000\"\n",
+            ),
+        ]);
+        let skin = Skin::load("a", Mode::Light, &folders).unwrap();
+        let base = Skin::builtin(Mode::Light);
+        assert_eq!((skin.id.as_str(), skin.name.as_str()), ("a", "a"));
+        assert_eq!((skin.window.border_width, skin.window.title_margin), (3, 20));
+        assert_eq!(skin.window.titlebar_height, base.window.titlebar_height);
+        // El borde nombra al acento: cambia con él.
+        assert_eq!(skin.colors.window_border, Color::rgb(255, 0, 0));
+        assert_eq!(skin.colors.menu_text, base.colors.menu_text);
+    }
+
+    #[test]
+    fn disk_wins_over_the_builtin_one() {
+        let (_dir, folders) = skins(&[("win10", "")]);
+        assert!(
+            Skin::load("win10", Mode::Light, &folders).is_err(),
+            "está incompleta"
+        );
+        assert!(Skin::load("win10", Mode::Light, &[]).is_ok());
+    }
+
+    #[test]
+    fn errors_name_the_file_and_the_field() {
+        for (text, expected) in [
+            ("inherits = \"a\"", "círculo"),
+            ("inherits = \"b\"", "a → b → a"),
+            ("inherits = \"no-existe\"", "no-existe"),
+            ("inherits = \"../../etc\"", "../../etc"),
+            ("inherits = 3", "inherits"),
+            ("", "falta fonts"),
+            (
+                "inherits = \"win10\"\n[window]\nborder_width = -1",
+                "window.border_width",
+            ),
+            (
+                "inherits = \"win10\"\n[window]\nborder_width = \"uno\"",
+                "border_width",
+            ),
+            ("inherits = \"win10\"\n[window]\nborde = 1", "borde"),
+            ("inherits = \"win10\"\n[ventana]\nborde = 1", "ventana"),
+            (
+                "inherits = \"win10\"\n[colors.light]\naccent = \"rojo\"",
+                "`rojo`",
+            ),
+            (
+                "inherits = \"win10\"\n[colors.light]\naccent = \"#12\"",
+                "colors.light.accent",
+            ),
+            (
+                "inherits = \"win10\"\n[colors.light]\naccent = \"window_border\"",
+                "círculo",
+            ),
+            ("[window", "line 4"),
+        ] {
+            let (_dir, folders) = skins(&[("a", text), ("b", "inherits = \"a\"")]);
+            let error = Skin::load("a", Mode::Light, &folders).unwrap_err();
+            assert!(error.to_string().contains(expected), "{text:?}: {error}");
+            if let Error::Invalid { path, .. } = error {
+                assert!(path.ends_with("skin.toml"));
+            }
+        }
+    }
+
+    #[test]
+    fn id_matches_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        fs::write(dir.path().join("a/skin.toml"), "id = \"b\"").unwrap();
+        let error = Skin::load("a", Mode::Light, &[dir.path().to_owned()]).unwrap_err();
+        assert!(error.to_string().contains("nombre de la carpeta"), "{error}");
+    }
+}
