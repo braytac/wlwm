@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado: propuesta de la Fase 0. No hay código del entorno todavía.
+Estado: la Fase 1 está implementada en `crates/wlwm-compositor`. El resto es diseño.
 
 ## Procesos
 
