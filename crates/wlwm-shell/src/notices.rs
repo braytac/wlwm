@@ -65,12 +65,12 @@ fn content(
         x += PICTURE as f32 + 16.0;
     }
     let room = width - x - side;
-    let mut paragraph = |content: &str, color, lines: usize, bold: bool, y: &mut f32| {
+    let mut paragraph = |content: &str, color, lines: usize, room: f32, y: &mut f32| {
         // Un solo renglón se centra en su lugar; así todos empiezan igual.
         let mut label = Label::new(content, color)
             .size(metrics.text_size)
             .lines(lines.max(2));
-        label.bold = bold;
+        label.bold = color == colors.panel_text;
         let line = metrics.line as f32;
         let used = ((fonts.measure(&label, room).1 / line).round() as usize).clamp(1, lines);
         label.lines = used;
@@ -83,14 +83,20 @@ fn content(
         used
     };
     if !notice.title.is_empty() {
-        paragraph(&notice.title, colors.panel_text, 2, true, &mut y);
+        // Sin renglón del programa, el botón de cerrar está a la altura del título.
+        let room = if top < metrics.content as f32 {
+            room - 20.0
+        } else {
+            room
+        };
+        paragraph(&notice.title, colors.panel_text, 2, room, &mut y);
     }
     let mut left = LINES;
     for line in notice.body.lines().filter(|line| !line.trim().is_empty()) {
         if left == 0 {
             break;
         }
-        left -= paragraph(line, colors.panel_text_secondary, left, false, &mut y);
+        left -= paragraph(line, colors.panel_text_secondary, left, room, &mut y);
     }
     if notice.picture != Icon::None {
         y = y.max(top + PICTURE as f32);
@@ -166,7 +172,11 @@ pub fn list(width: f32, ctx: &mut Ctx, fonts: &mut Fonts) -> Vec<Node<Msg>> {
         rows.push(area(width, GROUP, heading));
         for saved in group {
             let notice = &saved.notice;
-            let (height, mut children) = content(notice, 14.0, width, ctx, fonts);
+            let (mut height, mut children) = content(notice, 14.0, width, ctx, fonts);
+            if !notice.actions.is_empty() {
+                // La hora no entra al lado de los botones.
+                height += 14.0;
+            }
             let ago = ctx.texts.ago(saved.time, ctx.now);
             let ago = Label::new(ago, colors.panel_text_secondary).align(Align::End);
             let close = Msg::System(Do::Dismiss(vec![notice.id]));

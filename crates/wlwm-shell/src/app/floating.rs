@@ -42,6 +42,15 @@ const DISPLAY: Duration = Duration::from_millis(2000);
 /// Hasta cuándo se ve algo que se va solo. `None`: hasta que lo cierren.
 pub type Until = Option<Instant>;
 
+/// Dónde está el error y cuál es, sin el recorte del archivo que va en el medio.
+fn brief(error: &str) -> String {
+    let mut lines = error.lines().map(str::trim).filter(|line| !line.is_empty());
+    match (lines.next(), lines.next_back()) {
+        (Some(place), Some(cause)) => format!("{place}: {cause}"),
+        (place, _) => place.unwrap_or_default().to_owned(),
+    }
+}
+
 impl App {
     pub fn notified(&mut self, event: Event) {
         match event {
@@ -166,10 +175,19 @@ impl App {
             let Content::Toast(id, _) = popup.content else {
                 continue;
             };
-            let room = self.room(&popup.output);
+            let output = popup.output.clone();
+            let room = self.room(&output);
             self.model.images.set_scale(popup.panel.surface.scale());
             let height = self.toast(id).map_or(1, |(height, _)| height);
-            let floor = bottom.unwrap_or(room.1 - metrics.bottom);
+            // Arriba del panel que esté abierto, si queda lugar.
+            let panels = self
+                .popups
+                .iter()
+                .filter(|other| matches!(other.content, Content::Flyout(_)) && other.output == output);
+            let top = panels.map(|panel| panel.origin.1 - GAP).min();
+            let free = room.1 - metrics.bottom;
+            let free = top.filter(|top| *top >= height).map_or(free, |top| top.min(free));
+            let floor = bottom.unwrap_or(free);
             let origin = (room.0 - metrics.right - metrics.width, floor - height);
             bottom = Some(origin.1 - GAP);
             self.floating[index].place(origin, (metrics.width, height));
@@ -193,7 +211,7 @@ impl App {
             .retain(|popup| !matches!(popup.content, Content::Toast(..)));
     }
 
-    fn tell_closed(&self, ids: Vec<u32>, reason: Reason) {
+    pub fn tell_closed(&self, ids: Vec<u32>, reason: Reason) {
         let ids: Vec<u32> = ids.into_iter().filter(|id| *id < OWN).collect();
         if !ids.is_empty() {
             self.bus.ask(bus::Request::Notify(Request::Closed(ids, reason)));
@@ -240,11 +258,11 @@ impl App {
 
     pub fn use_notice(&mut self, id: u32, key: String) {
         let resident = self.notice(id).is_some_and(|notice| notice.resident);
-        self.with_permission(Waiting::Notice(id, key));
+        self.with_permission(Waiting::Notice(id, key, !resident));
         if resident {
             self.close_toasts_of(&[id]);
         } else {
-            self.dismiss(vec![id], Reason::Dismissed);
+            self.forget_notices(&[id]);
         }
     }
 
@@ -283,7 +301,7 @@ impl App {
         let texts = &self.model.texts.notices;
         let title = texts.bad_config.clone();
         match error {
-            Some(error) => self.warn(title, filled(&texts.bad_config_body, &[&error])),
+            Some(error) => self.warn(title, filled(&texts.bad_config_body, &[&brief(&error)])),
             None => self.unwarn(&title),
         }
     }
@@ -365,5 +383,22 @@ impl App {
                 popup.place((at.0 - size.0 / 2, at.1 - size.1 / 2), size);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_errors_are_summed_up() {
+        let error =
+            "a.toml: TOML parse error at line 5, column 1\n  |\n5 | mode = 3\n  | ^^^^\nduplicate key\n";
+        assert_eq!(
+            brief(error),
+            "a.toml: TOML parse error at line 5, column 1: duplicate key"
+        );
+        assert_eq!(brief("no se puede leer"), "no se puede leer");
+        assert_eq!(brief(""), "");
     }
 }

@@ -104,7 +104,9 @@ pub fn networks(flyout: &Flyout, (width, height): (f32, f32), ctx: &mut Ctx, fon
     let base = ctx.skin.network_flyout.row_height as f32;
     let inner = width - 2.0;
     let mut rows = Vec::new();
-    if let Some(link) = network.wired {
+    // Con wifi, un cable desenchufado no dice nada.
+    let wired = network.wired;
+    if let Some(link) = wired.filter(|link| *link != Link::Down || network.wifi.is_none()) {
         let state = match link {
             Link::Up => &texts.connected,
             Link::Connecting => &texts.connecting,

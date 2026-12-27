@@ -34,8 +34,8 @@ pub enum Waiting {
     Start(Start),
     /// Clic en un ícono, con su lugar en la pantalla.
     Tray(String, bool, (i32, i32)),
-    /// Botón de una notificación.
-    Notice(u32, String),
+    /// Botón de una notificación, y si después termina.
+    Notice(u32, String, bool),
 }
 
 impl App {
@@ -46,9 +46,13 @@ impl App {
                 let click = tray::Request::Click { key, main, at, token };
                 self.bus.ask(bus::Request::Tray(click));
             }
-            Waiting::Notice(id, key) => {
+            Waiting::Notice(id, key, ends) => {
                 let action = notify::Request::Action { id, key, token };
                 self.bus.ask(bus::Request::Notify(action));
+                // El programa deja de escuchar cuando se cierra: el botón va primero.
+                if ends {
+                    self.tell_closed(vec![id], notify::Reason::Dismissed);
+                }
             }
         }
     }
@@ -483,11 +487,14 @@ impl App {
         for (index, popup) in self.popups.iter().enumerate() {
             if matches!(popup.content, Content::Flyout(_)) {
                 let messages = popup.panel.surface.scene().messages();
-                let useful = messages.filter(|msg| **msg != Msg::Nothing).cloned();
-                found.extend(useful.map(|msg| (index, msg)));
+                for msg in messages.filter(|msg| **msg != Msg::Nothing) {
+                    // Con una sola notificación, borrar esa, su grupo o todas es lo mismo.
+                    if !found.iter().any(|(_, other)| other == msg) {
+                        found.push((index, msg.clone()));
+                    }
+                }
             }
         }
-        found.dedup_by(|a, b| a.1 == b.1);
         if found.is_empty() {
             return;
         }

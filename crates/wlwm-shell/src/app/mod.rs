@@ -722,8 +722,13 @@ impl App {
                     return self.open_submenu(level, index, true);
                 }
                 // El programa tiene que recibir el clic antes de saber que se cerró su menú.
+                let other = matches!(item.msg, Msg::TrayMenu(_));
                 self.act(item.msg);
-                self.close_menu();
+                if other {
+                    self.close_popups();
+                } else {
+                    self.close_menu();
+                }
             }
             Msg::Flyout(kind, page) => self.toggle_flyout(kind, page),
             Msg::TrayIcon(key) => self.click_tray(&key, true),

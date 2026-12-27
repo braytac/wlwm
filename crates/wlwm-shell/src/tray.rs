@@ -77,7 +77,7 @@ pub fn parts(ctx: &Ctx) -> Vec<Part> {
     let language = language
         .filter(|_| system.keyboard.layouts.len() > 1)
         .map(|name| {
-            let short = name.chars().take(3).collect::<String>().to_uppercase();
+            let short = language_code(name);
             part(metrics.language_width, Msg::Layouts, Piece::Language(short))
         });
 
@@ -129,6 +129,24 @@ pub fn parts(ctx: &Ctx) -> Vec<Part> {
         parts.push(symbol(metrics.notices_width, bell, msg));
     }
     parts
+}
+
+/// Tres letras, como en Windows. Las distribuciones se llaman en inglés.
+fn language_code(name: &str) -> String {
+    let own = [
+        ("Spanish", "ESP"),
+        ("German", "DEU"),
+        ("Dutch", "NLD"),
+        ("Swedish", "SVE"),
+        ("Czech", "CES"),
+        ("Greek", "ΕΛ"),
+        ("Croatian", "HRV"),
+    ];
+    let own = own.iter().find(|(english, _)| name.starts_with(english));
+    own.map_or_else(
+        || name.chars().take(3).collect::<String>().to_uppercase(),
+        |(_, code)| (*code).to_owned(),
+    )
 }
 
 pub fn width(ctx: &Ctx) -> i32 {
