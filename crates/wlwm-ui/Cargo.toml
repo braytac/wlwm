@@ -1,0 +1,28 @@
+[package]
+name = "wlwm-ui"
+description = "Dibujo, ubicación y superficies de los componentes de wlwm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["client"]
+# Superficies Wayland y lectura de imágenes. El compositor usa solo el dibujo.
+client = ["dep:image", "dep:resvg", "dep:smithay-client-toolkit", "dep:thiserror"]
+
+[dependencies]
+cosmic-text.workspace = true
+image = { workspace = true, optional = true }
+resvg = { workspace = true, optional = true }
+smithay-client-toolkit = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tiny-skia.workspace = true
+wlwm-theme.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
