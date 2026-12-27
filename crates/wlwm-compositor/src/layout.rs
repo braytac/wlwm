@@ -13,7 +13,6 @@ use crate::{
         Direction, Layout, Rect, Step, Trim, Zone, cascade, centered, content_rect, frame_rect,
         keep_reachable, snap_step, zone_rect,
     },
-    state::Switcher,
     window::{self, data},
 };
 
@@ -248,9 +247,7 @@ impl Wlwm {
             for child in self.descendants(window) {
                 self.space.raise_element(&child, false);
             }
-            if self.switcher.is_none() {
-                self.mark_recent(window);
-            }
+            self.mark_recent(window);
         }
         for other in self.recent.clone() {
             other.set_activated(Some(&other) == window);
@@ -408,48 +405,6 @@ impl Wlwm {
             self.focus_next();
         }
         self.refresh_pointer();
-    }
-
-    /// Alt+Tab. La elección queda firme al soltar Alt.
-    pub(crate) fn switch_window(&mut self, forward: bool) {
-        let mut switcher = self.switcher.take().unwrap_or_else(|| Switcher {
-            order: self
-                .recent
-                .iter()
-                .filter(|w| data(w).desktop.get() == self.desktop && window::parent(w).is_none())
-                .cloned()
-                .collect(),
-            // Sin ventana activa, la primera es la última que se usó.
-            index: 0,
-            was_minimized: false,
-        });
-        let first = self.active.is_none() && !switcher.was_minimized;
-        switcher.order.retain(|w| w.alive());
-        let count = switcher.order.len();
-        if count == 0 {
-            return;
-        }
-        switcher.index = switcher.index.min(count - 1);
-        if switcher.was_minimized {
-            let current = switcher.order[switcher.index].clone();
-            self.set_minimized(&current, true);
-        }
-        if !first {
-            switcher.index = (switcher.index + if forward { 1 } else { count - 1 }) % count;
-        }
-        let next = switcher.order[switcher.index].clone();
-        switcher.was_minimized = data(&next).minimized.get();
-        self.switcher = Some(switcher);
-        self.activate(&next);
-    }
-
-    /// Se soltó Alt: la ventana elegida pasa a ser la última usada.
-    pub(crate) fn finish_switch(&mut self) {
-        if self.switcher.take().is_some()
-            && let Some(active) = self.active.clone()
-        {
-            self.mark_recent(&active);
-        }
     }
 
     pub(crate) fn show_desktop(&mut self, desktop: usize) {

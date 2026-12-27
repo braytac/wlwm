@@ -68,6 +68,7 @@ pub struct Skin {
     pub icons: Icons,
     pub window: Window,
     pub context_menu: ContextMenu,
+    pub overview: Overview,
     pub desktop: Desktop,
     pub taskbar: Taskbar,
     pub start_menu: StartMenu,
@@ -96,6 +97,8 @@ pub struct Window {
     pub caption_button_width: i32,
     pub border_width: i32,
     pub title_margin: i32,
+    /// Ícono del programa, antes del título.
+    pub icon_size: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -106,6 +109,21 @@ pub struct ContextMenu {
     pub padding_y: i32,
     pub separator_height: i32,
     pub text_margin: i32,
+}
+
+/// Alt+Tab y vista de tareas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overview {
+    /// Alto de una miniatura si hay lugar para todas.
+    pub thumbnail_height: i32,
+    /// Alrededor de cada miniatura.
+    pub padding: i32,
+    pub title_height: i32,
+    /// Entre una tarjeta y otra.
+    pub gap: i32,
+    pub margin: i32,
+    pub desktop_height: i32,
 }
 
 /// Cuadrícula de íconos del escritorio.
@@ -203,6 +221,12 @@ colors! {
     menu_text,
     menu_text_disabled,
     snap_preview,
+    /// Detrás de las miniaturas de Alt+Tab y la vista de tareas.
+    overview_background,
+    overview_text,
+    /// Borde de la ventana elegida.
+    overview_selected,
+    overview_hover,
     /// Se ve hasta que carga el fondo de pantalla.
     desktop_background,
     desktop_text,
@@ -313,6 +337,7 @@ impl Skin {
             icons: field(&mut table, "icons")?,
             window: field(&mut table, "window")?,
             context_menu: field(&mut table, "context_menu")?,
+            overview: field(&mut table, "overview")?,
             desktop: field(&mut table, "desktop")?,
             taskbar: field(&mut table, "taskbar")?,
             start_menu: field(&mut table, "start_menu")?,
@@ -342,6 +367,13 @@ impl Skin {
             ("window.caption_button_width", window.caption_button_width, 8),
             ("window.border_width", window.border_width, 0),
             ("window.title_margin", window.title_margin, 0),
+            ("window.icon_size", window.icon_size, 0),
+            ("overview.thumbnail_height", self.overview.thumbnail_height, 32),
+            ("overview.padding", self.overview.padding, 0),
+            ("overview.title_height", self.overview.title_height, 16),
+            ("overview.gap", self.overview.gap, 0),
+            ("overview.margin", self.overview.margin, 0),
+            ("overview.desktop_height", self.overview.desktop_height, 16),
             ("context_menu.width", menu.width, 32),
             ("context_menu.row_height", menu.row_height, 8),
             ("context_menu.padding_y", menu.padding_y, 0),

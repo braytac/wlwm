@@ -3,3 +3,7 @@ restore = "Restore"
 minimize = "Minimize"
 maximize = "Maximize"
 close = "Close"
+
+[overview]
+desktop = "Desktop {}"
+new_desktop = "New desktop"

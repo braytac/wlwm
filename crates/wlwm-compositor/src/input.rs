@@ -42,6 +42,8 @@ enum Intercepted {
     Run(Binding),
     Vt(i32),
     Menu(Keysym),
+    /// Tecla para Alt+Tab o la vista de tareas.
+    Overview(Keysym),
     /// Liberación de una tecla que ya tomó un atajo.
     Nothing,
 }
@@ -96,6 +98,7 @@ impl Wlwm {
                 self.with_backend(|backend, _| backend.change_vt(vt));
             }
             Some(Intercepted::Menu(key)) => self.menu_key(key),
+            Some(Intercepted::Overview(key)) => self.overview_key(key),
             Some(Intercepted::Nothing) | None => {}
         }
         if start_menu {
@@ -131,7 +134,9 @@ impl Wlwm {
             // El símbolo sin modificadores: con Shift, Tab se convierte en otra tecla.
             let base = key.raw_latin_sym_or_raw_current_sym().unwrap_or(modified);
             let pressed = [modifiers.ctrl, modifiers.alt, modifiers.shift, modifiers.logo];
-            self.bindings.get(&(pressed, base)).cloned().map(Intercepted::Run)
+            let binding = self.bindings.get(&(pressed, base)).cloned().map(Intercepted::Run);
+            let overview = self.overview.is_some() && !modified.is_modifier_key();
+            binding.or_else(|| overview.then_some(Intercepted::Overview(modified)))
         };
         match intercepted {
             Some(intercepted) => {
@@ -176,6 +181,7 @@ impl Wlwm {
             Command::Quit => self.stop(),
             Command::StartMenu => self.shell_command(ShellCommand::StartMenu),
             Command::RunDialog => self.shell_command(ShellCommand::RunDialog),
+            Command::TaskView => self.toggle_task_view(),
             Command::AdminMenu => self.shell_command(ShellCommand::AdminMenu),
             Command::TaskbarItem(index) => self.shell_command(ShellCommand::TaskbarItem(index)),
             action => {
@@ -277,8 +283,8 @@ impl Wlwm {
         Point<f64, Logical>,
     )> {
         match under {
-            // Con el menú de sistema abierto, los clientes no ven el puntero.
-            _ if self.menu.is_some() => None,
+            // Con el menú de sistema o las miniaturas, los clientes no ven el puntero.
+            _ if self.menu.is_some() || self.overview.is_some() => None,
             Under::Window(_, surface, origin) | Under::Layer(_, surface, origin) => {
                 Some((surface.clone(), *origin))
             }
@@ -302,11 +308,14 @@ impl Wlwm {
         if let Some(menu) = &mut self.menu {
             menu.point_at(position);
         }
+        self.overview_motion(position);
         if focus.is_none() && !pointer.is_grabbed() {
             self.client_cursor = CursorImageStatus::default_named();
         }
         self.hovered = match under {
-            Under::Frame(window, part) if !pointer.is_grabbed() && self.menu.is_none() => {
+            Under::Frame(window, part)
+                if !pointer.is_grabbed() && self.menu.is_none() && self.overview.is_none() =>
+            {
                 // Con un botón pulsado, los demás no reaccionan.
                 let other = self
                     .pressed
@@ -351,6 +360,13 @@ impl Wlwm {
         if pressed && self.menu.is_some() {
             self.swallowed_buttons.insert(button);
             self.press_menu(location);
+            return;
+        }
+        if pressed && self.overview.is_some() {
+            self.swallowed_buttons.insert(button);
+            if button == BTN_LEFT {
+                self.overview_click(location);
+            }
             return;
         }
         if !pressed && self.swallowed_buttons.remove(&button) {

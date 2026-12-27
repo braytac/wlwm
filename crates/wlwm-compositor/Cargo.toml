@@ -37,7 +37,8 @@ wlwm-config.workspace = true
 wlwm-ipc.workspace = true
 wlwm-protocols = { workspace = true, features = ["server"] }
 wlwm-theme.workspace = true
-wlwm-ui.workspace = true
+wlwm-ui = { workspace = true, features = ["images"] }
+wlwm-xdg.workspace = true
 xcursor.workspace = true
 
 [dev-dependencies]

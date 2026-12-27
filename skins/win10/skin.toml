@@ -45,6 +45,7 @@ caption_button_width = 46
 titlebar_height = 34                    # Win10online
 border_width = 1
 title_margin = 8                        # propio
+icon_size = 16
 
 [desktop]
 cell_width = 76                         # propio
@@ -71,6 +72,14 @@ cell = 40                               # Win10online: panel de 80x40
 [notification]
 width = 364
 
+[overview]                              # propio
+thumbnail_height = 200
+padding = 8
+title_height = 32
+gap = 16
+margin = 24
+desktop_height = 100
+
 [context_menu]
 width = 200                             # propio
 row_height = 24                         # Win10online
@@ -96,6 +105,10 @@ menu_row_hover = "#414141"              # propio
 menu_text = "#ffffff"
 menu_text_disabled = "#6d6d6d"          # propio
 snap_preview = "#ffffff59"              # propio
+overview_background = "#000000cc"       # propio
+overview_text = "#ffffff"
+overview_selected = "#ffffff"           # propio
+overview_hover = "#ffffff26"            # propio
 desktop_background = "#004f8c"          # propio
 desktop_text = "#ffffff"
 desktop_text_shadow = "#000000b3"       # propio
@@ -136,6 +149,10 @@ menu_row_hover = "#ffffff"              # Win10online
 menu_text = "#000000"
 menu_text_disabled = "#999999"          # propio
 snap_preview = "#ffffff59"              # propio
+overview_background = "#000000cc"       # propio
+overview_text = "#ffffff"
+overview_selected = "#ffffff"           # propio
+overview_hover = "#ffffff26"            # propio
 desktop_background = "#004f8c"          # propio
 desktop_text = "#ffffff"
 desktop_text_shadow = "#000000b3"       # propio

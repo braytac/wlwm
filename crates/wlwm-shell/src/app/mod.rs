@@ -34,7 +34,7 @@ use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
 use wlwm_theme::{Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
-use wlwm_xdg::dirs::Dirs;
+use wlwm_xdg::{dirs::Dirs, matching};
 
 use self::{
     handlers::{Input, Previews},
@@ -45,7 +45,6 @@ use crate::{
     catalog::Catalog,
     i18n::Texts,
     images::{Images, Symbol},
-    matching,
     menu::{Item, Menu},
     power::Power,
     run::Run,

@@ -20,13 +20,13 @@ use wlwm_xdg::{
     icons::Icons,
     launch,
     locale::Locale,
+    matching,
     mime::{Defaults, Types},
 };
 
 use crate::{
     catalog::{Catalog, DESKTOP},
     images::IconKey,
-    matching,
     power::{self, Power},
     store::{self, Store},
 };

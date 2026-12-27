@@ -57,7 +57,7 @@ impl ForeignState {
         Self::default()
     }
 
-    fn window(&self, handle: &Handle) -> Option<Window> {
+    pub fn window(&self, handle: &Handle) -> Option<Window> {
         self.entries
             .iter()
             .find(|entry| entry.handles.contains(handle))

@@ -9,6 +9,15 @@ const EN: &str = include_str!("../locales/en.toml");
 #[serde(deny_unknown_fields)]
 pub struct Texts {
     pub menu: Menu,
+    pub overview: Overview,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overview {
+    /// `{}` es el número.
+    pub desktop: String,
+    pub new_desktop: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

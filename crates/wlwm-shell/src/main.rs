@@ -6,7 +6,6 @@ mod catalog;
 mod field;
 mod i18n;
 mod images;
-mod matching;
 mod menu;
 mod power;
 mod preview;

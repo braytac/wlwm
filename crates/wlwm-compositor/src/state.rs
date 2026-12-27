@@ -55,8 +55,10 @@ use crate::{
     geometry::{FramePart, Layout, Rect, Shape, frame_part},
     grab::Dropped,
     i18n::Texts,
+    icons::Icons,
     ipc::Ipc,
     menu::SystemMenu,
+    overview::Overview,
     protocols::Protocols,
     window,
 };
@@ -142,14 +144,6 @@ impl Screen {
     }
 }
 
-/// Alt+Tab en curso.
-pub(crate) struct Switcher {
-    pub order: Vec<Window>,
-    pub index: usize,
-    /// La ventana actual estaba minimizada: si se sigue de largo, vuelve a estarlo.
-    pub was_minimized: bool,
-}
-
 /// Modificadores de un atajo, en el orden Ctrl, Alt, Shift, Super.
 pub(crate) type Modifiers = [bool; 4];
 
@@ -192,7 +186,9 @@ pub struct Wlwm {
     pub(crate) pressed: Option<(Window, FramePart, u32)>,
     pub(crate) last_title_click: Option<(Window, Instant, Point<f64, Logical>)>,
     pub(crate) menu: Option<SystemMenu>,
-    pub(crate) switcher: Option<Switcher>,
+    /// Alt+Tab o vista de tareas.
+    pub(crate) overview: Option<Overview>,
+    pub(crate) icons: Icons,
     /// Dónde quedaría la ventana que se arrastra si se suelta ahora.
     pub(crate) snap: Option<(Output, Layout)>,
     pub(crate) dropped: Option<Dropped>,
@@ -252,7 +248,8 @@ impl Wlwm {
             pressed: None,
             last_title_click: None,
             menu: None,
-            switcher: None,
+            overview: None,
+            icons: Icons::default(),
             snap: None,
             dropped: None,
             swallowed_keys: HashSet::new(),
@@ -317,10 +314,12 @@ impl Wlwm {
             fonts.set_theme(&skin.fonts);
         }
         self.skin = skin;
+        self.icons.reset(&self.skin.icons.theme);
         for window in &self.recent {
             window::data(window).frame.take();
         }
         self.close_menu();
+        self.close_overview();
         self.arrange_all();
         self.refresh_pointer();
         self.queue_redraw();
@@ -415,6 +414,7 @@ impl Wlwm {
             self.menu = None;
             self.queue_redraw();
         }
+        self.place_overview();
         self.update_scales();
         self.update_idle_inhibition();
         crate::foreign::refresh(self);

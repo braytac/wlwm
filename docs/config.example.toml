@@ -51,7 +51,7 @@ position = [1920, 0]
 # Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
 # previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
-# run-dialog, admin-menu, taskbar-1 a taskbar-9, quit, none.
+# run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

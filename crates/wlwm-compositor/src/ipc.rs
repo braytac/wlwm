@@ -162,7 +162,7 @@ impl Wlwm {
                     }
                 }
                 Request::ShowDesktop => self.toggle_show_desktop(),
-                Request::TaskView => {}
+                Request::TaskView => self.toggle_task_view(),
                 Request::Quit => self.stop(),
             }
         }
@@ -171,6 +171,7 @@ impl Wlwm {
 
     /// Le pasa un atajo a la barra. Si no hay ninguna, no hace nada.
     pub(crate) fn shell_command(&mut self, command: Command) {
+        self.close_overview();
         let output = self
             .seat
             .get_pointer()
@@ -197,7 +198,7 @@ impl Wlwm {
         }
     }
 
-    fn broadcast(&mut self, event: &Event) {
+    pub(crate) fn broadcast(&mut self, event: &Event) {
         let handle = self.loop_handle.clone();
         self.ipc.clients.retain_mut(|client| {
             let keep = !client.subscribed || client.send(event).is_ok();

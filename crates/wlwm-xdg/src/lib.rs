@@ -10,6 +10,7 @@ pub mod icons;
 mod ini;
 pub mod launch;
 pub mod locale;
+pub mod matching;
 pub mod mime;
 
 use std::{fs, io, io::Read, path::Path};

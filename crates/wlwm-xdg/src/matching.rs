@@ -1,6 +1,6 @@
 //! Qué aplicación instalada corresponde a una ventana.
 
-use wlwm_xdg::{
+use crate::{
     apps::Apps,
     entry::{Entry, Kind},
 };
@@ -43,7 +43,20 @@ fn program(entry: &Entry) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::apps;
+    use crate::{dirs::Dirs, locale::Locale};
+
+    fn apps(files: &[(&str, &str)]) -> Apps {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("applications");
+        std::fs::create_dir(&folder).unwrap();
+        for (name, lines) in files {
+            let text = format!("[Desktop Entry]\nType=Application\n{lines}\n");
+            std::fs::write(folder.join(name), text).unwrap();
+        }
+        let mut dirs = Dirs::from(|_| None);
+        dirs.data = vec![dir.path().to_owned()];
+        Apps::scan(&dirs, &Locale::default())
+    }
 
     #[test]
     fn from_the_strongest_match_to_the_weakest() {
