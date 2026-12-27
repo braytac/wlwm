@@ -85,7 +85,10 @@ mod tests {
         let ids = |items: Vec<&Item>| items.iter().map(|item| item.id.clone()).collect::<Vec<_>>();
         let shown = ["c".to_owned(), "a".to_owned(), "d".to_owned()];
         let (visible, hidden) = system.split_tray(&shown);
-        assert_eq!((ids(visible), ids(hidden)), (vec!["c".into(), "a".into()], vec!["b".into()]));
+        assert_eq!(
+            (ids(visible), ids(hidden)),
+            (vec!["c".into(), "a".into()], vec!["b".into()])
+        );
         system.tray[1].status = Status::NeedsAttention;
         let (visible, hidden) = system.split_tray(&shown);
         assert_eq!((ids(visible)[0].as_str(), hidden.len()), ("b", 0));

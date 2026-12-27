@@ -18,6 +18,7 @@ use crate::{
     recent::Recent,
     start,
     store::{Group, Store, Tile, TileSize},
+    system::System,
     tasks::{Task, Window},
     testing::catalog,
     view::{Ctx, Msg, User},
@@ -34,6 +35,7 @@ struct Stage {
     images: Images,
     user: User,
     recent: Vec<Recent>,
+    system: System,
 }
 
 impl Stage {
@@ -107,6 +109,7 @@ impl Stage {
                 icon: "text-plain".into(),
                 used: 0,
             }],
+            system: System::default(),
         }
     }
 
@@ -119,6 +122,7 @@ impl Stage {
             images: &mut self.images,
             user: &self.user,
             recent: &self.recent,
+            system: &self.system,
             now: 0,
             pointer: None,
         }
@@ -218,6 +222,7 @@ fn taskbar() {
                 tasks: &tasks,
                 clock: &clock,
                 start_open,
+                open: None,
                 config: &Taskbar::default(),
                 dragged: None,
             };
@@ -259,6 +264,6 @@ fn context_menu() {
         let mut stage = Stage::new(skin, mode);
         let metrics = stage.skin.panel_menu;
         let size = menu.list.size(&metrics, &mut Fonts::new(&stage.skin.fonts));
-        stage.check(&format!("menu-{name}"), size, |ctx, _| menu.view(size, ctx));
+        stage.check(&format!("menu-{name}"), size, |ctx, _| menu.view(0, size, ctx));
     }
 }

@@ -34,8 +34,17 @@ pub enum Request {
 }
 
 pub async fn run(connection: Connection, updates: Updates) {
-    let read = |connection: Connection| async move { Ok(bluetooth(&objects(&connection, SERVICE, "/").await?)) };
-    follow(connection, SERVICE, "/org/bluez", updates, read, Update::Bluetooth).await;
+    let read =
+        |connection: Connection| async move { Ok(bluetooth(&objects(&connection, SERVICE, "/").await?)) };
+    follow(
+        connection,
+        SERVICE,
+        "/org/bluez",
+        updates,
+        read,
+        Update::Bluetooth,
+    )
+    .await;
 }
 
 fn bluetooth(objects: &Objects) -> Option<Bluetooth> {
@@ -115,8 +124,16 @@ mod tests {
         add("/org/bluez/hci0", ADAPTER, vec![("Powered", true.into())]);
         add("/org/bluez/hci0/a", DEVICE, device("Auriculares", true, false));
         add("/org/bluez/hci0/m", DEVICE, device("Mouse", true, true));
-        add("/org/bluez/hci0/m", "org.bluez.Battery1", vec![("Percentage", 80_u8.into())]);
-        add("/org/bluez/hci0/v", DEVICE, device("Tele del vecino", false, false));
+        add(
+            "/org/bluez/hci0/m",
+            "org.bluez.Battery1",
+            vec![("Percentage", 80_u8.into())],
+        );
+        add(
+            "/org/bluez/hci0/v",
+            DEVICE,
+            device("Tele del vecino", false, false),
+        );
         let found = bluetooth(&objects).unwrap();
         assert!(found.enabled);
         let names: Vec<_> = found

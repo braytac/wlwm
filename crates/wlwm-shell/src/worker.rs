@@ -17,7 +17,7 @@ use wlwm_xdg::{
     apps::Apps,
     dirs::Dirs,
     exec::{Context, Exec, Target},
-    icons::Icons,
+    icons::{self, Icons},
     launch::{self, How},
     locale::Locale,
     matching,
@@ -65,8 +65,10 @@ pub enum Response {
     Catalog(Catalog, Vec<String>),
     Icon(IconKey, Image),
     Recent(Vec<Recent>),
-    /// Si se pudo abrir lo que se escribió en Ejecutar.
-    Ran(bool),
+    /// Lo que se escribió en Ejecutar, y si se pudo abrir.
+    Ran(String, bool),
+    /// No se pudo abrir una aplicación o un archivo, por su nombre.
+    NotOpened(String),
 }
 
 pub struct Worker {
@@ -138,11 +140,15 @@ impl Reader {
                 };
                 if let Err(error) = result {
                     warn!(id, %error, "no se pudo abrir");
+                    return Some(Response::NotOpened(entry.name.clone()));
                 }
             }
             Request::Start(Start::Path(path), how) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                let name = name.to_string_lossy().into_owned();
                 if let Err(error) = self.open(Target::File(path), &how) {
                     warn!(%error, "no se pudo abrir");
+                    return Some(Response::NotOpened(name));
                 }
             }
             Request::Start(Start::Typed(text), how) => {
@@ -150,7 +156,7 @@ impl Reader {
                 if let Err(error) = &result {
                     warn!(text, %error, "no se pudo ejecutar");
                 }
-                return Some(Response::Ran(result.is_ok()));
+                return Some(Response::Ran(text, result.is_ok()));
             }
             Request::Save(store) => {
                 if let Some(path) = &self.store
@@ -181,15 +187,21 @@ impl Reader {
     }
 
     fn icon(&mut self, key: &IconKey) -> Option<Image> {
+        let scale = key.pixels.div_ceil(key.size.max(1)).max(1);
+        let own = key.folder.as_ref().and_then(|folder| {
+            let folder = Path::new(folder);
+            // Una ruta en el nombre podría salir de la carpeta.
+            let named = folder.is_absolute() && !key.name.contains('/');
+            named.then(|| icons::find_in(folder, &key.name, key.size, scale))?
+        });
         let path = if key.name.starts_with('/') {
             Some(PathBuf::from(&key.name))
         } else {
-            let scale = key.pixels.div_ceil(key.size.max(1)).max(1);
-            self.icons.find(&key.name, key.size, scale)
+            own.or_else(|| self.icons.find(&key.name, key.size, scale))
         };
         if let Some(path) = path {
             match image::load(&path, key.pixels, key.pixels, Fit::Contain) {
-                Ok(image) => return Some(image),
+                Ok(image) => return Some(key.tint.map_or(image.clone(), |color| image.tinted(color))),
                 Err(error) => warn!(path = %path.display(), %error, "no se pudo leer un ícono"),
             }
         }

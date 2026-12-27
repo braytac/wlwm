@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use jiff::ZonedDateTime;
 use smithay_client_toolkit::reexports::{
     calloop::{
         RegistrationToken,
@@ -11,7 +12,7 @@ use smithay_client_toolkit::reexports::{
 };
 
 use super::{App, panels::Content};
-use crate::{preview::Hover, view::Msg};
+use crate::{i18n::Texts, preview::Hover, tray, view::Msg};
 
 const SHOW: Duration = Duration::from_millis(400);
 /// Alcanza para pasar del botón a la miniatura.
@@ -106,7 +107,13 @@ impl App {
                 }
                 None => return,
             },
-            _ => return,
+            msg => {
+                let date = |texts: &Texts| texts.long_date(ZonedDateTime::now().date(), true);
+                match tray::tip(msg, &self.model.ctx(), date) {
+                    Some(tip) if !tip.is_empty() => Hover::Tip(tip),
+                    _ => return,
+                }
+            }
         };
         let place = self
             .bars

@@ -18,8 +18,7 @@ use futures_util::StreamExt;
 use smithay_client_toolkit::reexports::calloop::channel;
 use tracing::{error, warn};
 use zbus::{
-    Connection, DynamicType, MatchRule, MessageStream, OwnedVariant, Variant,
-    message::Type,
+    Connection, DynamicType, MatchRule, MessageStream, OwnedVariant, Variant, message::Type,
     wire::DynamicDeserialize,
 };
 use zruntime::{
@@ -80,7 +79,9 @@ pub fn start(updates: Updates) -> Bus {
 async fn serve(requests: Receiver<Request>, updates: Updates) {
     let system = Connection::system()
         .await
-        .inspect_err(|error| warn!(%error, "sin red, batería, Bluetooth ni energía: falta el bus del sistema"))
+        .inspect_err(
+            |error| warn!(%error, "sin red, batería, Bluetooth ni energía: falta el bus del sistema"),
+        )
         .ok();
     let session = Connection::session()
         .await

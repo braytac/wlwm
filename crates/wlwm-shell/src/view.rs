@@ -10,11 +10,13 @@ use crate::{
     bus::power::Power,
     catalog::Catalog,
     field::Field,
+    flyout::{Do, Kind, Page},
     i18n::Texts,
     images::{Images, Symbol},
     recent::Recent,
     start::StartMsg,
     store::{Store, TileSize},
+    system::System,
 };
 
 /// Lo que se puede pedir desde cualquier parte de la barra, el menú inicio o un menú.
@@ -48,8 +50,18 @@ pub enum Msg {
     RunDialog,
     RunAccept,
     CloseRun,
-    /// Elemento `n` del menú abierto.
-    MenuItem(usize),
+    /// Elemento de un menú: cuál de los abiertos y su número.
+    MenuItem(usize, usize),
+    /// Abre o cierra un panel de los que están junto al reloj.
+    Flyout(Kind, Page),
+    /// Ícono de otro programa.
+    TrayIcon(String),
+    /// Elemento del menú de un ícono.
+    TrayMenu(i32),
+    /// Menú con las distribuciones de teclado.
+    Layouts,
+    Layout(usize),
+    System(Do),
     Terminal,
     Start(StartMsg),
 }
@@ -89,6 +101,7 @@ pub struct Ctx<'a> {
     pub store: &'a Store,
     pub images: &'a mut Images,
     pub user: &'a User,
+    pub system: &'a System,
     pub recent: &'a [Recent],
     /// Segundos desde 1970.
     pub now: i64,
@@ -116,7 +129,7 @@ impl Ctx<'_> {
     }
 }
 
-fn image(image: Option<Image>, size: i32) -> Node<Msg> {
+pub fn image(image: Option<Image>, size: i32) -> Node<Msg> {
     let size = size as f32;
     match image {
         Some(image) => Node::image(image)

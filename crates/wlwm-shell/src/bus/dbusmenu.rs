@@ -153,7 +153,11 @@ mod tests {
 
     use super::*;
 
-    fn node(id: i32, items: Vec<(&'static str, Variant<'static>)>, children: Vec<Variant<'static>>) -> Variant<'static> {
+    fn node(
+        id: i32,
+        items: Vec<(&'static str, Variant<'static>)>,
+        children: Vec<Variant<'static>>,
+    ) -> Variant<'static> {
         let properties: HashMap<&str, Variant> = items.into_iter().collect();
         Variant::from(Structure::from((id, properties, children)))
     }
@@ -181,13 +185,20 @@ mod tests {
             node(
                 4,
                 vec![label("Más"), ("children-display", "submenu".into())],
-                vec![node(5, vec![label("Adentro"), ("icon-name", "foot".into())], vec![])],
+                vec![node(
+                    5,
+                    vec![label("Adentro"), ("icon-name", "foot".into())],
+                    vec![],
+                )],
             ),
             Variant::from("basura"),
             line(),
         ];
         let found = entries(&children.iter().collect::<Vec<_>>(), 0, &mut 0);
-        let names: Vec<_> = found.iter().map(|entry| (entry.id, entry.label.as_str())).collect();
+        let names: Vec<_> = found
+            .iter()
+            .map(|entry| (entry.id, entry.label.as_str()))
+            .collect();
         assert_eq!(names, [(1, "Abrir _todo"), (9, ""), (3, "Silencio"), (4, "Más")]);
         assert_eq!((found[2].enabled, found[2].mark), (false, Mark::Check));
         let inside = found[3].submenu.as_ref().unwrap();
@@ -209,6 +220,9 @@ mod tests {
         }
         assert_eq!(depth, MAX_DEPTH);
         let many: Vec<Variant> = (0..2000).map(|id| node(id, vec![], vec![])).collect();
-        assert_eq!(entries(&many.iter().collect::<Vec<_>>(), 0, &mut 0).len(), MAX_ENTRIES);
+        assert_eq!(
+            entries(&many.iter().collect::<Vec<_>>(), 0, &mut 0).len(),
+            MAX_ENTRIES
+        );
     }
 }

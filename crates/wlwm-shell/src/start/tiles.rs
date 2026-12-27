@@ -886,6 +886,7 @@ mod tests {
         i18n::Texts,
         images::Images,
         store::{Group, Store, Tile},
+        system::System,
         testing::catalog,
         view::User,
     };
@@ -899,6 +900,7 @@ mod tests {
         store: Store,
         images: Images,
         user: User,
+        system: System,
     }
 
     impl Fixture {
@@ -918,6 +920,7 @@ mod tests {
                 store,
                 images: Images::default(),
                 user: User::default(),
+                system: System::default(),
             }
         }
 
@@ -929,6 +932,7 @@ mod tests {
                 store: &self.store,
                 images: &mut self.images,
                 user: &self.user,
+                system: &self.system,
                 recent: &[],
                 now: 0,
                 pointer: None,

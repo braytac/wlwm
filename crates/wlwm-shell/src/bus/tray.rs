@@ -83,12 +83,26 @@ pub enum Request {
         token: Option<String>,
     },
     /// Pasos de la rueda.
-    Scroll { key: String, steps: i32, vertical: bool },
+    Scroll {
+        key: String,
+        steps: i32,
+        vertical: bool,
+    },
     /// Leer el menú. Si no tiene, que el programa muestre el suyo.
-    OpenMenu { key: String, at: (i32, i32) },
+    OpenMenu {
+        key: String,
+        at: (i32, i32),
+    },
     /// Se está por mostrar un submenú.
-    OpenSubmenu { key: String, id: i32 },
-    ClickMenu { key: String, id: i32, time: u32 },
+    OpenSubmenu {
+        key: String,
+        id: i32,
+    },
+    ClickMenu {
+        key: String,
+        id: i32,
+        time: u32,
+    },
     CloseMenu,
 }
 
@@ -317,7 +331,10 @@ impl Host {
     }
 
     fn find(&self, key: &str) -> Option<(Address, Item)> {
-        lock(&self.items).iter().find(|(_, item)| item.key == key).cloned()
+        lock(&self.items)
+            .iter()
+            .find(|(_, item)| item.key == key)
+            .cloned()
     }
 
     async fn handle(&self, request: Request, open: &mut Option<OpenMenu>) {
@@ -466,7 +483,11 @@ fn item(key: String, values: &Properties) -> Item {
     let tip = match values.get("ToolTip").map(|tip| fields(tip)) {
         Some([_, _, head, body]) => {
             let parts = [head, body].map(|part| super::text(part).unwrap_or_default());
-            let parts: Vec<&str> = parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()).collect();
+            let parts: Vec<&str> = parts
+                .iter()
+                .map(|part| part.trim())
+                .filter(|part| !part.is_empty())
+                .collect();
             short(&super::notify::plain(&parts.join("\n")), 500)
         }
         _ => String::new(),
@@ -490,7 +511,11 @@ fn pixmap(value: &Variant) -> Option<Image> {
         let [width, height, data] = fields(image) else {
             continue;
         };
-        let side = |value| u32::try_from(number(value)?).ok().filter(|side| (1..=MAX_SIDE).contains(side));
+        let side = |value| {
+            u32::try_from(number(value)?)
+                .ok()
+                .filter(|side| (1..=MAX_SIDE).contains(side))
+        };
         let (Some(width), Some(height)) = (side(width), side(height)) else {
             continue;
         };
@@ -509,7 +534,11 @@ fn pixmap(value: &Variant) -> Option<Image> {
     let length = width as usize * height as usize * 4;
     let data = super::bytes(data, length).filter(|data| data.len() == length)?;
     // De opacidad primero a opacidad al final.
-    let pixels = data.as_chunks::<4>().0.iter().flat_map(|[a, r, g, b]| [*r, *g, *b, *a]);
+    let pixels = data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|[a, r, g, b]| [*r, *g, *b, *a]);
     from_pixels(pixels.collect(), width, height, MAX_SIZE)
 }
 

@@ -9,7 +9,7 @@ const ROOT: &str = "/org/freedesktop/UPower";
 /// Suma de todas las baterías del equipo.
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Battery {
     pub percent: u8,
     pub state: State,

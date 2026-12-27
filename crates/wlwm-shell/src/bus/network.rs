@@ -371,7 +371,10 @@ mod tests {
     fn networks_are_grouped_and_sorted() {
         let mut objects = Objects::new();
         assert_eq!(network(&objects), None);
-        let manager = values(vec![("WirelessEnabled", true.into()), ("Connectivity", 4_u32.into())]);
+        let manager = values(vec![
+            ("WirelessEnabled", true.into()),
+            ("Connectivity", 4_u32.into()),
+        ]);
         objects.insert(PATH.into(), HashMap::from([(SERVICE.into(), manager)]));
         // Sin placas no hay nada que mostrar.
         assert_eq!(network(&objects), None);

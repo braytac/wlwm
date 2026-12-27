@@ -1,6 +1,10 @@
 //! Textos de la barra y el menú, y formato de hora y fecha.
 
-use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
+use jiff::{
+    Timestamp, ZonedDateTime,
+    civil::{Date, Weekday},
+    tz::TimeZone,
+};
 use serde::Deserialize;
 use wlwm_xdg::locale::Locale;
 
@@ -39,6 +43,9 @@ texts! {
     }
     ago: Ago { now, minutes, hours, yesterday, days }
     run: Run { title, help, label, ok, cancel, failed }
+    tray: Tray { hidden, volume, percent, muted, speakers, no_sound, network, wired, wifi, connected, connected_secure, connected_open, connecting, disconnected, limited, wifi_off, no_networks, connect, disconnect, password, next, cancel, rejected, enterprise, bluetooth, bluetooth_off, no_devices, device_on, device_off, device_battery, battery_left, charging, full, time_left, time_to_full, hours, minutes, keyboard, outputs, mixer }
+    notices: Notices { title, center, none, clear, clear_long, do_not_disturb, bad_config, bad_config_body, bad_skin, not_opened, not_opened_body }
+    calendar: Calendar { months, weekdays, short_weekdays, long, no_year, month }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -92,6 +99,65 @@ impl Texts {
         }
     }
 
+    /// Primer día de la semana.
+    pub fn first_weekday(&self) -> Weekday {
+        match self.clock {
+            ClockStyle::Common => Weekday::Monday,
+            ClockStyle::UnitedStates => Weekday::Sunday,
+        }
+    }
+
+    /// Hora con segundos, y si es de mañana o de tarde.
+    pub fn long_time(&self, now: &ZonedDateTime) -> (String, String) {
+        match self.clock {
+            ClockStyle::Common => (now.strftime("%H:%M:%S").to_string(), String::new()),
+            ClockStyle::UnitedStates => (
+                now.strftime("%-I:%M:%S").to_string(),
+                now.strftime("%p").to_string(),
+            ),
+        }
+    }
+
+    /// Día de la semana y fecha en palabras.
+    pub fn long_date(&self, date: Date, year: bool) -> String {
+        let weekday = date.weekday().to_monday_zero_offset();
+        let text = if year {
+            &self.calendar.long
+        } else {
+            &self.calendar.no_year
+        };
+        let (day, name) = (
+            date.day().to_string(),
+            nth(&self.calendar.months, date.month() - 1),
+        );
+        let parts = [
+            nth(&self.calendar.weekdays, weekday),
+            &day,
+            name,
+            &date.year().to_string(),
+        ];
+        filled(text, &parts)
+    }
+
+    pub fn month(&self, date: Date) -> String {
+        let name = nth(&self.calendar.months, date.month() - 1);
+        filled(&self.calendar.month, &[name, &date.year().to_string()])
+    }
+
+    /// Nombres cortos de los días, desde el primero de la semana.
+    pub fn weekdays(&self) -> impl Iterator<Item = &str> {
+        let first = self.first_weekday().to_monday_zero_offset();
+        (0..7).map(move |day| nth(&self.calendar.short_weekdays, (first + day) % 7))
+    }
+
+    /// Una duración en horas y minutos.
+    pub fn duration(&self, minutes: u32) -> String {
+        match (minutes / 60, minutes % 60) {
+            (0, minutes) => filled(&self.tray.minutes, &[&minutes.to_string()]),
+            (hours, minutes) => filled(&self.tray.hours, &[&hours.to_string(), &minutes.to_string()]),
+        }
+    }
+
     /// Hora y fecha, como las muestra la barra.
     pub fn clock(&self, now: &ZonedDateTime) -> (String, String) {
         let (time, date) = match self.clock {
@@ -100,6 +166,30 @@ impl Texts {
         };
         (now.strftime(time).to_string(), now.strftime(date).to_string())
     }
+}
+
+/// Elemento `n` de una lista separada por comas.
+fn nth(list: &str, n: i8) -> &str {
+    let n = usize::try_from(n).unwrap_or_default();
+    list.split(',').nth(n).unwrap_or_default()
+}
+
+/// Pone cada parte en su lugar: `{}` para la única, o `{0}`, `{1}`…
+pub fn filled(text: &str, parts: &[&str]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let Some(length) = rest[start..].find('}') else {
+            rest = &rest[start..];
+            break;
+        };
+        let index = rest[start + 1..start + length].parse().unwrap_or(0);
+        out.push_str(parts.get(index).copied().unwrap_or_default());
+        rest = &rest[start + length + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
@@ -135,5 +225,24 @@ mod tests {
         assert_eq!(clock("es_AR.UTF-8"), ("15:04".into(), "02/01/2026".into()));
         assert_eq!(clock("en_US.UTF-8"), ("3:04 PM".into(), "1/2/2026".into()));
         assert_eq!(clock("en_GB.UTF-8"), ("15:04".into(), "02/01/2026".into()));
+    }
+
+    #[test]
+    fn dates_in_words() {
+        let date = jiff::civil::date(2024, 10, 2);
+        let texts = Texts::new("es", "es_AR");
+        assert_eq!(texts.long_date(date, true), "miércoles, 2 de octubre de 2024");
+        assert_eq!(texts.month(date), "octubre de 2024");
+        assert_eq!(texts.weekdays().collect::<Vec<_>>()[..2], ["lu.", "ma."]);
+        let texts = Texts::new("en", "en_US");
+        assert_eq!(texts.long_date(date, false), "Wednesday, October 2");
+        assert_eq!(texts.weekdays().next(), Some("Su"));
+        assert_eq!(
+            (texts.duration(5), texts.duration(125)),
+            ("5 min".into(), "2 hr 5 min".into())
+        );
+        // Lo que se reemplaza no se vuelve a leer.
+        assert_eq!(filled("{}: {1}", &["{1}", "b"]), "{1}: b");
+        assert_eq!(filled("a {", &[]), "a {");
     }
 }

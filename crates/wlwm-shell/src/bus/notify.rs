@@ -241,7 +241,9 @@ fn read_hints(notice: &mut Notice, hints: &HashMap<String, OwnedVariant>) {
         Some(2) => Urgency::Critical,
         _ => Urgency::Normal,
     };
-    notice.entry = hint("desktop-entry").and_then(text).map(|entry| short(&entry, 200));
+    notice.entry = hint("desktop-entry")
+        .and_then(text)
+        .map(|entry| short(&entry, 200));
     notice.resident = set("resident");
     notice.transient = set("transient");
     // Los nombres con guion bajo son de versiones anteriores de la norma.
@@ -250,7 +252,9 @@ fn read_hints(notice: &mut Notice, hints: &HashMap<String, OwnedVariant>) {
     notice.picture = match (data.and_then(picture), path.and_then(text)) {
         (Some(image), _) => Icon::Pixels(image),
         (None, Some(path)) => named(&path),
-        (None, None) => hint("icon_data").and_then(picture).map_or(Icon::None, Icon::Pixels),
+        (None, None) => hint("icon_data")
+            .and_then(picture)
+            .map_or(Icon::None, Icon::Pixels),
     };
 }
 
@@ -300,7 +304,11 @@ pub fn plain(text: &str) -> String {
             && let Some(end) = rest.find('>')
         {
             let inside = rest[1..end].trim_matches('/');
-            let name = inside.split_whitespace().next().unwrap_or_default().to_lowercase();
+            let name = inside
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_lowercase();
             if TAGS.contains(&name.as_str()) {
                 if name == "br" {
                     clean.push('\n');

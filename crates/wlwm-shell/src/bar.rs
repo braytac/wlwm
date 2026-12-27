@@ -1,25 +1,27 @@
 //! Barra de tareas.
 
 use wlwm_config::Taskbar as Config;
-use wlwm_theme::{Alignment, ClockAlign, Color};
-use wlwm_ui::{Align, Label, Node};
+use wlwm_theme::{Alignment, Color};
+use wlwm_ui::Node;
 
 use crate::{
+    flyout::Kind,
     images::Symbol,
     tasks::Task,
-    view::{Ctx, Msg, area, fill, text},
+    tray,
+    view::{Ctx, Msg, area, fill},
 };
 
 /// Un botón no se achica más que esto a cada lado de su ícono.
 const LEAST_MARGIN: i32 = 4;
-/// Entre un reloj alineado a la derecha y «Mostrar escritorio».
-const CLOCK_MARGIN: f32 = 4.0;
 
 pub struct State<'a> {
     pub tasks: &'a [Task],
     /// Hora y fecha.
     pub clock: &'a (String, String),
     pub start_open: bool,
+    /// Panel abierto de los que están junto al reloj.
+    pub open: Option<Kind>,
     pub config: &'a Config,
     /// Botón que se está arrastrando y cuánto se corrió.
     pub dragged: Option<(&'a str, f32)>,
@@ -41,7 +43,7 @@ pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> Places {
     let fixed = 1 + i32::from(config.search) + i32::from(config.task_view);
     let buttons = fixed * metrics.button_width + metrics.task_margin;
     let before = metrics.margin + buttons;
-    let after = metrics.clock_width + metrics.show_desktop_width;
+    let after = tray::width(ctx) + metrics.show_desktop_width;
     let room = (width - before - after).max(0);
     let least = metrics.icon_size + 2 * LEAST_MARGIN;
     let button = match i32::try_from(count) {
@@ -67,7 +69,9 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     let colors = ctx.skin.colors;
     let (height, side) = (metrics.height as f32, metrics.button_width as f32);
     let places = places(width, state.tasks.len(), ctx, state.config);
-    let limit = (width - metrics.clock_width - metrics.show_desktop_width) as f32;
+    let parts = tray::parts(ctx);
+    let used: i32 = parts.iter().map(|part| part.width).sum();
+    let limit = (width - used - metrics.show_desktop_width) as f32;
     let mut children = Vec::new();
 
     if colors.taskbar_border.a > 0 {
@@ -112,24 +116,11 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     // El que se arrastra pasa por encima de los demás.
     children.extend(dragged);
 
-    let (time, date) = state.clock;
-    let clock_width = metrics.clock_width as f32;
-    let (align, space) = match metrics.clock_align {
-        ClockAlign::Center => (Align::Center, 0.0),
-        ClockAlign::Right => (Align::End, CLOCK_MARGIN),
-    };
-    let line = |content: &str| {
-        let label = Label::new(content, colors.taskbar_text).align(align);
-        text(label, clock_width - space, 16.0)
-    };
-    let (first, second) = metrics.clock_lines;
-    let (first, second) = (first as f32 - 8.0, second as f32 - 8.0);
-    let clock = area(
-        clock_width,
-        height,
-        vec![((0.0, first), line(time)), ((0.0, second), line(date))],
-    );
-    children.push(((limit, 0.0), clock));
+    let mut x = limit;
+    for part in &parts {
+        children.push(((x, 0.0), tray::view(part, state.clock, state.open, ctx)));
+        x += part.width as f32;
+    }
 
     let corner = metrics.show_desktop_width as f32;
     let edge = Node::space(1.0, height).style(fill(colors.taskbar_separator));

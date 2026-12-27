@@ -6,10 +6,12 @@ mod bar;
 mod bus;
 mod catalog;
 mod field;
+mod flyout;
 mod gtk;
 mod i18n;
 mod images;
 mod menu;
+mod notices;
 #[cfg(test)]
 mod pictures;
 mod preview;
@@ -23,6 +25,7 @@ mod tasks;
 #[cfg(test)]
 mod testing;
 mod toplevels;
+mod tray;
 mod view;
 mod worker;
 

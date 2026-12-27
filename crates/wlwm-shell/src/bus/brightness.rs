@@ -17,7 +17,6 @@ pub enum Request {
     /// Volver a leerlo: otro programa lo pudo cambiar.
     Refresh,
     Set(u8),
-    Step(i8),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -70,9 +69,6 @@ pub async fn run(connection: Connection, requests: Receiver<Request>, updates: U
         let backlight = read(folder);
         let target = match (request, &backlight) {
             (Request::Set(percent), Some(_)) => Some(percent),
-            (Request::Step(step), Some(backlight)) => {
-                Some(backlight.percent().saturating_add_signed(step).min(100))
-            }
             _ => None,
         };
         let mut now = backlight.as_ref().map(Backlight::percent);

@@ -18,6 +18,8 @@ use pulseaudio::protocol::{
 };
 use tracing::{info, warn};
 
+/// Lo que mide la clave con la que se entra.
+const COOKIE: usize = 256;
 /// Salida que PulseAudio inventa si el equipo no tiene ninguna.
 const NO_HARDWARE: &[u8] = b"auto_null";
 /// Esperas entre intentos de conectar. Después solo se intenta al abrir un panel.
@@ -87,7 +89,10 @@ pub fn start(changed: impl Fn(Option<Audio>) -> bool + Send + 'static) -> Sender
             // Lo pedido mientras no había servidor ya no tiene sentido.
             let waited = match retries.next() {
                 Some(seconds) => receiver.recv_timeout(Duration::from_secs(*seconds)).map(|_| ()),
-                None => receiver.recv().map(|_| ()).map_err(|_| RecvTimeoutError::Disconnected),
+                None => receiver
+                    .recv()
+                    .map(|_| ())
+                    .map_err(|_| RecvTimeoutError::Disconnected),
             };
             if waited == Err(RecvTimeoutError::Disconnected) {
                 return;
@@ -126,6 +131,9 @@ impl Server {
         let missing = || io::Error::from(io::ErrorKind::NotFound);
         let path = pulseaudio::socket_path_from_env().ok_or_else(missing)?;
         let cookie = pulseaudio::cookie_path_from_env().and_then(|path| std::fs::read(path).ok());
+        // PulseAudio corta la conexión si no mide justo esto, aunque no la necesite.
+        let mut cookie = cookie.unwrap_or_default();
+        cookie.resize(COOKIE, 0);
         let mut server = Self {
             stream: BufReader::new(UnixStream::connect(path)?),
             version: pulse::MAX_VERSION,
@@ -135,7 +143,7 @@ impl Server {
             version: pulse::MAX_VERSION,
             supports_shm: false,
             supports_memfd: false,
-            cookie: cookie.unwrap_or_default(),
+            cookie,
         }))?;
         server.version = reply.version.min(pulse::MAX_VERSION);
         let mut props = Props::new();
@@ -385,7 +393,13 @@ mod tests {
     #[test]
     fn only_the_last_value_of_a_drag_counts() {
         use Command::{SetStream, SetVolume, Step};
-        let commands = vec![SetVolume(1), SetStream(7, 1), Step(2), SetVolume(3), SetStream(8, 1)];
+        let commands = vec![
+            SetVolume(1),
+            SetStream(7, 1),
+            Step(2),
+            SetVolume(3),
+            SetStream(8, 1),
+        ];
         assert_eq!(
             latest(commands),
             [SetStream(7, 1), Step(2), SetVolume(3), SetStream(8, 1)]

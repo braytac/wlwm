@@ -43,9 +43,11 @@ use wlwm_ui::{ScaleHandler, Surface};
 use super::{App, panels::Content};
 use crate::{
     bar,
+    flyout::{Do, Slider, slider_value},
     start::Key,
     tasks::move_item,
     toplevels::{ToplevelHandler, Toplevels},
+    tray,
     view::Msg,
 };
 
@@ -84,11 +86,35 @@ enum Gesture {
     /// Cambia de lugar un botón de la barra, corrido esto.
     Task(f64),
     Tile,
+    /// Mueve un control deslizante.
+    Slide(Slider),
+    /// Lleva el ícono de otro programa.
+    Icon,
     /// Agranda el menú inicio hacia la derecha, hacia arriba o los dos.
     Resize(bool, bool),
 }
 
 impl Input {
+    /// Control deslizante que se está moviendo.
+    pub fn sliding(&self) -> Option<Slider> {
+        match self.press.as_ref()?.gesture {
+            Gesture::Slide(slider) => Some(slider),
+            _ => None,
+        }
+    }
+
+    /// Ícono de otro programa que se está arrastrando.
+    pub fn dragged_icon(&self) -> Option<&str> {
+        match self.press.as_ref()? {
+            Press {
+                msg: Some(Msg::TrayIcon(key)),
+                gesture: Gesture::Icon,
+                ..
+            } => Some(key),
+            _ => None,
+        }
+    }
+
     /// Botón de la barra que se está moviendo y cuánto se corrió.
     pub fn dragged_task(&self) -> Option<(&str, f32)> {
         match self.press.as_ref()? {
@@ -128,6 +154,11 @@ impl App {
             .is_some_and(|index| matches!(self.popups[index].content, Content::Start))
     }
 
+    fn is_menu(&self, surface: &WlSurface) -> bool {
+        self.popup_at(surface)
+            .is_some_and(|index| matches!(self.popups[index].content, Content::Menu(_)))
+    }
+
     fn is_hover(&self, surface: &WlSurface) -> bool {
         self.popup_at(surface)
             .is_some_and(|index| matches!(self.popups[index].content, Content::Hover(_)))
@@ -136,6 +167,48 @@ impl App {
     /// Lo que hay bajo un punto de una superficie.
     fn target(&mut self, surface: &WlSurface, at: (f64, f64)) -> Option<Msg> {
         self.panel_of(surface)?.surface.scene().at(at).cloned()
+    }
+
+    /// Pasa un punto de una superficie a uno de su monitor.
+    fn on_screen(&self, surface: &WlSurface, at: (f64, f64)) -> Option<(WlOutput, (i32, i32))> {
+        let popup = self.popup_at(surface).map(|index| &self.popups[index]);
+        let (output, origin) = match popup {
+            Some(popup) => (popup.output.clone(), popup.origin),
+            None => {
+                let mut bars = self.bars.iter();
+                let bar = bars.find(|bar| bar.panel.surface.wl_surface() == surface)?;
+                (bar.output.clone(), (0, self.room(&bar.output).1))
+            }
+        };
+        Some((output, (origin.0 + at.0 as i32, origin.1 + at.1 as i32)))
+    }
+
+    /// Lleva un control deslizante a donde está el puntero.
+    fn slide_to(&mut self, surface: &WlSurface, slider: Slider, x: f64) {
+        let msg = Msg::System(Do::Slide(slider));
+        let place = self
+            .panel_of(surface)
+            .and_then(|panel| panel.surface.scene().place_of(&msg));
+        if let Some(rect) = place {
+            let value = slider_value(x as f32 - rect.x, rect.width, &self.model.ctx());
+            self.slide(slider, value);
+        }
+    }
+
+    /// Con el puntero sobre una fila se abre su menú y se cierran los de las otras.
+    fn over_menu(&mut self, surface: &WlSurface, at: (f64, f64)) {
+        let Some(Msg::MenuItem(level, index)) = self.target(surface, at) else {
+            return;
+        };
+        let Some(menu) = self.menus().nth(level) else {
+            return;
+        };
+        let opens = menu.items.get(index).is_some_and(|item| item.submenu.is_some());
+        if opens && menu.opened != Some(index) {
+            self.open_submenu(level, index, false);
+        } else if !opens && menu.opened.is_some() {
+            self.close_submenus(level);
+        }
     }
 
     fn set_shape(&self, shape: Shape) {
@@ -160,6 +233,8 @@ impl App {
             let output = bar.output.clone();
             let target = self.target(surface, at).map(|msg| (output, msg));
             self.hover(target);
+        } else if self.is_menu(surface) {
+            self.over_menu(surface, at);
         } else if self.is_start(surface)
             && self.start.traits().resizable
             && let Some(size) = self.start_size()
@@ -179,6 +254,25 @@ impl App {
         };
         let (dx, dy) = (at.0 - press.at.0, at.1 - press.at.1);
         let far = dx.abs().max(dy.abs()) >= DRAG;
+        let surface = press.surface.clone();
+        match (press.gesture, &press.msg) {
+            (Gesture::Slide(slider), _) => return self.slide_to(&surface, slider, at.0),
+            (Gesture::Click, Some(Msg::TrayIcon(key))) if far => {
+                let key = key.clone();
+                press.gesture = Gesture::Icon;
+                if let Some((output, _)) = self.on_screen(&surface, at) {
+                    self.start_icon_drag(&key, &output);
+                }
+                return;
+            }
+            (Gesture::Icon, _) => {
+                if let Some((_, at)) = self.on_screen(&surface, at) {
+                    self.move_drag(at);
+                }
+                return;
+            }
+            _ => {}
+        }
         match (press.gesture, &press.msg) {
             (Gesture::Task(_), _) => press.gesture = Gesture::Task(dx),
             (Gesture::Click, Some(Msg::Task(_))) if far => {
@@ -197,7 +291,6 @@ impl App {
             }
             (Gesture::Tile, _) | (Gesture::Click, Some(Msg::Launch { .. })) if far => {
                 let from = press.at;
-                let surface = press.surface.clone();
                 if self.is_start(&surface)
                     && let Some(size) = self.start_size()
                     && self.start.drag(from, at, size, &self.model.ctx())
@@ -216,15 +309,15 @@ impl App {
             .bars
             .iter()
             .any(|bar| bar.panel.surface.wl_surface() == surface);
-        let on_menu = self
-            .popup_at(surface)
-            .is_some_and(|index| matches!(self.popups[index].content, Content::Menu(_)));
+        let on_menu = self.is_menu(surface);
+        self.focus = None;
         if !on_menu {
             self.close_menu();
         }
         if on_bar {
             // El propio botón del menú inicio lo cierra al soltar.
-            let toggles = matches!(msg, Some(Msg::ToggleStart | Msg::Search)) && button == BTN_LEFT;
+            let toggles =
+                matches!(msg, Some(Msg::ToggleStart | Msg::Search | Msg::Flyout(..))) && button == BTN_LEFT;
             if !toggles
                 && !self
                     .popups
@@ -246,14 +339,24 @@ impl App {
                     },
                     None => Gesture::Click,
                 };
+                let slider = match &msg {
+                    Some(Msg::System(Do::Slide(slider))) => Some(*slider),
+                    _ => None,
+                };
                 self.input.press = Some(Press {
                     surface: surface.clone(),
                     msg,
                     at,
-                    gesture,
+                    gesture: slider.map_or(gesture, Gesture::Slide),
                 });
+                if let Some(slider) = slider {
+                    self.slide_to(surface, slider, at.0);
+                }
             }
             BTN_MIDDLE => {
+                if let Some(Msg::TrayIcon(key)) = &msg {
+                    self.click_tray(key, false);
+                }
                 if let Some(Msg::Task(key)) = msg
                     && let Some(task) = self.task(&key).filter(|task| task.known)
                 {
@@ -287,6 +390,14 @@ impl App {
             return;
         };
         match press.gesture {
+            Gesture::Slide(_) => {}
+            Gesture::Icon => {
+                if let (Some(Msg::TrayIcon(key)), Some((output, at))) =
+                    (&press.msg, self.on_screen(&press.surface, at))
+                {
+                    self.drop_icon(key, &output, at);
+                }
+            }
             Gesture::Click => {
                 let now = self.target(&press.surface, at);
                 if now == press.msg
@@ -361,9 +472,29 @@ impl App {
             }
             return;
         }
-        let Some(Msg::Task(key)) = self.target(surface, at) else {
+        let Some(target) = self.target(surface, at) else {
             return;
         };
+        let slider = match &target {
+            Msg::System(Do::Slide(slider)) => Some(*slider),
+            msg if tray::wheel(msg) => Some(Slider::Volume),
+            _ => None,
+        };
+        let flyout = self.popup_at(surface).filter(|_| slider.is_none());
+        if let Some(popup) = flyout.map(|index| &mut self.popups[index])
+            && let Content::Flyout(flyout) = &mut popup.content
+        {
+            let limit = popup.panel.surface.scene().scroll_limit();
+            let amount = match scroll.value120 {
+                0 => scroll.absolute,
+                steps => f64::from(steps) / f64::from(STEP) * 96.0,
+            };
+            flyout.scroll = (flyout.scroll + amount as f32).clamp(0.0, limit);
+            popup.panel.dirty = true;
+            if !matches!(target, Msg::TrayIcon(_)) {
+                return;
+            }
+        }
         let amount = match scroll.value120 {
             0 => (scroll.absolute * 8.0) as i32,
             steps => steps,
@@ -372,8 +503,16 @@ impl App {
         if self.input.wheel.abs() >= STEP {
             let forward = self.input.wheel > 0;
             self.input.wheel = 0;
-            if let Some(id) = self.task(&key).and_then(|task| task.next(forward)) {
-                self.activate(id);
+            match (target, slider) {
+                // Hacia arriba sube.
+                (_, Some(slider)) => self.nudge(slider, if forward { -2 } else { 2 }),
+                (Msg::Task(key), _) => {
+                    if let Some(id) = self.task(&key).and_then(|task| task.next(forward)) {
+                        self.activate(id);
+                    }
+                }
+                (Msg::TrayIcon(key), _) => self.scroll_tray(key, if forward { 1 } else { -1 }),
+                _ => {}
             }
         }
     }
@@ -408,14 +547,27 @@ impl App {
         };
         popup.panel.dirty = true;
         match &mut popup.content {
-            Content::Hover(_) => {}
+            Content::Hover(_) | Content::Toast(..) | Content::Display(..) | Content::Drag(_) => {}
+            Content::Flyout(_) => {
+                self.flyout_key(key, event.keysym == Keysym::ISO_Left_Tab, text);
+            }
             Content::Menu(menu) => match key {
                 Some(Key::Up) => menu.list.step(false),
                 Some(Key::Down | Key::Tab) => menu.list.step(true),
                 Some(Key::Enter) => {
                     if let Some(index) = menu.list.selected {
-                        self.act(Msg::MenuItem(index));
+                        self.act(Msg::MenuItem(self.menus().count() - 1, index));
                     }
+                }
+                Some(Key::Right) => {
+                    let row = menu.list.selected;
+                    let row = row.filter(|index| menu.items[*index].submenu.is_some());
+                    if let Some(index) = row {
+                        self.open_submenu(self.menus().count() - 1, index, true);
+                    }
+                }
+                Some(Key::Escape | Key::Left) if self.menus().count() > 1 => {
+                    self.close_submenus(self.menus().count() - 2);
                 }
                 Some(Key::Escape) => self.close_menu(),
                 _ => {}
@@ -606,6 +758,7 @@ impl OutputHandler for App {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
         self.bars.retain(|bar| bar.output != output);
         self.popups.retain(|popup| popup.output != output);
+        self.floating.retain(|popup| popup.output != output);
         self.sync_bars();
     }
 }
@@ -615,6 +768,7 @@ impl LayerShellHandler for App {
         // Se fue el monitor.
         self.bars.retain(|bar| bar.panel.layer != *layer);
         self.popups.retain(|popup| popup.panel.layer != *layer);
+        self.floating.retain(|popup| popup.panel.layer != *layer);
     }
 
     fn configure(
@@ -710,8 +864,8 @@ impl ActivationHandler for App {
 
     fn new_token(&mut self, token: String, _: &RequestData<()>) {
         // Los permisos llegan en el orden en que se piden.
-        if let Some(start) = self.starting.pop_front() {
-            self.start_program(start, Some(token));
+        if let Some(waiting) = self.waiting.pop_front() {
+            self.permitted(waiting, Some(token));
         }
     }
 }
