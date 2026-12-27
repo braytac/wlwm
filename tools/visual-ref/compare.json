@@ -85,7 +85,9 @@
   "edges": [
    {"name": "notificación: costados", "axis": "x", "line": [390, 400], "at": [359, 1087]},
    {"name": "notificación, y", "axis": "y", "line": [600, 630], "at": [324, 642]},
-   {"name": "botón de la notificación, y", "axis": "y", "line": [600, 630], "at": [546, 610]}]},
+   {"name": "botón de la notificación, y", "axis": "y", "line": [600, 630], "at": [546, 610]}],
+  "colors": [
+   {"name": "botón de la notificación", "rect": [400, 552, 440, 562]}]},
  {"image": "win11-light-quick.png", "reference": "win11/light/quick-settings.jpeg",
   "edges": [
    {"name": "ajustes rápidos: costados", "axis": "x", "line": [95, 104], "at": [450, 808], "mine": {"at": [450, 808], "line": [240, 249]}},
