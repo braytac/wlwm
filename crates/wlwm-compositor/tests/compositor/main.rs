@@ -1,0 +1,8 @@
+//! Pruebas del compositor completo, sin pantalla.
+
+// Las funciones auxiliares no llevan `#[test]`, así que `allow-unwrap-in-tests` no las alcanza.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+mod hostile;
+mod windows;
