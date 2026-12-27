@@ -22,6 +22,7 @@ use smithay::{
     },
 };
 use wlwm_config::{Action as Command, Binding};
+use wlwm_ipc::Command as ShellCommand;
 
 use crate::{
     Wlwm,
@@ -80,6 +81,8 @@ impl Wlwm {
             return;
         };
         self.notify_activity();
+        let start_menu =
+            key_state == KeyState::Released && self.logo_alone.take_if(|key| *key == code).is_some();
         let serial = SERIAL_COUNTER.next_serial();
         let intercepted = keyboard.input(self, code, key_state, serial, time, |state, modifiers, key| {
             state.filter_key(code, key_state, modifiers, &key)
@@ -94,6 +97,9 @@ impl Wlwm {
             }
             Some(Intercepted::Menu(key)) => self.menu_key(key),
             Some(Intercepted::Nothing) | None => {}
+        }
+        if start_menu {
+            self.shell_command(ShellCommand::StartMenu);
         }
     }
 
@@ -112,6 +118,9 @@ impl Wlwm {
             };
         }
         let modified = key.modified_sym();
+        let logo = matches!(modified, Keysym::Super_L | Keysym::Super_R);
+        let others = modifiers.ctrl || modifiers.alt || modifiers.shift;
+        self.logo_alone = (logo && !others && self.menu.is_none()).then_some(code);
         let first = Keysym::XF86_Switch_VT_1.raw();
         let vt = modified.raw().wrapping_sub(first);
         let intercepted = if vt < 12 {
@@ -165,6 +174,10 @@ impl Wlwm {
             Command::DesktopNew => self.new_desktop(),
             Command::DesktopClose => self.close_desktop(),
             Command::Quit => self.stop(),
+            Command::StartMenu => self.shell_command(ShellCommand::StartMenu),
+            Command::RunDialog => self.shell_command(ShellCommand::RunDialog),
+            Command::AdminMenu => self.shell_command(ShellCommand::AdminMenu),
+            Command::TaskbarItem(index) => self.shell_command(ShellCommand::TaskbarItem(index)),
             action => {
                 if let Some(window) = self.active.clone() {
                     self.run_on_window(&window, action);
@@ -330,6 +343,7 @@ impl Wlwm {
             return;
         };
         self.notify_activity();
+        self.logo_alone = None;
         let serial = SERIAL_COUNTER.next_serial();
         let location = pointer.current_location();
         let pressed = button_state == ButtonState::Pressed;
@@ -512,6 +526,7 @@ impl Wlwm {
             return;
         };
         self.notify_activity();
+        self.logo_alone = None;
         let source = event.source();
         let mut frame = AxisFrame::new(event.time()).source(source);
         for axis in [Axis::Horizontal, Axis::Vertical] {

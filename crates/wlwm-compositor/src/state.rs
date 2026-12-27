@@ -55,6 +55,7 @@ use crate::{
     geometry::{FramePart, Layout, Rect, Shape, frame_part},
     grab::Dropped,
     i18n::Texts,
+    ipc::Ipc,
     menu::SystemMenu,
     protocols::Protocols,
     window,
@@ -202,6 +203,10 @@ pub struct Wlwm {
     pub(crate) grab_cursor: Option<CursorIcon>,
     pub(crate) drag_icon: Option<WlSurface>,
 
+    /// Super está pulsada y no se usó con nada más: al soltarla se abre el menú inicio.
+    pub(crate) logo_alone: Option<Keycode>,
+
+    pub(crate) ipc: Ipc,
     pub(crate) protocols: Protocols,
 }
 
@@ -255,6 +260,8 @@ impl Wlwm {
             client_cursor: CursorImageStatus::default_named(),
             grab_cursor: None,
             drag_icon: None,
+            logo_alone: None,
+            ipc: Ipc::default(),
         };
         state.apply_config(config);
         Ok(state)
@@ -340,6 +347,7 @@ impl Wlwm {
             .map_err(|error| error.error)
             .context("no se pudo atender el socket Wayland")?;
         info!(socket = ?name, "esperando clientes");
+        self.listen_ipc(&name);
         self.socket_name = Some(name.clone());
         Ok(name)
     }

@@ -16,6 +16,7 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 notify = "=9.0.1"
 resvg = { version = "=0.51.0", default-features = false, features = ["svgz"] }
 serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 smithay = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }
 smithay-client-toolkit = "=0.21.1"
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }
@@ -26,6 +27,7 @@ toml = "=1.2.3"
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 wlwm-config = { path = "crates/wlwm-config" }
+wlwm-ipc = { path = "crates/wlwm-ipc" }
 wlwm-theme = { path = "crates/wlwm-theme" }
 wlwm-ui = { path = "crates/wlwm-ui", default-features = false }
 wlwm-xdg = { path = "crates/wlwm-xdg" }

@@ -11,6 +11,7 @@ mod grab;
 mod handlers;
 mod i18n;
 mod input;
+mod ipc;
 mod layers;
 mod layout;
 mod menu;

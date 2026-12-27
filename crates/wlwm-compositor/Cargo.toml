@@ -34,6 +34,7 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wlwm-config.workspace = true
+wlwm-ipc.workspace = true
 wlwm-theme.workspace = true
 wlwm-ui.workspace = true
 xcursor.workspace = true

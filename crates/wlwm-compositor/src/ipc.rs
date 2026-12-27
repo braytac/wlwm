@@ -1,0 +1,189 @@
+//! Socket por el que la barra y los demás programas de wlwm hablan con el compositor.
+
+use std::{
+    ffi::OsStr,
+    fs, io,
+    io::{Read, Write},
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
+    path::PathBuf,
+};
+
+use smithay::reexports::calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic};
+use tracing::{debug, warn};
+use wlwm_ipc::{Command, Decoder, Event, Request, encode};
+
+use crate::Wlwm;
+
+/// Conexiones a la vez. Las de más se cierran.
+const MAX_CLIENTS: usize = 32;
+
+#[derive(Default)]
+pub(crate) struct Ipc {
+    path: Option<PathBuf>,
+    clients: Vec<Client>,
+    next_id: u64,
+}
+
+struct Client {
+    id: u64,
+    stream: UnixStream,
+    decoder: Decoder,
+    subscribed: bool,
+    source: RegistrationToken,
+}
+
+impl Drop for Ipc {
+    fn drop(&mut self) {
+        if let Some(path) = &self.path {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+impl Client {
+    /// Falla si el programa no lee: no se guardan mensajes sin límite.
+    fn send(&mut self, event: &Event) -> io::Result<()> {
+        let line = encode(event).map_err(io::Error::other)?;
+        self.stream.write_all(&line)
+    }
+
+    /// Pedidos que llegaron. `None` si se cortó la conexión.
+    fn read(&mut self) -> Option<Vec<Request>> {
+        let mut requests = Vec::new();
+        let mut buffer = [0; 4096];
+        loop {
+            match self.stream.read(&mut buffer) {
+                Ok(0) => return None,
+                Ok(count) => {
+                    for message in self.decoder.push(&buffer[..count]).ok()? {
+                        match message {
+                            Ok(request) => requests.push(request),
+                            Err(error) => self.send(&Event::Error(error.to_string())).ok()?,
+                        }
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Some(requests),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+impl Wlwm {
+    /// Abre el socket que acompaña al socket Wayland `display`. Sin él, wlwm funciona sin barra.
+    pub(crate) fn listen_ipc(&mut self, display: &OsStr) {
+        let Some(path) = wlwm_ipc::socket_path(display) else {
+            return;
+        };
+        if let Err(error) = self.open_ipc(path) {
+            warn!(%error, "la barra no se va a poder comunicar con el compositor");
+        }
+    }
+
+    fn open_ipc(&mut self, path: PathBuf) -> io::Result<()> {
+        // El socket Wayland ya garantiza que no hay otro compositor con este nombre.
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let listener = UnixListener::bind(&path)?;
+        self.ipc.path = Some(path.clone());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        let source = Generic::new(listener, Interest::READ, Mode::Level);
+        self.loop_handle
+            .insert_source(source, |_, listener, state| {
+                while let Ok((stream, _)) = listener.accept() {
+                    state.accept_ipc(stream);
+                }
+                Ok(PostAction::Continue)
+            })
+            .map_err(|error| io::Error::other(error.error))?;
+        Ok(())
+    }
+
+    /// Suma un programa que habla por `stream`.
+    pub fn accept_ipc(&mut self, stream: UnixStream) {
+        if self.ipc.clients.len() >= MAX_CLIENTS {
+            warn!("demasiados programas conectados al compositor");
+            return;
+        }
+        let id = self.ipc.next_id;
+        self.ipc.next_id += 1;
+        let added = stream
+            .set_nonblocking(true)
+            .and_then(|()| stream.try_clone())
+            .and_then(|reader| {
+                let source = Generic::new(reader, Interest::READ, Mode::Level);
+                self.loop_handle
+                    .insert_source(source, move |_, _, state| {
+                        Ok(if state.read_ipc(id) {
+                            PostAction::Continue
+                        } else {
+                            PostAction::Remove
+                        })
+                    })
+                    .map_err(|error| io::Error::other(error.error))
+            });
+        match added {
+            Ok(source) => self.ipc.clients.push(Client {
+                id,
+                stream,
+                decoder: Decoder::default(),
+                subscribed: false,
+                source,
+            }),
+            Err(error) => warn!(%error, "se rechazó un programa"),
+        }
+    }
+
+    /// Falso si la conexión terminó.
+    fn read_ipc(&mut self, id: u64) -> bool {
+        let Some(index) = self.ipc.clients.iter().position(|client| client.id == id) else {
+            return false;
+        };
+        let Some(requests) = self.ipc.clients[index].read() else {
+            self.ipc.clients.remove(index);
+            return false;
+        };
+        for request in requests {
+            debug!(?request, "pedido");
+            match request {
+                Request::Subscribe => {
+                    if let Some(client) = self.ipc.clients.get_mut(index) {
+                        client.subscribed = true;
+                    }
+                }
+                Request::ShowDesktop => self.toggle_show_desktop(),
+                Request::Quit => self.stop(),
+            }
+        }
+        true
+    }
+
+    /// Le pasa un atajo a la barra. Si no hay ninguna, no hace nada.
+    pub(crate) fn shell_command(&mut self, command: Command) {
+        let output = self
+            .seat
+            .get_pointer()
+            .and_then(|pointer| self.output_at(pointer.current_location()))
+            .map(|output| output.name());
+        self.broadcast(&Event::Shell { command, output });
+    }
+
+    fn broadcast(&mut self, event: &Event) {
+        let handle = self.loop_handle.clone();
+        self.ipc.clients.retain_mut(|client| {
+            let keep = !client.subscribed || client.send(event).is_ok();
+            if !keep {
+                warn!("se desconectó un programa que no lee sus mensajes");
+                handle.remove(client.source);
+            }
+            keep
+        });
+    }
+}
