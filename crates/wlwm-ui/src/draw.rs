@@ -8,7 +8,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics, Shaping,
-    SwashCache, Wrap,
+    SwashCache, Weight, Wrap,
 };
 use tiny_skia::{
     FilterQuality, IntSize, Paint, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8, Stroke, Transform,
@@ -71,14 +71,18 @@ impl Fonts {
         self.shaped.clear();
     }
 
-    /// Alto de un renglón.
+    /// Alto de un renglón con el tamaño de la skin.
     pub fn line_height(&self) -> f32 {
-        (self.size * 4.0 / 3.0).ceil()
+        line_height(self.size)
+    }
+
+    fn label_line(&self, label: &Label) -> f32 {
+        line_height(label.size.map_or(self.size, f32::from))
     }
 
     /// Lo que ocupa `label` si dispone de `width`.
     pub fn measure(&mut self, label: &Label, width: f32) -> (f32, f32) {
-        let line = self.line_height();
+        let line = self.label_line(label);
         let shaped = self.shape(label, width, line, 1.0);
         (shaped.width.ceil(), shaped.lines.max(1) as f32 * line)
     }
@@ -110,7 +114,8 @@ impl Fonts {
                 .collect();
             let lines = label.lines.max(1);
             let line = (line * scale).max(1.0);
-            let mut buffer = Buffer::new(system, Metrics::new(*size * scale, line));
+            let size = label.size.map_or(*size, f32::from);
+            let mut buffer = Buffer::new(system, Metrics::new(size * scale, line));
             buffer.set_wrap(if lines == 1 { Wrap::None } else { Wrap::WordOrGlyph });
             buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(lines)));
             buffer.set_size(Some((width * scale).max(1.0)), Some(line * lines as f32));
@@ -118,8 +123,15 @@ impl Fonts {
             let align = match label.align {
                 Align::Start => None,
                 Align::Center => Some(cosmic_text::Align::Center),
+                Align::End => Some(cosmic_text::Align::Right),
             };
-            buffer.set_text(&text, &Attrs::new().family(family), Shaping::Advanced, align);
+            let weight = if label.bold {
+                Weight::SEMIBOLD
+            } else {
+                Weight::NORMAL
+            };
+            let attrs = Attrs::new().family(family).weight(weight);
+            buffer.set_text(&text, &attrs, Shaping::Advanced, align);
             buffer.shape_until_scroll(system, false);
             let (mut count, mut widest) = (0, 0.0_f32);
             for run in buffer.layout_runs() {
@@ -140,6 +152,7 @@ pub enum Align {
     #[default]
     Start,
     Center,
+    End,
 }
 
 /// Texto con su aspecto. Lo que no entra se corta con puntos suspensivos.
@@ -151,6 +164,13 @@ pub struct Label {
     pub align: Align,
     /// Renglones como máximo.
     pub lines: usize,
+    /// `None`: el de la skin.
+    pub size: Option<u16>,
+    pub bold: bool,
+}
+
+fn line_height(size: f32) -> f32 {
+    (size * 4.0 / 3.0).ceil()
 }
 
 impl Label {
@@ -161,7 +181,29 @@ impl Label {
             shadow: None,
             align: Align::Start,
             lines: 1,
+            size: None,
+            bold: false,
         }
+    }
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn lines(mut self, lines: usize) -> Self {
+        self.lines = lines;
+        self
+    }
+
+    pub fn size(mut self, size: u16) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    pub fn bold(mut self) -> Self {
+        self.bold = true;
+        self
     }
 }
 
@@ -186,6 +228,20 @@ impl Image {
     /// Píxeles en el orden de `wl_shm`.
     pub fn data(&self) -> &[u8] {
         self.0.data()
+    }
+
+    /// La misma forma, toda de un color.
+    pub fn tinted(&self, color: Color) -> Self {
+        let mut pixmap = self.0.as_ref().clone();
+        for pixel in pixmap.pixels_mut() {
+            let alpha = (u32::from(pixel.alpha()) * u32::from(color.a) + 127) / 255;
+            let channel = |value: u8| ((u32::from(value) * alpha + 127) / 255) as u8;
+            let (r, g, b) = (channel(color.b), channel(color.g), channel(color.r));
+            if let Some(tinted) = PremultipliedColorU8::from_rgba(r, g, b, alpha as u8) {
+                *pixel = tinted;
+            }
+        }
+        Self(Arc::new(pixmap))
     }
 }
 
@@ -329,6 +385,19 @@ impl Canvas {
             .draw_pixmap(0, 0, image.0.as_ref().as_ref(), &paint, transform, None);
     }
 
+    /// Copia `part`, que cubre otra zona de la misma superficie, encima de lo dibujado.
+    pub(crate) fn overlay(&mut self, part: &Self) {
+        let (x, y) = (part.origin.0 - self.origin.0, part.origin.1 - self.origin.1);
+        self.pixmap.draw_pixmap(
+            x,
+            y,
+            part.pixmap.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+    }
+
     /// Texto que empieza arriba en `rect`, o centrado en vertical si es de un solo renglón.
     pub fn text(&mut self, fonts: &mut Fonts, rect: Rect, label: &Label) {
         if rect.width <= 0.0 || rect.height <= 0.0 {
@@ -337,7 +406,7 @@ impl Canvas {
         let line = if label.lines <= 1 {
             rect.height
         } else {
-            fonts.line_height()
+            fonts.label_line(label)
         };
         fonts.shape(label, rect.width, line, self.scale);
         if let Some(shadow) = label.shadow {

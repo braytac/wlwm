@@ -37,8 +37,6 @@ const PENDING: &[&str] = &[
     "notification_center",
     "quick_settings",
     "radius",
-    "start_menu",
-    "taskbar",
     "volume_flyout",
 ];
 
@@ -71,6 +69,8 @@ pub struct Skin {
     pub window: Window,
     pub context_menu: ContextMenu,
     pub desktop: Desktop,
+    pub taskbar: Taskbar,
+    pub start_menu: StartMenu,
     pub colors: Colors,
 }
 
@@ -119,6 +119,44 @@ pub struct Desktop {
     pub label_lines: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Taskbar {
+    pub height: i32,
+    pub button_width: i32,
+    pub icon_size: i32,
+    pub alignment: Alignment,
+    pub indicator: Indicator,
+    pub clock_width: i32,
+    /// Botón «Mostrar escritorio», en el extremo.
+    pub show_desktop_width: i32,
+}
+
+/// Dónde van los botones de la barra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    Left,
+    Center,
+}
+
+/// Marca de un programa abierto, apoyada en el borde de su botón.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Indicator {
+    pub open_width: i32,
+    pub active_width: i32,
+    pub height: i32,
+}
+
+/// Diseño del menú inicio y sus medidas, que valida el propio diseño.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct StartMenu {
+    pub layout: String,
+    #[serde(flatten)]
+    pub options: Table,
+}
+
 macro_rules! colors {
     ($($(#[$doc:meta])* $name:ident,)*) => {
         /// Colores del modo elegido. Todos son obligatorios.
@@ -160,6 +198,26 @@ colors! {
     desktop_item_hover,
     desktop_item_selected,
     desktop_item_border,
+    taskbar_background,
+    taskbar_text,
+    taskbar_button_hover,
+    taskbar_button_active,
+    /// Botón inicio con el menú abierto.
+    taskbar_button_open,
+    taskbar_indicator,
+    taskbar_separator,
+    panel_background,
+    panel_text,
+    panel_text_secondary,
+    panel_border,
+    row_hover,
+    /// Fila elegida con el teclado, o mejor resultado de una búsqueda.
+    row_selected,
+    /// Riel del menú inicio desplegado.
+    rail_background,
+    tile_background,
+    tile_text,
+    tile_border_hover,
 }
 
 /// Un color es un valor o el nombre de otro color de la misma sección.
@@ -242,6 +300,8 @@ impl Skin {
             window: field(&mut table, "window")?,
             context_menu: field(&mut table, "context_menu")?,
             desktop: field(&mut table, "desktop")?,
+            taskbar: field(&mut table, "taskbar")?,
+            start_menu: field(&mut table, "start_menu")?,
             colors: {
                 let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
                 let name = match mode {
@@ -262,6 +322,7 @@ impl Skin {
 
     fn validate(&self) -> Result<(), String> {
         let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
+        let bar = &self.taskbar;
         for (name, value, least) in [
             ("window.titlebar_height", window.titlebar_height, 8),
             ("window.caption_button_width", window.caption_button_width, 8),
@@ -276,6 +337,14 @@ impl Skin {
             ("desktop.cell_height", desktop.cell_height, 16),
             ("desktop.icon_size", desktop.icon_size, 8),
             ("desktop.label_lines", desktop.label_lines, 1),
+            ("taskbar.height", bar.height, 8),
+            ("taskbar.button_width", bar.button_width, 8),
+            ("taskbar.icon_size", bar.icon_size, 8),
+            ("taskbar.indicator.open_width", bar.indicator.open_width, 0),
+            ("taskbar.indicator.active_width", bar.indicator.active_width, 0),
+            ("taskbar.indicator.height", bar.indicator.height, 0),
+            ("taskbar.clock_width", bar.clock_width, 8),
+            ("taskbar.show_desktop_width", bar.show_desktop_width, 0),
         ] {
             if !(least..=MAX_SIZE).contains(&value) {
                 return Err(format!(

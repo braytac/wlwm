@@ -17,16 +17,22 @@ theme = ["Windows-10-Icons", "Adwaita"] # el primero es el de winlook-xfce
 [taskbar]
 height = 40
 button_width = 48
+icon_size = 24
 alignment = "left"
-indicator = { style = "bar", width = 40, height = 2 }
+indicator = { open_width = 40, active_width = 48, height = 2 }
+clock_width = 78
+show_desktop_width = 5
 
 [start_menu]
 layout = "tiles"
 width = 648
 height = 640
+rail_width = 48
+rail_open_width = 256
+list_width = 260
 row_height = 36
 icon_size = 32
-tile = { small = 48, medium = 100, wide = 204, gap = 4 }
+tile = { small = 48, medium = 100, wide = 204, gap = 4, group_header = 48 }
 
 [window]
 caption_button_width = 46
@@ -70,11 +76,6 @@ text_margin = 32                        # propio
 accent = "#0063b1"
 search_background = "#2e2e2e"
 search_header = "#232323"
-taskbar_background = "#101010"          # Win10online; en capturas, mezclado: #222322
-taskbar_button_hover = "#ffffff33"      # Win10online
-taskbar_button_active = "#ffffff44"     # Win10online
-panel_background = "#101010"            # Win10online
-row_hover = "#ffffff33"                 # Win10online
 action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
 window_title_background = "#000000"
 window_title_text = "#ffffff"
@@ -96,13 +97,26 @@ desktop_text_shadow = "#000000b3"       # propio
 desktop_item_hover = "#ffffff26"        # propio
 desktop_item_selected = "#ffffff4d"     # propio
 desktop_item_border = "#ffffff80"       # propio
+taskbar_background = "#101010"          # Win10online; en capturas, mezclado: #222322
+taskbar_text = "#ffffff"
+taskbar_button_hover = "#ffffff1a"      # propio; Win10online usa #ffffff33 para los dos
+taskbar_button_active = "#ffffff34"
+taskbar_button_open = "#ffffff33"
+taskbar_indicator = "#77b8e8"
+taskbar_separator = "#ffffff66"
+panel_background = "#2b2b2b"            # riel desplegado, sin transparencia; Win10online: #101010
+panel_text = "#ffffff"
+panel_text_secondary = "#a6a6a6"        # propio
+panel_border = "#434343"                # propio
+row_hover = "#ffffff1a"                 # propio; Win10online usa #ffffff33
+row_selected = "#0063b180"              # propio
+rail_background = "#2b2b2b"
+tile_background = "accent"
+tile_text = "#ffffff"
+tile_border_hover = "#ffffffb3"         # propio
 
 [colors.light]
 accent = "#0063b1"                      # el mismo del modo oscuro
-taskbar_background = "#dadddc"          # mezclado
-panel_background = "#e9e9e9"            # Win10online, su menú contextual
-row_hover = "#ffffff"                   # Win10online, su menú contextual
-taskbar_button_hover = "#ffffff"        # Win10online, el mismo hover claro
 caption_button_hover = "#eeeeee"        # Win10online
 close_button_hover = "#ff0000"          # Win10online
 close_button_glyph_hover = "#ffffff"
@@ -123,3 +137,20 @@ desktop_text_shadow = "#000000b3"       # propio
 desktop_item_hover = "#ffffff26"        # propio
 desktop_item_selected = "#ffffff4d"     # propio
 desktop_item_border = "#ffffff80"       # propio
+taskbar_background = "#dadddc"          # mezclado
+taskbar_text = "#000000"
+taskbar_button_hover = "#ffffff66"      # propio; Win10online usa #ffffff
+taskbar_button_active = "#ffffff99"     # propio
+taskbar_button_open = "#ffffff40"
+taskbar_indicator = "accent"
+taskbar_separator = "#00000033"         # propio
+panel_background = "#e4e4e4"            # propio; en capturas, mezclado: #e9d9c9
+panel_text = "#000000"
+panel_text_secondary = "#5d5d5d"        # propio
+panel_border = "#c0c0c0"                # propio
+row_hover = "#ffffff80"                 # propio; Win10online usa #ffffff
+row_selected = "#0063b14d"              # propio
+rail_background = "#e4e4e4"             # propio
+tile_background = "#ffffff66"
+tile_text = "#000000"
+tile_border_hover = "#00000066"         # propio
