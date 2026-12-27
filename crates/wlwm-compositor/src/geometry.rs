@@ -4,12 +4,9 @@
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-pub type Rect = Rectangle<i32, Logical>;
+use crate::theme::{BORDER, BUTTON_WIDTH, TITLEBAR};
 
-/// Medidas del marco provisorio. En la Fase 2 salen de la skin activa.
-pub const TITLEBAR: i32 = 34;
-pub const BUTTON_WIDTH: i32 = 46;
-pub const BORDER: i32 = 1;
+pub type Rect = Rectangle<i32, Logical>;
 
 /// Franja invisible alrededor del marco que también redimensiona.
 const GRIP: i32 = 8;
@@ -36,52 +33,127 @@ impl Edges {
     }
 }
 
+/// Botones de la barra de título.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    Minimize,
+    Maximize,
+    Close,
+}
+
 /// Parte del marco que está bajo un punto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FramePart {
     Title,
-    Close,
+    Button(Button),
     Edge(Edges),
 }
 
+/// Cuánto marco lleva una ventana.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Trim {
+    /// El cliente dibuja el suyo, o está en pantalla completa.
+    #[default]
+    None,
+    /// Solo la barra de título: ventana maximizada.
+    Title,
+    Full,
+}
+
+impl Trim {
+    pub fn title(self) -> i32 {
+        if self == Self::None { 0 } else { TITLEBAR }
+    }
+
+    pub fn border(self) -> i32 {
+        if self == Self::Full { BORDER } else { 0 }
+    }
+}
+
+/// Todo lo que define el marco de una ventana, además de su tamaño.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shape {
+    pub trim: Trim,
+    pub minimizable: bool,
+    pub maximizable: bool,
+    /// Se puede arrastrar de los bordes.
+    pub resizable: bool,
+}
+
+impl Shape {
+    /// Botones visibles, de derecha a izquierda.
+    pub fn buttons(self) -> impl Iterator<Item = Button> {
+        [
+            (Button::Close, true),
+            (Button::Maximize, self.maximizable),
+            (Button::Minimize, self.minimizable),
+        ]
+        .into_iter()
+        .filter_map(|(button, visible)| visible.then_some(button))
+    }
+}
+
 /// Rectángulo que ocupa la ventana con su marco.
-pub fn frame_rect(content: Rect) -> Rect {
+pub fn frame_rect(content: Rect, trim: Trim) -> Rect {
+    let (title, border) = (trim.title(), trim.border());
     Rect::new(
-        (content.loc.x - BORDER, content.loc.y - TITLEBAR).into(),
-        (content.size.w + 2 * BORDER, content.size.h + TITLEBAR + BORDER).into(),
+        (content.loc.x - border, content.loc.y - title).into(),
+        (
+            content.size.w.saturating_add(2 * border),
+            content.size.h.saturating_add(title + border),
+        )
+            .into(),
+    )
+}
+
+/// Contenido que, con su marco, ocupa `frame`.
+pub fn content_rect(frame: Rect, trim: Trim) -> Rect {
+    let (title, border) = (trim.title(), trim.border());
+    Rect::new(
+        (frame.loc.x + border, frame.loc.y + title).into(),
+        (
+            (frame.size.w - 2 * border).max(1),
+            (frame.size.h - title - border).max(1),
+        )
+            .into(),
     )
 }
 
 /// Rectángulo de la barra de título, incluidos los bordes laterales.
-pub fn title_rect(content: Rect) -> Rect {
-    let frame = frame_rect(content);
-    Rect::new(frame.loc, (frame.size.w, TITLEBAR).into())
+pub fn title_rect(content: Rect, trim: Trim) -> Rect {
+    let frame = frame_rect(content, trim);
+    Rect::new(frame.loc, (frame.size.w, trim.title()).into())
 }
 
-pub fn close_rect(content: Rect) -> Rect {
+pub fn button_rect(content: Rect, shape: Shape, button: Button) -> Option<Rect> {
+    let index = shape.buttons().position(|b| b == button)? as i32;
     let right = content.loc.x + content.size.w;
-    Rect::new(
-        (right - BUTTON_WIDTH, content.loc.y - TITLEBAR).into(),
+    Some(Rect::new(
+        (right - BUTTON_WIDTH * (index + 1), content.loc.y - TITLEBAR).into(),
         (BUTTON_WIDTH, TITLEBAR).into(),
-    )
+    ))
 }
 
 /// Qué parte del marco hay en `point`. `None` si está fuera o sobre el contenido.
-pub fn frame_part(content: Rect, resizable: bool, point: Point<f64, Logical>) -> Option<FramePart> {
-    let frame = frame_rect(content);
-    if resizable {
-        let edges = edges_at(frame, point);
+pub fn frame_part(content: Rect, shape: Shape, point: Point<f64, Logical>) -> Option<FramePart> {
+    if shape.trim == Trim::None {
+        return None;
+    }
+    if shape.resizable {
+        let edges = edges_at(frame_rect(content, shape.trim), point);
         if edges.any() {
             return Some(FramePart::Edge(edges));
         }
     }
-    if close_rect(content).to_f64().contains(point) {
-        Some(FramePart::Close)
-    } else if title_rect(content).to_f64().contains(point) {
-        Some(FramePart::Title)
-    } else {
-        None
+    for button in shape.buttons() {
+        if button_rect(content, shape, button).is_some_and(|rect| rect.to_f64().contains(point)) {
+            return Some(FramePart::Button(button));
+        }
     }
+    title_rect(content, shape.trim)
+        .to_f64()
+        .contains(point)
+        .then_some(FramePart::Title)
 }
 
 fn edges_at(frame: Rect, point: Point<f64, Logical>) -> Edges {
@@ -153,8 +225,8 @@ pub fn anchored(initial: Rect, edges: Edges, size: Size<i32, Logical>) -> Point<
 }
 
 /// Acerca una posición para que la ventana se pueda volver a agarrar.
-pub fn keep_reachable(content: Rect, framed: bool, area: Rect) -> Point<i32, Logical> {
-    let title = if framed { TITLEBAR } else { 0 };
+pub fn keep_reachable(content: Rect, trim: Trim, area: Rect) -> Point<i32, Logical> {
+    let title = trim.title();
     let visible = MIN_VISIBLE.min(content.size.w);
     let min_x = area.loc.x + visible - content.size.w;
     let max_x = area.loc.x + area.size.w - visible;
@@ -167,10 +239,10 @@ pub fn keep_reachable(content: Rect, framed: bool, area: Rect) -> Point<i32, Log
 }
 
 /// Posición inicial en cascada; `index` cuenta las ventanas ya abiertas.
-pub fn cascade(size: Size<i32, Logical>, framed: bool, area: Rect, index: usize) -> Point<i32, Logical> {
+pub fn cascade(size: Size<i32, Logical>, trim: Trim, area: Rect, index: usize) -> Point<i32, Logical> {
     const STEP: i32 = 32;
     const SLOTS: usize = 8;
-    let title = if framed { TITLEBAR } else { 0 };
+    let title = trim.title();
     let offset = STEP * (1 + (index % SLOTS) as i32);
     // Si no entra con el corrimiento, se pega al borde inferior derecho del área.
     let x = offset.min(area.size.w - size.w).max(0);
@@ -184,6 +256,141 @@ pub fn centered(size: Size<i32, Logical>, parent: Rect) -> Point<i32, Logical> {
         parent.loc.x + (parent.size.w - size.w) / 2,
         parent.loc.y + (parent.size.h - size.h) / 2,
     ))
+}
+
+/// Mitad o cuarto de pantalla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Zone {
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// Cómo se acomoda una ventana en su monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Layout {
+    #[default]
+    Floating,
+    Snapped(Zone),
+    Maximized,
+    Fullscreen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// Resultado de pedir un acople con el teclado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Layout(Layout),
+    Minimize,
+    Keep,
+}
+
+/// Parte de `area` que ocupa una ventana acoplada, con su marco.
+pub fn zone_rect(area: Rect, zone: Zone) -> Rect {
+    let (left, top) = (area.size.w / 2, area.size.h / 2);
+    let (x, w) = match zone {
+        Zone::Left | Zone::TopLeft | Zone::BottomLeft => (0, left),
+        _ => (left, area.size.w - left),
+    };
+    let (y, h) = match zone {
+        Zone::Left | Zone::Right => (0, area.size.h),
+        Zone::TopLeft | Zone::TopRight => (0, top),
+        Zone::BottomLeft | Zone::BottomRight => (top, area.size.h - top),
+    };
+    Rect::new(area.loc + Point::from((x, y)), (w, h).into())
+}
+
+/// Acople que corresponde a soltar una ventana con el puntero en `point`.
+pub fn snap_at(output: Rect, point: Point<f64, Logical>) -> Option<Layout> {
+    /// Distancia al borde que activa el acople.
+    const EDGE: f64 = 2.0;
+    /// Largo de las esquinas sobre los bordes laterales y superior.
+    const CORNER: f64 = 48.0;
+    let output = output.to_f64();
+    let (x, y) = (point.x - output.loc.x, point.y - output.loc.y);
+    if x < 0.0 || y < 0.0 || x > output.size.w || y > output.size.h {
+        return None;
+    }
+    let left = x < EDGE;
+    let right = x >= output.size.w - EDGE;
+    let top = y < EDGE;
+    let zone = if left || (top && x < CORNER) {
+        match y {
+            y if y < CORNER => Zone::TopLeft,
+            y if y >= output.size.h - CORNER => Zone::BottomLeft,
+            _ => Zone::Left,
+        }
+    } else if right || (top && x >= output.size.w - CORNER) {
+        match y {
+            y if y < CORNER => Zone::TopRight,
+            y if y >= output.size.h - CORNER => Zone::BottomRight,
+            _ => Zone::Right,
+        }
+    } else if top {
+        return Some(Layout::Maximized);
+    } else {
+        return None;
+    };
+    Some(Layout::Snapped(zone))
+}
+
+/// Acople siguiente al pulsar Super y una flecha, como en Windows 10.
+pub fn snap_step(layout: Layout, direction: Direction) -> Step {
+    use Direction::{Down, Left, Right, Up};
+    use Layout::{Floating, Fullscreen, Maximized, Snapped};
+    let layout = match (layout, direction) {
+        (Fullscreen, _) => return Step::Keep,
+        (Floating, Down) | (Snapped(Zone::BottomLeft | Zone::BottomRight), Down) => return Step::Minimize,
+        (Maximized, Up) => return Step::Keep,
+        (Floating, Up) | (Snapped(Zone::TopLeft | Zone::TopRight), Up) => Maximized,
+        (Maximized, Down) => Floating,
+        (Floating | Maximized, Left) => Snapped(Zone::Left),
+        (Floating | Maximized, Right) => Snapped(Zone::Right),
+        (Snapped(zone), direction) => match (zone, direction) {
+            (Zone::Left, Right) | (Zone::Right, Left) => Floating,
+            (Zone::Left, Up) | (Zone::TopRight, Left) => Snapped(Zone::TopLeft),
+            (Zone::Left, Down) | (Zone::BottomRight, Left) => Snapped(Zone::BottomLeft),
+            (Zone::Right, Up) | (Zone::TopLeft, Right) => Snapped(Zone::TopRight),
+            (Zone::Right, Down) | (Zone::BottomLeft, Right) => Snapped(Zone::BottomRight),
+            (Zone::TopLeft, Down) | (Zone::BottomLeft, Up) => Snapped(Zone::Left),
+            (Zone::TopRight, Down) | (Zone::BottomRight, Up) => Snapped(Zone::Right),
+            _ => return Step::Keep,
+        },
+    };
+    Step::Layout(layout)
+}
+
+/// Marco de una ventana que se suelta de su acople al arrastrarla: queda bajo el puntero, a la
+/// misma proporción de su ancho.
+pub fn torn_off(current: Rect, size: Size<i32, Logical>, pointer: Point<f64, Logical>) -> Rect {
+    let width = f64::from(current.size.w.max(1));
+    let ratio = ((pointer.x - f64::from(current.loc.x)) / width).clamp(0.0, 1.0);
+    let x = (pointer.x - ratio * f64::from(size.w)).round() as i32;
+    Rect::new((x, current.loc.y).into(), size)
+}
+
+/// Punto de `areas` más cercano a `point`.
+pub fn nearest(areas: &[Rect], point: Point<f64, Logical>) -> Option<Point<f64, Logical>> {
+    let distance = |p: Point<f64, Logical>| (p.x - point.x).powi(2) + (p.y - point.y).powi(2);
+    areas
+        .iter()
+        .map(|area| {
+            let mut area = area.to_f64();
+            // El último píxel, no el borde: ahí ya empieza el monitor de al lado.
+            area.size -= (1.0, 1.0).into();
+            point.constrain(area)
+        })
+        .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
 }
 
 #[cfg(test)]
@@ -202,8 +409,15 @@ mod tests {
         Size::default()
     }
 
+    const FULL: Shape = Shape {
+        trim: Trim::Full,
+        minimizable: true,
+        maximizable: true,
+        resizable: true,
+    };
+
     fn part(x: f64, y: f64) -> Option<FramePart> {
-        frame_part(content(), true, (x, y).into())
+        frame_part(content(), FULL, (x, y).into())
     }
 
     fn edges(names: &str) -> Edges {
@@ -238,20 +452,27 @@ mod tests {
     }
 
     #[test]
-    fn title_close_and_outside() {
+    fn title_buttons_and_outside() {
         assert_eq!(part(200.0, 85.0), Some(FramePart::Title));
-        assert_eq!(part(480.0, 85.0), Some(FramePart::Close));
+        assert_eq!(part(480.0, 85.0), Some(FramePart::Button(Button::Close)));
+        assert_eq!(part(430.0, 85.0), Some(FramePart::Button(Button::Maximize)));
+        assert_eq!(part(385.0, 85.0), Some(FramePart::Button(Button::Minimize)));
         assert_eq!(part(300.0, 250.0), None);
         assert_eq!(part(80.0, 250.0), None);
     }
 
     #[test]
     fn fixed_size_has_no_edges() {
-        assert_eq!(frame_part(content(), false, (95.0, 250.0).into()), None);
-        assert_eq!(
-            frame_part(content(), false, (300.0, 67.0).into()),
-            Some(FramePart::Title)
-        );
+        let shape = Shape {
+            trim: Trim::Full,
+            ..Shape::default()
+        };
+        let part = |x: f64, y: f64| frame_part(content(), shape, (x, y).into());
+        assert_eq!(part(95.0, 250.0), None);
+        assert_eq!(part(300.0, 67.0), Some(FramePart::Title));
+        // Sin los otros botones queda solo el de cerrar.
+        assert_eq!(part(430.0, 85.0), Some(FramePart::Title));
+        assert_eq!(part(480.0, 85.0), Some(FramePart::Button(Button::Close)));
     }
 
     #[test]
@@ -303,7 +524,8 @@ mod tests {
 
     #[test]
     fn title_bar_never_leaves_the_area() {
-        let at = |x: i32, y: i32| keep_reachable(Rect::new((x, y).into(), content().size), true, area());
+        let at =
+            |x: i32, y: i32| keep_reachable(Rect::new((x, y).into(), content().size), Trim::Full, area());
         assert_eq!(at(200, 200), (200, 200).into());
         assert_eq!(at(200, -500), (200, TITLEBAR).into());
         assert_eq!(at(200, 5000), (200, 800).into());
@@ -314,18 +536,109 @@ mod tests {
     #[test]
     fn new_windows_start_inside_the_area() {
         for index in 0..20 {
-            let loc = cascade(content().size, true, area(), index);
-            let frame = frame_rect(Rect::new(loc, content().size));
+            let loc = cascade(content().size, Trim::Full, area(), index);
+            let frame = frame_rect(Rect::new(loc, content().size), Trim::Full);
             assert!(frame.loc.x >= 0 && frame.loc.y >= 0, "{index}: {frame:?}");
             assert!(loc.x + 400 <= 1280 && loc.y + 300 <= 800, "{index}: {loc:?}");
         }
         // Más grande que la pantalla: la barra de título queda a la vista.
-        let loc = cascade((3000, 3000).into(), true, area(), 3);
+        let loc = cascade((3000, 3000).into(), Trim::Full, area(), 3);
         assert_eq!(loc, (0, TITLEBAR).into());
     }
 
     #[test]
     fn dialogs_open_over_their_parent() {
         assert_eq!(centered((200, 100).into(), content()), (200, 200).into());
+    }
+
+    #[test]
+    fn frame_and_content_are_inverse() {
+        for trim in [Trim::None, Trim::Title, Trim::Full] {
+            assert_eq!(content_rect(frame_rect(content(), trim), trim), content());
+        }
+    }
+
+    #[test]
+    fn zones_cover_the_area_without_gaps() {
+        // Ancho y alto impares, y área que no empieza en el origen.
+        let area = Rect::new((10, 40).into(), (1367, 727).into());
+        let rect = |zone| zone_rect(area, zone);
+        assert_eq!(rect(Zone::Left).merge(rect(Zone::Right)), area);
+        assert_eq!(rect(Zone::Left).size.w + rect(Zone::Right).size.w, area.size.w);
+        let corners = [Zone::TopLeft, Zone::TopRight, Zone::BottomLeft, Zone::BottomRight];
+        let covered: i32 = corners.map(rect).iter().map(|r| r.size.w * r.size.h).sum();
+        assert_eq!(covered, area.size.w * area.size.h);
+        assert!(!rect(Zone::TopLeft).overlaps(rect(Zone::BottomRight)));
+    }
+
+    #[test]
+    fn dragging_to_an_edge_snaps() {
+        let output = Rect::new((1280, 0).into(), (1280, 800).into());
+        let at = |x: f64, y: f64| snap_at(output, (1280.0 + x, y).into());
+        assert_eq!(at(0.0, 400.0), Some(Layout::Snapped(Zone::Left)));
+        assert_eq!(at(1279.0, 400.0), Some(Layout::Snapped(Zone::Right)));
+        assert_eq!(at(600.0, 0.0), Some(Layout::Maximized));
+        assert_eq!(at(0.0, 10.0), Some(Layout::Snapped(Zone::TopLeft)));
+        assert_eq!(at(20.0, 0.0), Some(Layout::Snapped(Zone::TopLeft)));
+        assert_eq!(at(1279.0, 10.0), Some(Layout::Snapped(Zone::TopRight)));
+        assert_eq!(at(0.0, 790.0), Some(Layout::Snapped(Zone::BottomLeft)));
+        assert_eq!(at(1279.0, 790.0), Some(Layout::Snapped(Zone::BottomRight)));
+        assert_eq!(at(600.0, 799.0), None);
+        assert_eq!(at(600.0, 400.0), None);
+        assert_eq!(at(-10.0, 400.0), None);
+    }
+
+    #[test]
+    fn arrows_walk_through_the_zones() {
+        use Direction::{Down, Left, Right, Up};
+        let walk = |steps: &[Direction]| {
+            steps
+                .iter()
+                .fold(Step::Layout(Layout::Floating), |step, direction| match step {
+                    Step::Layout(layout) => snap_step(layout, *direction),
+                    other => other,
+                })
+        };
+        let zone = |zone| Step::Layout(Layout::Snapped(zone));
+        assert_eq!(walk(&[Left]), zone(Zone::Left));
+        assert_eq!(walk(&[Left, Up]), zone(Zone::TopLeft));
+        assert_eq!(walk(&[Left, Up, Right]), zone(Zone::TopRight));
+        assert_eq!(walk(&[Left, Up, Right, Down]), zone(Zone::Right));
+        assert_eq!(walk(&[Left, Right]), Step::Layout(Layout::Floating));
+        assert_eq!(walk(&[Left, Up, Up]), Step::Layout(Layout::Maximized));
+        assert_eq!(walk(&[Up, Down]), Step::Layout(Layout::Floating));
+        assert_eq!(walk(&[Up, Down, Down]), Step::Minimize);
+        assert_eq!(walk(&[Right, Down, Down]), Step::Minimize);
+        assert_eq!(walk(&[Up, Up]), Step::Keep);
+        assert_eq!(snap_step(Layout::Fullscreen, Left), Step::Keep);
+    }
+
+    #[test]
+    fn torn_off_window_stays_under_the_pointer() {
+        let maximized = Rect::from_size((1280, 800).into());
+        let size = (400, 300).into();
+        let rect = torn_off(maximized, size, (640.0, 10.0).into());
+        assert_eq!(rect.loc, (440, 0).into());
+        assert_eq!(torn_off(maximized, size, (1280.0, 10.0).into()).loc.x, 880);
+        assert_eq!(torn_off(maximized, size, (0.0, 10.0).into()).loc.x, 0);
+    }
+
+    #[test]
+    fn pointer_stays_on_some_monitor() {
+        let areas = [
+            Rect::from_size((1280, 800).into()),
+            Rect::new((1280, 0).into(), (800, 600).into()),
+        ];
+        assert_eq!(
+            nearest(&areas, (100.0, 100.0).into()),
+            Some((100.0, 100.0).into())
+        );
+        // Debajo del segundo monitor, que es más bajo.
+        let point = nearest(&areas, (1900.0, 700.0).into()).unwrap();
+        assert!(
+            point.x == 1900.0 && point.y < 600.0 && point.y > 598.0,
+            "{point:?}"
+        );
+        assert_eq!(nearest(&[], (1.0, 1.0).into()), None);
     }
 }

@@ -1,0 +1,5 @@
+[menu]
+restore = "Restore"
+minimize = "Minimize"
+maximize = "Maximize"
+close = "Close"

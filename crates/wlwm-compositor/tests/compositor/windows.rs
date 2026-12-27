@@ -1,8 +1,12 @@
 //! Manejo de ventanas, sin pantalla: abrir, mover, redimensionar, enfocar y cerrar.
 
-use crate::common::{Server, TestClient};
 use smithay::utils::{Logical, Point};
-use wlwm_compositor::geometry::{Rect, TITLEBAR};
+use wlwm_compositor::geometry::Rect;
+
+use crate::common::{Server, TestClient};
+
+/// Alto de la barra de título.
+const TITLEBAR: i32 = 34;
 
 const KEY_LEFTALT: u32 = 56;
 const KEY_F4: u32 = 62;

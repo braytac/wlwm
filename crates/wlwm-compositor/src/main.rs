@@ -59,33 +59,16 @@ fn run(options: Options) -> anyhow::Result<()> {
 
     let mut event_loop: EventLoop<Wlwm> =
         EventLoop::try_new().context("no se pudo crear el bucle de eventos")?;
-    let mut state = winit::init(&event_loop)?;
-    let socket = state.listen(options.socket.as_deref())?;
-    spawn(&options.command, &socket);
+    let mut state = Wlwm::new(&event_loop, wlwm_config::Config::default())?;
+    winit::init(&event_loop, &mut state)?;
+    state.listen(options.socket.as_deref())?;
+    state.spawn(&options.command);
     state.run(&mut event_loop)
 }
 
 #[cfg(not(feature = "dev-winit"))]
 fn run(_options: Options) -> anyhow::Result<()> {
     bail!("esta compilación no incluye ningún backend; el de hardware real llega en la Fase 2")
-}
-
-/// Abre un programa dentro del compositor.
-#[cfg(feature = "dev-winit")]
-fn spawn(command: &[String], socket: &std::ffi::OsStr) {
-    let Some((program, args)) = command.split_first() else {
-        return;
-    };
-    let child = std::process::Command::new(program)
-        .args(args)
-        .env("WAYLAND_DISPLAY", socket)
-        .env_remove("DISPLAY")
-        .spawn();
-    match child {
-        // Se espera en un hilo aparte para no dejar un proceso zombi.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-        Err(error) => tracing::error!(%error, program, "no se pudo abrir el programa"),
-    }
 }
 
 #[cfg(test)]

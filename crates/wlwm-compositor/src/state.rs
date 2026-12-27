@@ -1,7 +1,7 @@
 //! Estado del compositor y ciclo de dibujo.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     os::unix::net::UnixStream,
     sync::Arc,
@@ -10,53 +10,76 @@ use std::{
 
 use anyhow::Context;
 use smithay::{
-    desktop::{PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface},
+    backend::{allocator::dmabuf::Dmabuf, renderer::ImportDma},
+    desktop::{
+        LayerSurface, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
+        layer_map_for_output, utils::OutputPresentationFeedback,
+    },
     input::{
         Seat, SeatState,
-        keyboard::Keycode,
+        keyboard::{Keycode, Keysym, XkbConfig, xkb},
         pointer::{CursorIcon, CursorImageStatus},
     },
-    output::{Mode, Output, PhysicalProperties, Subpixel},
+    output::Output,
     reexports::{
         calloop::{
             EventLoop, Interest, LoopHandle, LoopSignal, Mode as PollMode, PostAction,
             generic::Generic,
             timer::{TimeoutAction, Timer},
         },
-        wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeMode,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind,
         wayland_server::{
             Display, DisplayHandle, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::wl_surface::WlSurface,
         },
     },
-    utils::{IsAlive, Logical, Physical, Point, SERIAL_COUNTER, Size, Transform},
+    utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
     wayland::{
-        compositor::{CompositorClientState, CompositorState},
-        output::OutputManagerState,
-        selection::data_device::DataDeviceState,
-        shell::{
-            kde::decoration::KdeDecorationState,
-            xdg::{WmCapabilitySet, XdgShellState, decoration::XdgDecorationState},
-        },
-        shm::ShmState,
+        compositor::CompositorClientState,
+        shell::wlr_layer::{KeyboardInteractivity, Layer},
         socket::ListeningSocketSource,
     },
 };
-use tracing::{info, warn};
+use tracing::{error, info, warn};
+use wlwm_config::{Binding, Config};
 
 use crate::{
-    geometry::{self, FramePart, Rect, frame_part, keep_reachable},
+    geometry::{FramePart, Layout, Rect, frame_part},
+    grab::Dropped,
+    i18n::Texts,
+    menu::SystemMenu,
+    paint::Fonts,
+    protocols::Protocols,
     window,
 };
 
-/// Tiempo mínimo entre dos cuadros.
-const FRAME_TIME: Duration = Duration::from_micros(16_667);
-
 /// Destino del dibujo.
 pub trait Backend {
-    /// Dibuja el estado actual. Se llama solo cuando hubo cambios.
-    fn render(&mut self, state: &mut Wlwm);
+    /// Dibuja lo que se ve en `output`. Se llama solo cuando hubo cambios.
+    fn render(&mut self, state: &mut Wlwm, output: &Output) -> Rendered;
+
+    /// Aplica la configuración de mouse, touchpad y monitores.
+    fn configure(&mut self, _state: &mut Wlwm) {}
+
+    /// Comprueba que el renderizador puede usar un búfer de GPU de un cliente.
+    fn import_dmabuf(&mut self, _dmabuf: &Dmabuf) -> bool {
+        false
+    }
+
+    /// Cambia a otra terminal virtual.
+    fn change_vt(&mut self, _vt: i32) {}
+}
+
+/// Qué pasó con un cuadro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rendered {
+    /// Está en pantalla, o no hubo nada distinto que mostrar.
+    Done,
+    /// El backend va a avisar con `frame_shown` cuando se muestre.
+    Pending,
+    /// No se puede dibujar ahora, por ejemplo porque la sesión está en otra terminal.
+    Skipped,
 }
 
 /// Datos por cliente conectado.
@@ -72,57 +95,105 @@ impl ClientData for ClientState {
 
 /// Qué hay bajo un punto de la pantalla.
 pub enum Under {
-    /// Una superficie de cliente y su posición global.
-    Surface(Window, WlSurface, Point<f64, Logical>),
+    /// Contenido de una ventana: la superficie y su posición global.
+    Window(Window, WlSurface, Point<f64, Logical>),
     Frame(Window, FramePart),
+    /// Barra, panel o fondo.
+    Layer(LayerSurface, WlSurface, Point<f64, Logical>),
     Nothing,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Redraw {
+    Idle,
+    Queued,
+    /// Hay un cuadro en camino a la pantalla; `again` pide otro después.
+    Waiting {
+        again: bool,
+    },
+}
+
+/// Ciclo de dibujo de un monitor.
+pub(crate) struct Screen {
+    pub output: Output,
+    redraw: Redraw,
+    last_frame: Option<Instant>,
+}
+
+impl Screen {
+    pub fn new(output: Output) -> Self {
+        Self {
+            output,
+            redraw: Redraw::Idle,
+            last_frame: None,
+        }
+    }
+}
+
+/// Alt+Tab en curso.
+pub(crate) struct Switcher {
+    pub order: Vec<Window>,
+    pub index: usize,
+    /// La ventana actual estaba minimizada: si se sigue de largo, vuelve a estarlo.
+    pub was_minimized: bool,
+}
+
+/// Modificadores de un atajo, en el orden Ctrl, Alt, Shift, Super.
+pub(crate) type Modifiers = [bool; 4];
 
 pub struct Wlwm {
     pub(crate) start_time: Instant,
     pub(crate) display: DisplayHandle,
     pub(crate) loop_handle: LoopHandle<'static, Wlwm>,
     pub(crate) loop_signal: LoopSignal,
+    pub(crate) backend: Option<Box<dyn Backend>>,
+    socket_name: Option<OsString>,
 
-    backend: Option<Box<dyn Backend>>,
-    redraw_queued: bool,
-    last_frame: Option<Instant>,
+    pub(crate) config: Config,
+    pub(crate) bindings: HashMap<(Modifiers, Keysym), Binding>,
+    pub(crate) texts: Texts,
+    pub(crate) fonts: Option<Fonts>,
 
-    pub(crate) output: Output,
+    pub(crate) screens: Vec<Screen>,
+    /// Ventanas a la vista: las del escritorio actual que no están minimizadas.
     pub(crate) space: Space<Window>,
+    /// Todas las que tienen contenido, de la última usada a la primera.
+    pub(crate) recent: Vec<Window>,
     /// Ventanas creadas que todavía no mostraron contenido, o que lo quitaron.
     pub(crate) unmapped: Vec<Window>,
-    opened: usize,
+    pub(crate) opened: usize,
+    pub(crate) desktop: usize,
+    pub(crate) desktop_count: usize,
+    /// Lo que minimizó "Mostrar escritorio".
+    pub(crate) cleared: Vec<Window>,
     pub(crate) popups: PopupManager,
 
     pub(crate) seat: Seat<Wlwm>,
+    /// Ventana activa, aunque una barra o un menú tengan el teclado.
+    pub(crate) active: Option<Window>,
+    /// Barra o panel que pidió el teclado con un clic.
+    pub(crate) focused_layer: Option<LayerSurface>,
     pub(crate) hovered: Option<(Window, FramePart)>,
-    /// Ventana cuyo botón de cerrar está pulsado.
-    pub(crate) closing: Option<Window>,
+    /// Parte del marco sobre la que se pulsó.
+    pub(crate) pressed: Option<(Window, FramePart, u32)>,
+    pub(crate) last_title_click: Option<(Window, Instant, Point<f64, Logical>)>,
+    pub(crate) menu: Option<SystemMenu>,
+    pub(crate) switcher: Option<Switcher>,
+    /// Dónde quedaría la ventana que se arrastra si se suelta ahora.
+    pub(crate) snap: Option<(Output, Layout)>,
+    pub(crate) dropped: Option<Dropped>,
     /// Teclas que tomó un atajo: su liberación tampoco llega al cliente.
     pub(crate) swallowed_keys: HashSet<Keycode>,
+    pub(crate) swallowed_buttons: HashSet<u32>,
     pub(crate) client_cursor: CursorImageStatus,
     pub(crate) grab_cursor: Option<CursorIcon>,
+    pub(crate) drag_icon: Option<WlSurface>,
 
-    pub(crate) compositor_state: CompositorState,
-    pub(crate) xdg_shell_state: XdgShellState,
-    pub(crate) kde_decoration_state: KdeDecorationState,
-    pub(crate) shm_state: ShmState,
-    pub(crate) seat_state: SeatState<Wlwm>,
-    pub(crate) data_device_state: DataDeviceState,
-    // Mantienen vivos sus globales.
-    _output_manager_state: OutputManagerState,
-    _xdg_decoration_state: XdgDecorationState,
+    pub(crate) protocols: Protocols,
 }
 
 impl Wlwm {
-    /// Crea el compositor con una salida de `size` píxeles.
-    pub fn new(
-        event_loop: &EventLoop<'static, Self>,
-        output_name: &str,
-        size: Size<i32, Physical>,
-        transform: Transform,
-    ) -> anyhow::Result<Self> {
+    pub fn new(event_loop: &EventLoop<'static, Self>, config: Config) -> anyhow::Result<Self> {
         let display: Display<Self> = Display::new().context("no se pudo crear el servidor Wayland")?;
         let dh = display.handle();
         let loop_handle = event_loop.handle();
@@ -130,61 +201,89 @@ impl Wlwm {
 
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&dh, "seat0");
-        seat.add_keyboard(Default::default(), 500, 30)
+        seat.add_keyboard(XkbConfig::default(), 500, 30)
             .context("no se pudo cargar la distribución de teclado")?;
         seat.add_pointer();
 
-        let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
-        let output = Output::new(
-            output_name.to_owned(),
-            PhysicalProperties {
-                size: (0, 0).into(),
-                subpixel: Subpixel::Unknown,
-                make: "wlwm".into(),
-                model: output_name.to_owned(),
-                serial_number: String::new(),
-            },
-        );
-        output.create_global::<Self>(&dh);
-        let mode = output_mode(size);
-        output.change_current_state(Some(mode), Some(transform), None, Some((0, 0).into()));
-        output.set_preferred(mode);
-        let mut space = Space::default();
-        space.map_output(&output, (0, 0));
-
-        Ok(Self {
+        let mut state = Self {
             start_time: Instant::now(),
+            protocols: Protocols::new(&dh, &loop_handle, seat_state),
+            display: dh,
             loop_handle,
             loop_signal: event_loop.get_signal(),
             backend: None,
-            redraw_queued: false,
-            last_frame: None,
-            output,
-            space,
+            socket_name: None,
+            config: Config::default(),
+            bindings: HashMap::new(),
+            texts: Texts::from_env(),
+            fonts: None,
+            screens: Vec::new(),
+            space: Space::default(),
+            recent: Vec::new(),
             unmapped: Vec::new(),
             opened: 0,
+            desktop: 0,
+            desktop_count: 1,
+            cleared: Vec::new(),
             popups: PopupManager::default(),
             seat,
+            active: None,
+            focused_layer: None,
             hovered: None,
-            closing: None,
+            pressed: None,
+            last_title_click: None,
+            menu: None,
+            switcher: None,
+            snap: None,
+            dropped: None,
             swallowed_keys: HashSet::new(),
+            swallowed_buttons: HashSet::new(),
             client_cursor: CursorImageStatus::default_named(),
             grab_cursor: None,
-            compositor_state: CompositorState::new::<Self>(&dh),
-            // Sin capacidades: maximizar, minimizar y pantalla completa llegan en la Fase 2.
-            xdg_shell_state: XdgShellState::new_with_capabilities::<Self>(&dh, WmCapabilitySet::default()),
-            kde_decoration_state: KdeDecorationState::new::<Self>(&dh, KdeMode::Server),
-            shm_state: ShmState::new::<Self>(&dh, vec![]),
-            seat_state,
-            data_device_state: DataDeviceState::new::<Self>(&dh),
-            _output_manager_state: output_manager_state,
-            _xdg_decoration_state: XdgDecorationState::new::<Self>(&dh),
-            display: dh,
-        })
+            drag_icon: None,
+        };
+        state.apply_config(config);
+        Ok(state)
+    }
+
+    /// Aplica una configuración ya validada.
+    pub fn apply_config(&mut self, config: Config) {
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            let new = &config.keyboard;
+            keyboard.change_repeat_info(new.repeat_rate.into(), new.repeat_delay.into());
+            let old = &self.config.keyboard;
+            if (&new.layout, &new.variant, &new.options) != (&old.layout, &old.variant, &old.options) {
+                let xkb = XkbConfig {
+                    layout: &new.layout,
+                    variant: &new.variant,
+                    options: Some(new.options.clone()).filter(|options| !options.is_empty()),
+                    ..XkbConfig::default()
+                };
+                if let Err(error) = keyboard.set_xkb_config(self, xkb) {
+                    warn!(%error, layout = new.layout, "se mantiene la distribución de teclado anterior");
+                }
+            }
+        }
+        self.bindings = config
+            .bindings()
+            .into_iter()
+            .filter_map(|(shortcut, binding)| {
+                let key = xkb::keysym_from_name(&shortcut.key, xkb::KEYSYM_CASE_INSENSITIVE);
+                if key == Keysym::NoSymbol {
+                    warn!(%shortcut, "se ignora un atajo: esa tecla no existe");
+                    return None;
+                }
+                let modifiers = [shortcut.ctrl, shortcut.alt, shortcut.shift, shortcut.logo];
+                Some(((modifiers, key), binding))
+            })
+            .collect();
+        self.config = config;
+        self.place_outputs();
+        self.with_backend(|backend, state| backend.configure(state));
     }
 
     /// Abre el socket Wayland `name`, o el primero libre, y devuelve su nombre.
-    pub fn listen(&self, name: Option<&str>) -> anyhow::Result<OsString> {
+    pub fn listen(&mut self, name: Option<&str>) -> anyhow::Result<OsString> {
         let source = match name {
             Some(name) => ListeningSocketSource::with_name(name),
             None => ListeningSocketSource::new_auto(),
@@ -196,6 +295,7 @@ impl Wlwm {
             .map_err(|error| error.error)
             .context("no se pudo atender el socket Wayland")?;
         info!(socket = ?name, "esperando clientes");
+        self.socket_name = Some(name.clone());
         Ok(name)
     }
 
@@ -207,9 +307,34 @@ impl Wlwm {
         }
     }
 
+    /// Abre un programa dentro del compositor, sin pasar por una shell.
+    pub fn spawn(&self, command: &[String]) {
+        let (Some((program, args)), Some(socket)) = (command.split_first(), &self.socket_name) else {
+            return;
+        };
+        let child = std::process::Command::new(program)
+            .args(args)
+            .env("WAYLAND_DISPLAY", socket)
+            .env_remove("DISPLAY")
+            .spawn();
+        match child {
+            // Se espera en un hilo aparte para no dejar un proceso zombi.
+            Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+            Err(error) => error!(%error, program, "no se pudo abrir el programa"),
+        }
+    }
+
     pub fn set_backend(&mut self, backend: Box<dyn Backend>) {
         self.backend = Some(backend);
+        self.with_backend(|backend, state| backend.configure(state));
         self.queue_redraw();
+    }
+
+    pub(crate) fn with_backend<T>(&mut self, f: impl FnOnce(&mut dyn Backend, &mut Self) -> T) -> Option<T> {
+        let mut backend = self.backend.take()?;
+        let result = f(backend.as_mut(), self);
+        self.backend = Some(backend);
+        Some(result)
     }
 
     /// Atiende eventos hasta que se pide salir.
@@ -227,81 +352,156 @@ impl Wlwm {
     fn after_events(&mut self) {
         self.space.refresh();
         self.popups.cleanup();
+        for screen in &self.screens {
+            layer_map_for_output(&screen.output).cleanup();
+        }
         if self.hovered.as_ref().is_some_and(|(w, _)| !w.alive()) {
             self.hovered = None;
         }
+        if self.menu.as_ref().is_some_and(|menu| !menu.window.alive()) {
+            self.menu = None;
+            self.queue_redraw();
+        }
+        self.update_scales();
+        self.update_idle_inhibition();
+        crate::foreign::refresh(self);
         if let Err(error) = self.display.flush_clients() {
             warn!(%error, "no se pudieron enviar eventos a los clientes");
         }
     }
 
-    /// Pide un cuadro. Varios pedidos seguidos dan un solo cuadro.
+    /// Pide un cuadro en todos los monitores. Varios pedidos seguidos dan un solo cuadro.
     pub fn queue_redraw(&mut self) {
-        if self.redraw_queued || self.backend.is_none() {
+        if self.backend.is_none() {
             return;
         }
-        let wait = self
-            .last_frame
-            .map_or(Duration::ZERO, |last| FRAME_TIME.saturating_sub(last.elapsed()));
-        let timer = self
-            .loop_handle
-            .insert_source(Timer::from_duration(wait), |_, _, state| {
-                state.redraw();
-                TimeoutAction::Drop
-            });
-        match timer {
-            Ok(_) => self.redraw_queued = true,
-            Err(error) => warn!(%error, "no se pudo programar el cuadro"),
-        }
-    }
-
-    fn redraw(&mut self) {
-        self.redraw_queued = false;
-        self.last_frame = Some(Instant::now());
-        let Some(mut backend) = self.backend.take() else {
-            return;
-        };
-        backend.render(self);
-        self.backend = Some(backend);
-
-        let time = self.start_time.elapsed();
-        let output = &self.output;
-        for window in self.space.elements() {
-            window.send_frame(output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
-        }
-        if let CursorImageStatus::Surface(surface) = &self.client_cursor {
-            smithay::desktop::utils::send_frames_surface_tree(
-                surface,
-                output,
-                time,
-                Some(Duration::ZERO),
-                |_, _| Some(output.clone()),
-            );
-        }
-    }
-
-    pub fn resize_output(&mut self, size: Size<i32, Physical>) {
-        let mode = output_mode(size);
-        self.output.change_current_state(Some(mode), None, None, None);
-        self.output.set_preferred(mode);
-        let area = self.area();
-        let windows: Vec<_> = self.space.elements().cloned().collect();
-        for window in windows {
-            if let Some(content) = self.space.element_geometry(&window) {
-                let loc = keep_reachable(content, window::has_frame(&window), area);
-                self.space.relocate_element(&window, loc);
+        for screen in &mut self.screens {
+            match &mut screen.redraw {
+                Redraw::Queued => continue,
+                Redraw::Waiting { again } => {
+                    *again = true;
+                    continue;
+                }
+                Redraw::Idle => {}
+            }
+            let frame_time = frame_time(&screen.output);
+            let wait = screen
+                .last_frame
+                .map_or(Duration::ZERO, |last| frame_time.saturating_sub(last.elapsed()));
+            let output = screen.output.clone();
+            let timer = self
+                .loop_handle
+                .insert_source(Timer::from_duration(wait), move |_, _, state| {
+                    state.redraw(&output);
+                    TimeoutAction::Drop
+                });
+            match timer {
+                Ok(_) => screen.redraw = Redraw::Queued,
+                Err(error) => warn!(%error, "no se pudo programar el cuadro"),
             }
         }
-        self.queue_redraw();
     }
 
-    /// Área donde se ubican las ventanas.
-    pub fn area(&self) -> Rect {
-        self.space.output_geometry(&self.output).unwrap_or_default()
+    fn screen_mut(&mut self, output: &Output) -> Option<&mut Screen> {
+        self.screens.iter_mut().find(|screen| screen.output == *output)
+    }
+
+    fn redraw(&mut self, output: &Output) {
+        let Some(screen) = self.screen_mut(output) else {
+            return;
+        };
+        screen.redraw = Redraw::Idle;
+        screen.last_frame = Some(Instant::now());
+        let rendered = self
+            .with_backend(|backend, state| backend.render(state, output))
+            .unwrap_or(Rendered::Skipped);
+        match rendered {
+            Rendered::Skipped => return,
+            Rendered::Done => {}
+            Rendered::Pending => {
+                if let Some(screen) = self.screen_mut(output) {
+                    screen.redraw = Redraw::Waiting { again: false };
+                }
+            }
+        }
+        self.send_frames(output);
+    }
+
+    /// El último cuadro de `output` ya está en pantalla.
+    pub fn frame_shown(&mut self, output: &Output) {
+        let Some(screen) = self.screen_mut(output) else {
+            return;
+        };
+        let again = matches!(screen.redraw, Redraw::Waiting { again: true });
+        if matches!(screen.redraw, Redraw::Waiting { .. }) {
+            screen.redraw = Redraw::Idle;
+            screen.last_frame = None;
+        }
+        if again {
+            self.queue_redraw();
+        }
+    }
+
+    /// Olvida los cuadros en camino: el backend perdió la pantalla y ya no va a avisar.
+    pub fn reset_frames(&mut self) {
+        for screen in &mut self.screens {
+            if matches!(screen.redraw, Redraw::Waiting { .. }) {
+                screen.redraw = Redraw::Idle;
+            }
+        }
+    }
+
+    /// Avisa a los clientes que pueden preparar el próximo cuadro.
+    fn send_frames(&self, output: &Output) {
+        let time = self.start_time.elapsed();
+        let once = Some(Duration::ZERO);
+        for window in self.space.elements_for_output(output) {
+            window.send_frame(output, time, once, |_, _| Some(output.clone()));
+        }
+        for layer in layer_map_for_output(output).layers() {
+            layer.send_frame(output, time, once, |_, _| Some(output.clone()));
+        }
+        let cursor = match &self.client_cursor {
+            CursorImageStatus::Surface(surface) => Some(surface),
+            _ => None,
+        };
+        for surface in cursor.into_iter().chain(&self.drag_icon) {
+            smithay::desktop::utils::send_frames_surface_tree(surface, output, time, once, |_, _| {
+                Some(output.clone())
+            });
+        }
+    }
+
+    /// Pedidos de aviso de presentación de todo lo que se ve en `output`.
+    pub(crate) fn presentation_feedback(&self, output: &Output) -> OutputPresentationFeedback {
+        let mut feedback = OutputPresentationFeedback::new(output);
+        for window in self.space.elements_for_output(output) {
+            window.take_presentation_feedback(
+                &mut feedback,
+                |_, _| Some(output.clone()),
+                |_, _| PresentationKind::empty(),
+            );
+        }
+        for layer in layer_map_for_output(output).layers() {
+            layer.take_presentation_feedback(
+                &mut feedback,
+                |_, _| Some(output.clone()),
+                |_, _| PresentationKind::empty(),
+            );
+        }
+        feedback
+    }
+
+    /// Ofrece a los clientes los formatos de búfer de GPU que entiende el renderizador.
+    pub(crate) fn enable_dmabuf(&mut self, renderer: &impl ImportDma) {
+        let formats = renderer.dmabuf_formats();
+        self.protocols
+            .dmabuf
+            .create_global::<Self>(&self.display, formats);
     }
 
     pub fn window_for(&self, surface: &WlSurface) -> Option<&Window> {
-        self.space.elements().find(|w| window::owns(w, surface))
+        self.recent.iter().find(|w| window::owns(w, surface))
     }
 
     /// Contenido de las ventanas visibles, de atrás hacia adelante.
@@ -312,82 +512,63 @@ impl Wlwm {
             .collect()
     }
 
+    /// La ventana de adelante en `output` está en pantalla completa: tapa la barra de tareas.
+    pub(crate) fn is_covered(&self, output: &Output) -> bool {
+        self.space
+            .elements_for_output(output)
+            .next_back()
+            .is_some_and(|w| window::data(w).layout.get() == Layout::Fullscreen)
+    }
+
     pub fn under(&self, point: Point<f64, Logical>) -> Under {
-        for window in self.space.elements().rev() {
-            let Some(content) = self.space.element_geometry(window) else {
-                continue;
-            };
+        let Some(output) = self.output_at(point) else {
+            return Under::Nothing;
+        };
+        let layers: &[Layer] = if self.is_covered(&output) {
+            &[Layer::Overlay]
+        } else {
+            &[Layer::Overlay, Layer::Top]
+        };
+        self.layer_under(&output, layers, point)
+            .or_else(|| self.window_under(point))
+            .or_else(|| self.layer_under(&output, &[Layer::Top, Layer::Bottom, Layer::Background], point))
+            .unwrap_or(Under::Nothing)
+    }
+
+    fn layer_under(&self, output: &Output, order: &[Layer], point: Point<f64, Logical>) -> Option<Under> {
+        let origin = self.output_rect(output).loc;
+        let map = layer_map_for_output(output);
+        let local = point - origin.to_f64();
+        order
+            .iter()
+            .flat_map(|layer| map.layers_on(*layer).rev())
+            .find_map(|layer| {
+                let loc = map.layer_geometry(layer)?.loc;
+                let (surface, offset) = layer.surface_under(local - loc.to_f64(), WindowSurfaceType::ALL)?;
+                Some(Under::Layer(
+                    layer.clone(),
+                    surface,
+                    (offset + loc + origin).to_f64(),
+                ))
+            })
+    }
+
+    fn window_under(&self, point: Point<f64, Logical>) -> Option<Under> {
+        self.space.elements().rev().find_map(|window| {
+            let content = self.space.element_geometry(window)?;
             // `surface_under` cuenta desde el origen de la superficie, no de la geometría.
             let origin = content.loc - window.geometry().loc;
             if let Some((surface, offset)) =
                 window.surface_under(point - origin.to_f64(), WindowSurfaceType::ALL)
             {
-                return Under::Surface(window.clone(), surface, (offset + origin).to_f64());
+                return Some(Under::Window(window.clone(), surface, (offset + origin).to_f64()));
             }
-            if window::has_frame(window)
-                && let Some(part) = frame_part(content, window::is_resizable(window), point)
-            {
-                return Under::Frame(window.clone(), part);
-            }
-        }
-        Under::Nothing
+            let part = frame_part(content, window::shape(window), point)?;
+            Some(Under::Frame(window.clone(), part))
+        })
     }
 
-    /// Muestra una ventana que acaba de adjuntar su primer contenido.
-    pub(crate) fn map_window(&mut self, window: Window) {
-        let size = window.geometry().size;
-        let framed = window::has_frame(&window);
-        let area = self.area();
-        let parent = window
-            .toplevel()
-            .and_then(|t| t.parent())
-            .and_then(|surface| self.window_for(&surface))
-            .and_then(|parent| self.space.element_geometry(parent));
-        let loc = match parent {
-            Some(parent) => {
-                let loc = geometry::centered(size, parent);
-                keep_reachable(Rect::new(loc, size), framed, area)
-            }
-            None => {
-                self.opened += 1;
-                geometry::cascade(size, framed, area, self.opened - 1)
-            }
-        };
-        self.space.map_element(window.clone(), loc, false);
-        self.focus(Some(&window));
-        self.refresh_pointer();
-    }
-
-    /// Quita una ventana de la pantalla y pasa el foco a la siguiente.
-    pub(crate) fn unmap_window(&mut self, window: &Window) {
-        self.space.unmap_elem(window);
-        window::resize(window).set(None);
-        let next = self.space.elements().next_back().cloned();
-        self.focus(next.as_ref());
-        self.refresh_pointer();
-    }
-
-    /// Enfoca una ventana y la trae al frente; `None` quita el foco.
-    pub(crate) fn focus(&mut self, window: Option<&Window>) {
-        if let Some(window) = window {
-            self.space.raise_element(window, false);
-        }
-        for other in self.space.elements() {
-            other.set_activated(Some(other) == window);
-            if let Some(toplevel) = other.toplevel()
-                && toplevel.is_initial_configure_sent()
-            {
-                toplevel.send_pending_configure();
-            }
-        }
-        let surface = window.and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone());
-        if let Some(keyboard) = self.seat.get_keyboard() {
-            keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
-        }
-        self.queue_redraw();
-    }
-
-    /// Ventana con el teclado, también si lo tiene uno de sus menús.
+    /// Ventana activa que además tiene el teclado, ella o uno de sus menús.
     pub(crate) fn focused(&self) -> Option<&Window> {
         let surface = self.seat.get_keyboard()?.current_focus()?;
         let root = self
@@ -396,13 +577,51 @@ impl Wlwm {
             .and_then(|popup| find_popup_root_surface(&popup).ok());
         self.window_for(root.as_ref().unwrap_or(&surface))
     }
+
+    /// Da el teclado a quien le corresponde: un panel que lo exige, uno que lo pidió, o la
+    /// ventana activa.
+    pub(crate) fn refresh_keyboard_focus(&mut self) {
+        let accepts = |layer: &LayerSurface, kind| {
+            layer.alive()
+                && layer.cached_state().keyboard_interactivity == kind
+                && layer.bbox().size != Default::default()
+        };
+        let exclusive = self.screens.iter().find_map(|screen| {
+            let map = layer_map_for_output(&screen.output);
+            [Layer::Overlay, Layer::Top]
+                .into_iter()
+                .flat_map(|layer| map.layers_on(layer).rev())
+                .find(|layer| accepts(layer, KeyboardInteractivity::Exclusive))
+                .map(|layer| layer.wl_surface().clone())
+        });
+        if self
+            .focused_layer
+            .as_ref()
+            .is_some_and(|layer| !accepts(layer, KeyboardInteractivity::OnDemand))
+        {
+            self.focused_layer = None;
+        }
+        let target = exclusive
+            .or_else(|| {
+                self.focused_layer
+                    .as_ref()
+                    .map(|layer| layer.wl_surface().clone())
+            })
+            .or_else(|| Some(self.active.as_ref()?.toplevel()?.wl_surface().clone()));
+        if let Some(keyboard) = self.seat.get_keyboard()
+            && keyboard.current_focus() != target
+        {
+            keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
+            self.queue_redraw();
+        }
+    }
 }
 
-fn output_mode(size: Size<i32, Physical>) -> Mode {
-    Mode {
-        size,
-        refresh: 60_000,
-    }
+pub(crate) fn frame_time(output: &Output) -> Duration {
+    let refresh = output
+        .current_mode()
+        .map_or(60_000, |mode| mode.refresh.max(1_000));
+    Duration::from_secs_f64(1_000.0 / f64::from(refresh))
 }
 
 /// Atiende los pedidos de los clientes conectados.

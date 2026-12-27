@@ -8,6 +8,7 @@ use smithay::{
         GestureSwipeUpdateEvent, GrabStartData, MotionEvent, PointerGrab, PointerInnerHandle,
         RelativeMotionEvent,
     },
+    output::Output,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::protocol::wl_surface::WlSurface,
     },
@@ -16,7 +17,7 @@ use smithay::{
 
 use crate::{
     Wlwm,
-    geometry::{Edges, Rect, keep_reachable, resized},
+    geometry::{Edges, Layout, Rect, keep_reachable, resized, snap_at, torn_off},
     window::{self, Resize},
 };
 
@@ -30,18 +31,51 @@ pub struct WindowGrab {
     pub window: Window,
     pub initial: Rect,
     pub action: Action,
+    /// Contenido al que vuelve si termina acoplada.
+    pub restore: Option<Rect>,
 }
+
+/// Ventana que se soltó sobre una zona de acople. Se acomoda al terminar el evento: durante el
+/// arrastre el puntero está en uso y no se puede volver a consultar.
+pub struct Dropped {
+    window: Window,
+    output: Output,
+    layout: Layout,
+    restore: Option<Rect>,
+}
+
+impl Wlwm {
+    pub(crate) fn finish_drop(&mut self) {
+        let Some(dropped) = self.dropped.take() else {
+            return;
+        };
+        self.set_layout(&dropped.window, dropped.layout, Some(dropped.output));
+        if dropped.restore.is_some() {
+            window::data(&dropped.window).restore.set(dropped.restore);
+        }
+    }
+}
+
+/// Cuánto hay que arrastrar una ventana acomodada para soltarla.
+const TEAR_DISTANCE: f64 = 4.0;
 
 impl WindowGrab {
     fn drag(&mut self, state: &mut Wlwm, pointer: Point<f64, Logical>) {
         let delta = pointer - self.start.location;
         match self.action {
             Action::Move => {
+                if window::data(&self.window).layout.get() != Layout::Floating {
+                    if delta.x.hypot(delta.y) < TEAR_DISTANCE {
+                        return;
+                    }
+                    self.tear_off(state);
+                }
                 let mut target = self.initial;
                 target.loc += delta.to_i32_round();
                 target.size = self.window.geometry().size;
-                let loc = keep_reachable(target, window::has_frame(&self.window), state.area());
-                state.space.map_element(self.window.clone(), loc, false);
+                let loc = keep_reachable(target, window::shape(&self.window).trim, state.bounds(pointer));
+                state.place(&self.window, loc);
+                state.snap = self.snap_target(state, pointer);
             }
             Action::Resize(edges) => {
                 let Some(toplevel) = self.window.toplevel() else {
@@ -58,6 +92,29 @@ impl WindowGrab {
         }
         state.queue_redraw();
     }
+
+    /// Vuelve al tamaño libre, con el título bajo el puntero.
+    fn tear_off(&mut self, state: &mut Wlwm) {
+        let data = window::data(&self.window);
+        let current = self.initial;
+        let size = data.restore.take().map_or(current.size, |rect| rect.size);
+        let mut rect = torn_off(current, size, self.start.location);
+        data.layout.set(Layout::Floating);
+        // Una ventana sin marco se tomó de su contenido; una con marco, del título.
+        let title = window::shape(&self.window).trim.title();
+        rect.loc.y = rect.loc.y.max(current.loc.y - title);
+        state.configure(&self.window, Some(size));
+        self.initial = rect;
+    }
+
+    fn snap_target(&self, state: &Wlwm, pointer: Point<f64, Logical>) -> Option<(Output, Layout)> {
+        if !window::shape(&self.window).maximizable {
+            return None;
+        }
+        let output = state.output_at(pointer)?;
+        let layout = snap_at(state.output_rect(&output), pointer)?;
+        Some((output, layout))
+    }
 }
 
 impl PointerGrab<Wlwm> for WindowGrab {
@@ -70,7 +127,7 @@ impl PointerGrab<Wlwm> for WindowGrab {
     ) {
         // Durante el arrastre ningún cliente recibe el puntero.
         handle.motion(state, None, event);
-        if self.window.alive() && state.space.elements().any(|w| *w == self.window) {
+        if self.window.alive() && state.is_shown(&self.window) {
             self.drag(state, event.location);
         } else {
             handle.unset_grab(self, state, event.serial, event.time, true);
@@ -80,12 +137,24 @@ impl PointerGrab<Wlwm> for WindowGrab {
     fn button(&mut self, state: &mut Wlwm, handle: &mut PointerInnerHandle<'_, Wlwm>, event: &ButtonEvent) {
         handle.button(state, event);
         if handle.current_pressed().is_empty() {
+            let snap = state.snap.take();
             handle.unset_grab(self, state, event.serial, event.time, true);
+            if let Some((output, layout)) = snap
+                && self.window.alive()
+            {
+                state.dropped = Some(Dropped {
+                    window: self.window.clone(),
+                    output,
+                    layout,
+                    restore: self.restore,
+                });
+            }
         }
     }
 
     fn unset(&mut self, state: &mut Wlwm) {
         state.grab_cursor = None;
+        state.snap = None;
         state.queue_redraw();
         let (Action::Resize(edges), Some(toplevel)) = (&self.action, self.window.toplevel()) else {
             return;
@@ -102,7 +171,7 @@ impl PointerGrab<Wlwm> for WindowGrab {
             initial: self.initial,
             last_configure: Some(serial),
         });
-        window::resize(&self.window).set(resize);
+        window::data(&self.window).resize.set(resize);
     }
 
     fn start_data(&self) -> &GrabStartData<Wlwm> {
