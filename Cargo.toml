@@ -11,10 +11,18 @@ repository = "https://github.com/braytac/wlwm"
 
 [workspace.dependencies]
 anyhow = "=1.0.105"
+cosmic-text = "=0.19.0"
+notify = "=9.0.1"
+serde = { version = "=1.0.230", features = ["derive"] }
 smithay = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }
+tempfile = "=3.23.0"
+thiserror = "=2.0.24"
 tiny-skia = "=0.12.0"
+toml = "=1.2.3"
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
+wlwm-config = { path = "crates/wlwm-config" }
+xcursor = "=0.3.12"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
