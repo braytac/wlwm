@@ -1,10 +1,15 @@
-# Valores medidos en la Fase 0; el esquema definitivo se fija en la Fase 3.
+# Formato: docs/skins.md. Las secciones de fases futuras guardan medidas ya tomadas.
 # Sin comentario: medido en una captura real (docs/visual-reference.md).
 # "mezclado": captura real, pero la transparencia lo mezcla con el fondo de pantalla.
+# "propio": elegido para wlwm; se revisa al comparar con capturas en la fase del componente.
 # "Win10online": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
 id = "win10"
 name = "Windows 10"
 version = "0.0.1"
+
+[fonts]
+family = ["Selawik", "Inter", "Noto Sans", "DejaVu Sans"]
+size = 12                               # 9 puntos
 
 [taskbar]
 height = 40
@@ -23,6 +28,14 @@ tile = { small = 48, medium = 100, wide = 204, gap = 4 }
 [window]
 caption_button_width = 46
 titlebar_height = 34                    # Win10online
+border_width = 1
+title_margin = 8                        # propio
+
+[desktop]
+cell_width = 76                         # propio
+cell_height = 100                       # propio
+icon_size = 48                          # tamaño mediano de Windows
+label_lines = 2
 
 [action_center]
 width = 396
@@ -44,8 +57,11 @@ cell = 40                               # Win10online: panel de 80x40
 width = 364
 
 [context_menu]
+width = 200                             # propio
 row_height = 24                         # Win10online
 padding_y = 5                           # Win10online
+separator_height = 9                    # propio
+text_margin = 32                        # propio
 
 [colors.dark]
 accent = "#0063b1"
@@ -57,11 +73,50 @@ taskbar_button_active = "#ffffff44"     # Win10online
 panel_background = "#101010"            # Win10online
 row_hover = "#ffffff33"                 # Win10online
 action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
+window_title_background = "#000000"
+window_title_text = "#ffffff"
+window_title_text_inactive = "#999999"  # propio
+window_border = "accent"
+window_border_inactive = "#434343"      # propio
+caption_button_hover = "#1a1a1a"        # propio
+close_button_hover = "#ff0000"          # Win10online
+close_button_glyph_hover = "#ffffff"
+menu_background = "#2b2b2b"             # propio
+menu_border = "#a0a0a0"                 # propio
+menu_row_hover = "#414141"              # propio
+menu_text = "#ffffff"
+menu_text_disabled = "#6d6d6d"          # propio
+snap_preview = "#ffffff59"              # propio
+desktop_background = "#004f8c"          # propio
+desktop_text = "#ffffff"
+desktop_text_shadow = "#000000b3"       # propio
+desktop_item_hover = "#ffffff26"        # propio
+desktop_item_selected = "#ffffff4d"     # propio
+desktop_item_border = "#ffffff80"       # propio
 
 [colors.light]
+accent = "#0063b1"                      # el mismo del modo oscuro
 taskbar_background = "#dadddc"          # mezclado
 panel_background = "#e9e9e9"            # Win10online, su menú contextual
 row_hover = "#ffffff"                   # Win10online, su menú contextual
 taskbar_button_hover = "#ffffff"        # Win10online, el mismo hover claro
 caption_button_hover = "#eeeeee"        # Win10online
 close_button_hover = "#ff0000"          # Win10online
+close_button_glyph_hover = "#ffffff"
+window_title_background = "#ffffff"
+window_title_text = "#000000"
+window_title_text_inactive = "#999999"
+window_border = "accent"
+window_border_inactive = "#999999"      # propio
+menu_background = "#e9e9e9"             # Win10online
+menu_border = "#a0a0a0"                 # propio
+menu_row_hover = "#ffffff"              # Win10online
+menu_text = "#000000"
+menu_text_disabled = "#999999"          # propio
+snap_preview = "#ffffff59"              # propio
+desktop_background = "#004f8c"          # propio
+desktop_text = "#ffffff"
+desktop_text_shadow = "#000000b3"       # propio
+desktop_item_hover = "#ffffff26"        # propio
+desktop_item_selected = "#ffffff4d"     # propio
+desktop_item_border = "#ffffff80"       # propio

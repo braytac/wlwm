@@ -2742,6 +2742,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wlwm-theme"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.24",
+ "toml",
+]
+
+[[package]]
 name = "x11-dl"
 version = "2.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
