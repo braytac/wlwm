@@ -4,21 +4,19 @@ use smithay::{
     desktop::Window,
     utils::{Logical, Point},
 };
+use wlwm_theme::{ContextMenu, Skin};
+use wlwm_ui::{Canvas, Fonts, Label, Rect as Area};
 
 use crate::{
     Wlwm,
     geometry::{Layout, Rect},
     i18n,
-    paint::{Canvas, Fonts, Picture},
-    theme::{
-        MENU_BACKGROUND, MENU_BORDER, MENU_DISABLED, MENU_HOVER, MENU_PADDING, MENU_ROW, MENU_SEPARATOR,
-        MENU_TEXT,
-    },
+    paint::Picture,
     window,
 };
 
-const WIDTH: i32 = 200;
-const TEXT_MARGIN: f32 = 32.0;
+/// Espacio a la derecha de los textos.
+const RIGHT_MARGIN: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -39,6 +37,7 @@ struct Item {
 pub struct SystemMenu {
     pub window: Window,
     pub rect: Rect,
+    metrics: ContextMenu,
     items: Vec<Item>,
     hovered: Option<usize>,
     /// Ya se pulsó un botón sobre el menú, así que soltarlo elige.
@@ -49,9 +48,9 @@ pub struct SystemMenu {
 }
 
 impl SystemMenu {
-    fn new(window: Window, texts: &i18n::Menu) -> Self {
+    fn new(window: Window, texts: &i18n::Menu, skin: &Skin) -> Self {
         let layout = window::data(&window).layout.get();
-        let shape = window::shape(&window);
+        let shape = window::shape(&window, &skin.window);
         let item = |command, label: &str, enabled, separated| Item {
             command,
             label: label.to_owned(),
@@ -75,10 +74,13 @@ impl SystemMenu {
             item(Command::Close, &texts.close, true, true),
         ];
         let separators = items.iter().filter(|item| item.separated).count() as i32;
-        let height = 2 * MENU_PADDING + MENU_ROW * items.len() as i32 + MENU_SEPARATOR * separators;
+        let metrics = skin.context_menu;
+        let rows = metrics.row_height * items.len() as i32 + metrics.separator_height * separators;
+        let height = 2 * metrics.padding_y + rows;
         Self {
             window,
-            rect: Rect::from_size((WIDTH, height).into()),
+            rect: Rect::from_size((metrics.width, height).into()),
+            metrics,
             items,
             hovered: None,
             armed: false,
@@ -88,13 +90,13 @@ impl SystemMenu {
 
     /// Alto en el que empieza cada fila.
     fn rows(&self) -> impl Iterator<Item = (i32, &Item)> {
-        let mut y = MENU_PADDING;
+        let mut y = self.metrics.padding_y;
         self.items.iter().map(move |item| {
             if item.separated {
-                y += MENU_SEPARATOR;
+                y += self.metrics.separator_height;
             }
             let top = y;
-            y += MENU_ROW;
+            y += self.metrics.row_height;
             (top, item)
         })
     }
@@ -103,7 +105,7 @@ impl SystemMenu {
         let inside = self.rect.to_f64().contains(point);
         let y = point.y - f64::from(self.rect.loc.y);
         let hovered = self.rows().position(|(top, item)| {
-            inside && item.enabled && y >= f64::from(top) && y < f64::from(top + MENU_ROW)
+            inside && item.enabled && y >= f64::from(top) && y < f64::from(top + self.metrics.row_height)
         });
         self.hovered = hovered;
     }
@@ -125,52 +127,53 @@ impl SystemMenu {
         Some(self.items[self.hovered?].command)
     }
 
-    pub fn picture(&mut self, fonts: &mut Fonts, scale: f64) -> Option<&Picture> {
+    pub fn picture(&mut self, fonts: &mut Fonts, skin: &Skin, scale: f64) -> Option<&Picture> {
         let current = self
             .drawn
             .as_ref()
             .is_some_and(|(s, hovered, _)| *s == scale && *hovered == self.hovered);
         if !current {
             self.drawn = self
-                .draw(fonts, scale)
+                .draw(fonts, skin, scale)
                 .map(|buffer| (scale, self.hovered, buffer));
         }
         self.drawn.as_ref().map(|(_, _, buffer)| buffer)
     }
 
-    fn draw(&self, fonts: &mut Fonts, scale: f64) -> Option<Picture> {
+    fn draw(&self, fonts: &mut Fonts, skin: &Skin, scale: f64) -> Option<Picture> {
+        let colors = &skin.colors;
+        let margin = self.metrics.text_margin as f32;
         let (width, height) = (self.rect.size.w as f32, self.rect.size.h as f32);
         let mut canvas = Canvas::new(self.rect.size.w, self.rect.size.h, scale)?;
-        canvas.fill(0.0, 0.0, width, height, MENU_BORDER);
-        canvas.fill(1.0, 1.0, width - 2.0, height - 2.0, MENU_BACKGROUND);
+        let whole = Area::new(0.0, 0.0, width, height);
+        canvas.fill(whole, colors.menu_background);
+        canvas.outline(whole, 1.0, colors.menu_border);
         for (index, (top, item)) in self.rows().enumerate() {
-            let (top, row) = (top as f32, MENU_ROW as f32);
+            let (top, row) = (top as f32, self.metrics.row_height as f32);
+            let text_width = width - margin - RIGHT_MARGIN;
             if item.separated {
-                let y = top - MENU_SEPARATOR as f32 / 2.0;
-                canvas.fill(TEXT_MARGIN, y, width - TEXT_MARGIN - 8.0, 1.0, MENU_BORDER);
+                let y = top - self.metrics.separator_height as f32 / 2.0;
+                canvas.fill(Area::new(margin, y, text_width, 1.0), colors.menu_border);
             }
             if self.hovered == Some(index) {
-                canvas.fill(1.0, top, width - 2.0, row, MENU_HOVER);
+                canvas.fill(Area::new(1.0, top, width - 2.0, row), colors.menu_row_hover);
             }
-            let color = if item.enabled { MENU_TEXT } else { MENU_DISABLED };
-            canvas.text(
-                fonts,
-                &item.label,
-                TEXT_MARGIN,
-                top,
-                width - TEXT_MARGIN - 8.0,
-                row,
-                color,
-            );
+            let color = if item.enabled {
+                colors.menu_text
+            } else {
+                colors.menu_text_disabled
+            };
+            let label = Label::new(item.label.as_str(), color);
+            canvas.text(fonts, Area::new(margin, top, text_width, row), &label);
         }
-        Some(canvas.into_picture())
+        Some(Picture::from_canvas(&canvas, self.rect.size))
     }
 }
 
 impl Wlwm {
     /// Abre el menú de `window` con la esquina en `at`, o donde entre.
     pub(crate) fn open_menu(&mut self, window: &Window, at: Point<i32, Logical>) {
-        let mut menu = SystemMenu::new(window.clone(), &self.texts.menu);
+        let mut menu = SystemMenu::new(window.clone(), &self.texts.menu, &self.skin);
         let area = self
             .output_at(at.to_f64())
             .map(|output| self.output_rect(&output))

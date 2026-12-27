@@ -25,8 +25,7 @@ use crate::{
     Wlwm,
     frame::Look,
     geometry::{FramePart, Layout, Rect, zone_rect},
-    paint::Fonts,
-    theme::SNAP_PREVIEW,
+    paint::solid,
     window,
 };
 
@@ -50,7 +49,7 @@ pub trait NamedCursor {
 
 struct View<'a> {
     renderer: &'a mut GlesRenderer,
-    fonts: &'a mut Fonts,
+    fonts: &'a mut wlwm_ui::Fonts,
     output: &'a Output,
     /// Rectángulo del monitor en el espacio de todos.
     rect: Rect,
@@ -65,7 +64,10 @@ pub fn elements(
     output: &Output,
     cursor: Option<&mut dyn NamedCursor>,
 ) -> Result<Vec<Element>, GlesError> {
-    let mut fonts = state.fonts.take().unwrap_or_default();
+    let mut fonts = state
+        .fonts
+        .take()
+        .unwrap_or_else(|| wlwm_ui::Fonts::new(&state.skin.fonts));
     let mut view = View {
         renderer,
         fonts: &mut fonts,
@@ -149,7 +151,7 @@ impl View<'_> {
             return Ok(());
         }
         let loc = self.physical(rect.loc);
-        if let Some(picture) = menu.picture(self.fonts, self.scale) {
+        if let Some(picture) = menu.picture(self.fonts, &state.skin, self.scale) {
             let element = picture.element(self.renderer, loc, Kind::Unspecified)?;
             self.elements.push(Element::Memory(element));
         }
@@ -192,7 +194,7 @@ impl View<'_> {
                     1.0,
                 ));
 
-            let shape = window::shape(window);
+            let shape = state.shape(window);
             let hovered = match &state.hovered {
                 Some((w, FramePart::Button(button))) if w == window => Some(*button),
                 _ => None,
@@ -207,6 +209,7 @@ impl View<'_> {
             let frame = window::data(window).frame.borrow_mut().elements(
                 self.renderer,
                 self.fonts,
+                &state.skin,
                 content,
                 self.rect.loc,
                 self.scale,
@@ -228,7 +231,7 @@ impl View<'_> {
             Layout::Snapped(zone) => zone_rect(area, zone),
             _ => area,
         };
-        let buffer = SolidColorBuffer::new(rect.size, SNAP_PREVIEW);
+        let buffer = SolidColorBuffer::new(rect.size, solid(state.skin.colors.snap_preview));
         self.elements
             .push(Element::Solid(SolidColorRenderElement::from_buffer(
                 &buffer,

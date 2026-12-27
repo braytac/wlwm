@@ -4,8 +4,6 @@
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use crate::theme::{BORDER, BUTTON_WIDTH, TITLEBAR};
-
 pub type Rect = Rectangle<i32, Logical>;
 
 /// Franja invisible alrededor del marco que también redimensiona.
@@ -16,6 +14,8 @@ const TOP_GRIP: i32 = 4;
 const CORNER: i32 = 16;
 /// Lo que siempre queda a la vista de una ventana movida.
 const MIN_VISIBLE: i32 = 80;
+/// Lo mismo a lo alto, para las que no llevan barra de título.
+const MIN_VISIBLE_HEIGHT: i32 = 24;
 /// Tope para tamaños que elige el cliente; evita desbordes al sumar.
 const MAX_SIZE: i32 = 1 << 16;
 
@@ -51,29 +51,23 @@ pub enum FramePart {
 
 /// Cuánto marco lleva una ventana.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Trim {
-    /// El cliente dibuja el suyo, o está en pantalla completa.
-    #[default]
-    None,
-    /// Solo la barra de título: ventana maximizada.
-    Title,
-    Full,
+pub struct Trim {
+    /// Alto de la barra de título.
+    pub title: i32,
+    /// Ancho de los otros tres bordes. Una ventana maximizada no los lleva.
+    pub border: i32,
 }
 
 impl Trim {
-    pub fn title(self) -> i32 {
-        if self == Self::None { 0 } else { TITLEBAR }
-    }
-
-    pub fn border(self) -> i32 {
-        if self == Self::Full { BORDER } else { 0 }
-    }
+    /// El cliente dibuja el suyo, o está en pantalla completa.
+    pub const NONE: Self = Self { title: 0, border: 0 };
 }
 
 /// Todo lo que define el marco de una ventana, además de su tamaño.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Shape {
     pub trim: Trim,
+    pub button_width: i32,
     pub minimizable: bool,
     pub maximizable: bool,
     /// Se puede arrastrar de los bordes.
@@ -95,7 +89,7 @@ impl Shape {
 
 /// Rectángulo que ocupa la ventana con su marco.
 pub fn frame_rect(content: Rect, trim: Trim) -> Rect {
-    let (title, border) = (trim.title(), trim.border());
+    let (title, border) = (trim.title, trim.border);
     Rect::new(
         (content.loc.x - border, content.loc.y - title).into(),
         (
@@ -108,7 +102,7 @@ pub fn frame_rect(content: Rect, trim: Trim) -> Rect {
 
 /// Contenido que, con su marco, ocupa `frame`.
 pub fn content_rect(frame: Rect, trim: Trim) -> Rect {
-    let (title, border) = (trim.title(), trim.border());
+    let (title, border) = (trim.title, trim.border);
     Rect::new(
         (frame.loc.x + border, frame.loc.y + title).into(),
         (
@@ -122,25 +116,26 @@ pub fn content_rect(frame: Rect, trim: Trim) -> Rect {
 /// Rectángulo de la barra de título, incluidos los bordes laterales.
 pub fn title_rect(content: Rect, trim: Trim) -> Rect {
     let frame = frame_rect(content, trim);
-    Rect::new(frame.loc, (frame.size.w, trim.title()).into())
+    Rect::new(frame.loc, (frame.size.w, trim.title).into())
 }
 
 pub fn button_rect(content: Rect, shape: Shape, button: Button) -> Option<Rect> {
+    let (width, height) = (shape.button_width, shape.trim.title);
     let index = shape.buttons().position(|b| b == button)? as i32;
     let right = content.loc.x + content.size.w;
     Some(Rect::new(
-        (right - BUTTON_WIDTH * (index + 1), content.loc.y - TITLEBAR).into(),
-        (BUTTON_WIDTH, TITLEBAR).into(),
+        (right - width * (index + 1), content.loc.y - height).into(),
+        (width, height).into(),
     ))
 }
 
 /// Qué parte del marco hay en `point`. `None` si está fuera o sobre el contenido.
 pub fn frame_part(content: Rect, shape: Shape, point: Point<f64, Logical>) -> Option<FramePart> {
-    if shape.trim == Trim::None {
+    if shape.trim == Trim::NONE {
         return None;
     }
     if shape.resizable {
-        let edges = edges_at(frame_rect(content, shape.trim), point);
+        let edges = edges_at(frame_rect(content, shape.trim), shape.trim.border, point);
         if edges.any() {
             return Some(FramePart::Edge(edges));
         }
@@ -156,7 +151,7 @@ pub fn frame_part(content: Rect, shape: Shape, point: Point<f64, Logical>) -> Op
         .then_some(FramePart::Title)
 }
 
-fn edges_at(frame: Rect, point: Point<f64, Logical>) -> Edges {
+fn edges_at(frame: Rect, border: i32, point: Point<f64, Logical>) -> Edges {
     let (x, y) = (point.x, point.y);
     let left = f64::from(frame.loc.x);
     let top = f64::from(frame.loc.y);
@@ -167,7 +162,7 @@ fn edges_at(frame: Rect, point: Point<f64, Logical>) -> Edges {
         return Edges::default();
     }
 
-    let border = f64::from(BORDER);
+    let border = f64::from(border);
     let mut edges = Edges {
         left: x < left + border,
         right: x >= right - border,
@@ -226,12 +221,12 @@ pub fn anchored(initial: Rect, edges: Edges, size: Size<i32, Logical>) -> Point<
 
 /// Acerca una posición para que la ventana se pueda volver a agarrar.
 pub fn keep_reachable(content: Rect, trim: Trim, area: Rect) -> Point<i32, Logical> {
-    let title = trim.title();
+    let title = trim.title;
     let visible = MIN_VISIBLE.min(content.size.w);
     let min_x = area.loc.x + visible - content.size.w;
     let max_x = area.loc.x + area.size.w - visible;
     let min_y = area.loc.y + title;
-    let max_y = area.loc.y + area.size.h - TITLEBAR + title;
+    let max_y = area.loc.y + area.size.h - title.max(MIN_VISIBLE_HEIGHT) + title;
     Point::from((
         content.loc.x.min(max_x).max(min_x),
         content.loc.y.min(max_y).max(min_y),
@@ -242,7 +237,7 @@ pub fn keep_reachable(content: Rect, trim: Trim, area: Rect) -> Point<i32, Logic
 pub fn cascade(size: Size<i32, Logical>, trim: Trim, area: Rect, index: usize) -> Point<i32, Logical> {
     const STEP: i32 = 32;
     const SLOTS: usize = 8;
-    let title = trim.title();
+    let title = trim.title;
     let offset = STEP * (1 + (index % SLOTS) as i32);
     // Si no entra con el corrimiento, se pega al borde inferior derecho del área.
     let x = offset.min(area.size.w - size.w).max(0);
@@ -409,8 +404,19 @@ mod tests {
         Size::default()
     }
 
+    const TITLEBAR: i32 = 34;
+    const TITLE: Trim = Trim {
+        title: TITLEBAR,
+        border: 0,
+    };
+    const BOTH: Trim = Trim {
+        title: TITLEBAR,
+        border: 1,
+    };
+
     const FULL: Shape = Shape {
-        trim: Trim::Full,
+        trim: BOTH,
+        button_width: 46,
         minimizable: true,
         maximizable: true,
         resizable: true,
@@ -464,7 +470,8 @@ mod tests {
     #[test]
     fn fixed_size_has_no_edges() {
         let shape = Shape {
-            trim: Trim::Full,
+            trim: BOTH,
+            button_width: 46,
             ..Shape::default()
         };
         let part = |x: f64, y: f64| frame_part(content(), shape, (x, y).into());
@@ -524,8 +531,7 @@ mod tests {
 
     #[test]
     fn title_bar_never_leaves_the_area() {
-        let at =
-            |x: i32, y: i32| keep_reachable(Rect::new((x, y).into(), content().size), Trim::Full, area());
+        let at = |x: i32, y: i32| keep_reachable(Rect::new((x, y).into(), content().size), BOTH, area());
         assert_eq!(at(200, 200), (200, 200).into());
         assert_eq!(at(200, -500), (200, TITLEBAR).into());
         assert_eq!(at(200, 5000), (200, 800).into());
@@ -536,13 +542,13 @@ mod tests {
     #[test]
     fn new_windows_start_inside_the_area() {
         for index in 0..20 {
-            let loc = cascade(content().size, Trim::Full, area(), index);
-            let frame = frame_rect(Rect::new(loc, content().size), Trim::Full);
+            let loc = cascade(content().size, BOTH, area(), index);
+            let frame = frame_rect(Rect::new(loc, content().size), BOTH);
             assert!(frame.loc.x >= 0 && frame.loc.y >= 0, "{index}: {frame:?}");
             assert!(loc.x + 400 <= 1280 && loc.y + 300 <= 800, "{index}: {loc:?}");
         }
         // Más grande que la pantalla: la barra de título queda a la vista.
-        let loc = cascade((3000, 3000).into(), Trim::Full, area(), 3);
+        let loc = cascade((3000, 3000).into(), BOTH, area(), 3);
         assert_eq!(loc, (0, TITLEBAR).into());
     }
 
@@ -553,7 +559,7 @@ mod tests {
 
     #[test]
     fn frame_and_content_are_inverse() {
-        for trim in [Trim::None, Trim::Title, Trim::Full] {
+        for trim in [Trim::NONE, TITLE, BOTH] {
             assert_eq!(content_rect(frame_rect(content(), trim), trim), content());
         }
     }

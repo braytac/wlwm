@@ -73,7 +73,7 @@ impl Wlwm {
             let restore = saved.restore.take();
             self.configure(window, restore.map(|rect| rect.size));
             if mapped {
-                let trim = window::shape(window).trim;
+                let trim = self.shape(window).trim;
                 let rect = restore.unwrap_or_else(|| {
                     let size = window.geometry().size;
                     Rect::new(cascade(size, trim, area, self.opened), size)
@@ -104,7 +104,7 @@ impl Wlwm {
             Layout::Maximized => area,
             Layout::Snapped(zone) => zone_rect(area, zone),
         };
-        Some(content_rect(frame, window::shape(window).trim))
+        Some(content_rect(frame, self.shape(window).trim))
     }
 
     /// Manda al cliente su tamaño y su estado; `None` lo deja elegir el tamaño.
@@ -148,7 +148,7 @@ impl Wlwm {
     /// Muestra una ventana que acaba de adjuntar su primer contenido.
     pub(crate) fn map_window(&mut self, window: Window) {
         let size = window.geometry().size;
-        let trim = window::shape(&window).trim;
+        let trim = self.shape(&window).trim;
         let parent = window::parent(&window)
             .and_then(|surface| self.window_for(&surface))
             .cloned();
@@ -323,7 +323,7 @@ impl Wlwm {
     pub(crate) fn toggle_maximized(&mut self, window: &Window) {
         let layout = match data(window).layout.get() {
             Layout::Maximized => Layout::Floating,
-            _ if window::shape(window).maximizable => Layout::Maximized,
+            _ if self.shape(window).maximizable => Layout::Maximized,
             _ => return,
         };
         self.set_layout(window, layout, None);
@@ -348,9 +348,7 @@ impl Wlwm {
             Step::Keep => {}
             Step::Minimize => self.minimize(window),
             Step::Layout(Layout::Floating) => self.set_layout(window, Layout::Floating, None),
-            Step::Layout(layout) if window::shape(window).maximizable => {
-                self.set_layout(window, layout, None)
-            }
+            Step::Layout(layout) if self.shape(window).maximizable => self.set_layout(window, layout, None),
             Step::Layout(_) => {}
         }
     }
@@ -377,7 +375,7 @@ impl Wlwm {
             let mut content = self.content(window);
             content.loc += to.loc - from.loc;
             let area = self.usable(Some(&output));
-            let trim = window::shape(window).trim;
+            let trim = self.shape(window).trim;
             let loc = keep_reachable(content, trim, area);
             self.place(window, loc);
         } else {
@@ -501,8 +499,8 @@ impl Wlwm {
             .iter()
             .map(|window| WindowInfo {
                 content: self.content(window),
-                frame: frame_rect(self.content(window), window::shape(window).trim),
-                trim: window::shape(window).trim,
+                frame: frame_rect(self.content(window), self.shape(window).trim),
+                trim: self.shape(window).trim,
                 layout: data(window).layout.get(),
                 minimized: data(window).minimized.get(),
                 desktop: data(window).desktop.get(),

@@ -34,6 +34,8 @@ pub enum Error {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
+    pub appearance: Appearance,
+    pub desktop: Desktop,
     pub keyboard: Keyboard,
     pub mouse: Mouse,
     pub touchpad: Touchpad,
@@ -45,6 +47,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: VERSION,
+            appearance: Appearance::default(),
+            desktop: Desktop::default(),
             keyboard: Keyboard::default(),
             mouse: Mouse::default(),
             touchpad: Touchpad::default(),
@@ -52,6 +56,64 @@ impl Default for Config {
             shortcuts: BTreeMap::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Appearance {
+    /// Carpeta de la skin, por ejemplo `win10`.
+    pub skin: String,
+    pub mode: ColorMode,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            skin: "win10".into(),
+            mode: ColorMode::Light,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorMode {
+    Light,
+    Dark,
+}
+
+/// Fondo e íconos del escritorio.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Desktop {
+    /// Ruta absoluta de una imagen. Vacía: el fondo que trae wlwm.
+    pub wallpaper: PathBuf,
+    pub fit: Fit,
+    /// Muestra los archivos de la carpeta Escritorio.
+    pub icons: bool,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Self {
+            wallpaper: PathBuf::new(),
+            fit: Fit::Fill,
+            icons: true,
+        }
+    }
+}
+
+/// Cómo se acomoda un fondo que no tiene la forma del monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fit {
+    /// Cubre todo y recorta lo que sobra.
+    Fill,
+    /// Entra completo y deja franjas.
+    Contain,
+    Stretch,
+    /// Tamaño original, centrado.
+    Center,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -211,6 +273,13 @@ impl Config {
                 self.version
             ));
         }
+        let wallpaper = &self.desktop.wallpaper;
+        if !wallpaper.as_os_str().is_empty() && !wallpaper.is_absolute() {
+            return Err(format!(
+                "desktop.wallpaper = \"{}\": se espera una ruta absoluta",
+                wallpaper.display()
+            ));
+        }
         for (field, speed) in [
             ("mouse.speed", self.mouse.speed),
             ("touchpad.speed", self.touchpad.speed),
@@ -311,6 +380,8 @@ mod tests {
     fn errors_name_the_problem() {
         for (text, expected) in [
             ("version = 9", "version"),
+            ("[appearance]\nmode = \"gris\"", "gris"),
+            ("[desktop]\nwallpaper = \"fondo.png\"", "absoluta"),
             ("[mouse]\nspeed = 3.0", "mouse.speed"),
             ("[mouse]\nsped = 0.1", "sped"),
             ("[[outputs]]\nname = \"X\"\nscale = 0", "scale"),

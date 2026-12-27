@@ -144,7 +144,7 @@ impl Wlwm {
     fn bring_into_view(&mut self, window: &smithay::desktop::Window) {
         let content = self.content(window);
         let area = self.usable(self.output_of(window).as_ref());
-        let loc = keep_reachable(content, window::shape(window).trim, area);
+        let loc = keep_reachable(content, self.shape(window).trim, area);
         self.place(window, loc);
     }
 

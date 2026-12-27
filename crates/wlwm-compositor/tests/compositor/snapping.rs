@@ -2,6 +2,7 @@
 
 use wayland_protocols::xdg::shell::client::xdg_toplevel::State;
 use wlwm_compositor::geometry::{Layout, Rect, Trim, Zone};
+use wlwm_theme::{Mode, Skin};
 
 use crate::common::{BTN_RIGHT, Server, TestClient, TestWindow};
 
@@ -39,7 +40,7 @@ fn maximize_button_and_back() {
     client.follow_size(&window);
     let info = server.all()[0].clone();
     assert_eq!(info.layout, Layout::Maximized);
-    assert_eq!(info.trim, Trim::Title);
+    assert_eq!((info.trim.title, info.trim.border), (34, 0));
     assert_eq!(info.frame, rect(0, 0, 1280, 800));
     assert!(client.events.states.contains(&State::Maximized));
 
@@ -165,7 +166,7 @@ fn client_requests_are_honored() {
     window.toplevel.set_fullscreen(None);
     client.follow_size(&window);
     let info = server.all()[0].clone();
-    assert_eq!((info.layout, info.trim), (Layout::Fullscreen, Trim::None));
+    assert_eq!((info.layout, info.trim), (Layout::Fullscreen, Trim::NONE));
     assert_eq!(info.content, rect(0, 0, 1280, 800));
 
     window.toplevel.unset_fullscreen();
@@ -362,4 +363,33 @@ fn dialogs_follow_their_parent() {
     assert!(server.windows().is_empty());
     server.shortcut(&[ALT, TAB]);
     assert_eq!(server.windows().len(), 2);
+}
+
+#[test]
+fn a_new_skin_rearranges_open_windows() {
+    let server = Server::start();
+    let (mut client, window) = open(&server);
+    let content = server.all()[0].content;
+    server.click(0x110, (content.loc.x + content.size.w - 60, content.loc.y - 15));
+    client.follow_size(&window);
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("alta")).unwrap();
+    std::fs::write(
+        dir.path().join("alta/skin.toml"),
+        "id = \"alta\"\nname = \"Alta\"\nversion = \"1\"\ninherits = \"win10\"\n\
+         [window]\ntitlebar_height = 50\nborder_width = 3\n",
+    )
+    .unwrap();
+    let skin = Skin::load("alta", Mode::Light, &[dir.path().to_owned()]).unwrap();
+    server.run(move |state| state.set_skin(skin));
+    client.follow_size(&window);
+    let info = server.all()[0].clone();
+    assert_eq!(info.content, rect(0, 50, 1280, 750));
+
+    // Los botones siguen a la barra.
+    server.click(0x110, (1280 - 60, 45));
+    client.follow_size(&window);
+    let info = server.all()[0].clone();
+    assert_eq!((info.layout, info.trim.border), (Layout::Floating, 3));
 }

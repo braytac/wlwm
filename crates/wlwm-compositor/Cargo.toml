@@ -17,7 +17,6 @@ dev-winit = ["smithay/backend_winit"]
 
 [dependencies]
 anyhow.workspace = true
-cosmic-text.workspace = true
 serde.workspace = true
 smithay = { workspace = true, features = [
     "backend_drm",
@@ -35,6 +34,8 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wlwm-config.workspace = true
+wlwm-theme.workspace = true
+wlwm-ui.workspace = true
 xcursor.workspace = true
 
 [dev-dependencies]

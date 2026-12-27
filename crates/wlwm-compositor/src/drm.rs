@@ -50,9 +50,9 @@ use wlwm_config::{Config, Mode as WantedMode};
 use crate::{
     Backend, Rendered, Wlwm,
     cursor::Cursors,
+    paint::solid,
     render::{self, Element},
     state::frame_time,
-    theme::BACKGROUND,
 };
 
 type Allocator = GbmAllocator<DrmDeviceFd>;
@@ -412,11 +412,12 @@ impl Hardware {
         let Some(monitor) = self.monitors.values_mut().find(|m| m.output == *output) else {
             return Ok(Rendered::Skipped);
         };
+        let background = solid(state.skin().colors.desktop_background);
         let elements = render::elements(&mut self.renderer, state, output, Some(&mut self.cursors))?;
         let frame =
             monitor
                 .surface
-                .render_frame(&mut self.renderer, &elements, BACKGROUND, FrameFlags::DEFAULT)?;
+                .render_frame(&mut self.renderer, &elements, background, FrameFlags::DEFAULT)?;
         if frame.is_empty {
             state.presentation_feedback(output).presented(
                 self.clock.now(),
