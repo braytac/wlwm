@@ -63,7 +63,8 @@ fn commands<'a>(
         .collect())
 }
 
-/// Ejecuta un comando directo, sin shell. No espera a que termine.
+/// Ejecuta un comando directo, sin shell, en `folder` o en la carpeta personal. No espera a que
+/// termine.
 pub fn spawn(command: &[OsString], folder: Option<&Path>) -> Result<(), Error> {
     let Some((program, arguments)) = command.split_first() else {
         return Ok(());
@@ -74,7 +75,9 @@ pub fn spawn(command: &[OsString], folder: Option<&Path>) -> Result<(), Error> {
         .stdin(Stdio::null())
         // Grupo propio: cortar a quien lo abrió no lo corta a él.
         .process_group(0);
-    if let Some(folder) = folder.filter(|folder| folder.is_dir()) {
+    // Sin carpeta propia arranca en la del usuario, no en la de quien lo abre.
+    let home = std::env::home_dir();
+    if let Some(folder) = folder.or(home.as_deref()).filter(|folder| folder.is_dir()) {
         process.current_dir(folder);
     }
     match process.spawn() {
