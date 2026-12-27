@@ -1,6 +1,8 @@
 //! Menú inicio. Cada diseño implementa [`StartMenuLayout`] y se registra por su nombre; la skin
 //! elige cuál usar.
 
+mod common;
+mod finder;
 mod tiles;
 
 use toml::Table;

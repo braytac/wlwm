@@ -495,8 +495,7 @@ impl App {
         let node = open.menu.view(
             size,
             &self.skin.context_menu,
-            &self.skin.colors,
-            &self.skin.radius,
+            (&self.skin.colors, &self.skin.radius),
             |row| row,
             |_| None,
             NO_ROW,

@@ -6,13 +6,15 @@ use serde::Deserialize;
 use toml::Table;
 use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 
-use super::{Key, Outcome, StartMenuLayout, StartMsg};
+use super::{
+    Key, Outcome, StartMenuLayout, StartMsg,
+    common::{Row, Target, launch, move_tile, neighbor, outline, rows, scrollbar, sized, view_letters},
+    finder::Finder,
+};
 use crate::{
-    catalog::Catalog,
     field::Field,
     images::Symbol,
-    search::search,
-    store::{Group, TileSize},
+    store::TileSize,
     view::{Ctx, Msg, area, editable, fill, text},
 };
 
@@ -20,11 +22,8 @@ pub const NAME: &str = "tiles";
 
 /// Un grupo mide seis mosaicos pequeños de ancho.
 const COLUMNS: usize = 6;
-/// Una aplicación deja de ser nueva a los siete días.
-const RECENT: i64 = 7 * 24 * 60 * 60;
-const MAX_RECENT: usize = 3;
-const MAX_RESULTS: usize = 12;
-
+/// Alto del cuadro de búsqueda.
+const SEARCH_BOX: f32 = 40.0;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Options {
@@ -88,13 +87,6 @@ enum Focus {
     Rail(usize),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-enum Row<'a> {
-    Recent,
-    Letter(char),
-    App(&'a str),
-}
-
 /// Un mosaico en su lugar, medido desde el comienzo de los mosaicos.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Placed {
@@ -112,11 +104,7 @@ struct Drag {
 
 struct Tiles {
     options: Options,
-    field: Field,
-    /// Se pidió buscar con el botón de la barra.
-    asked: bool,
-    results: Vec<String>,
-    selected: usize,
+    finder: Finder,
     focus: Focus,
     letters: bool,
     rail_open: bool,
@@ -130,10 +118,7 @@ impl Tiles {
     fn new(options: Options) -> Self {
         Self {
             options,
-            field: Field::default(),
-            asked: false,
-            results: Vec::new(),
-            selected: 0,
+            finder: Finder::default(),
             focus: Focus::None,
             letters: false,
             rail_open: false,
@@ -145,7 +130,7 @@ impl Tiles {
     }
 
     fn searching(&self) -> bool {
-        self.asked || !self.field.is_empty()
+        self.finder.active()
     }
 
     /// Ancho de un grupo de mosaicos.
@@ -293,49 +278,6 @@ impl Tiles {
             ctx,
         ));
         area(width, view, layers)
-    }
-
-    fn view_letters(&self, height: i32, ctx: &mut Ctx) -> Node<Msg> {
-        let colors = ctx.skin.colors;
-        let present: Vec<char> = ctx
-            .catalog
-            .shown()
-            .map(|(_, entry)| Catalog::letter(&entry.name))
-            .collect();
-        let mut letters: Vec<char> = std::iter::once('#').chain('A'..='Z').collect();
-        // Otros alfabetos también tienen su letra.
-        letters.extend(&present);
-        letters.sort_unstable();
-        letters.dedup();
-        let (cell, columns) = (48.0, 4);
-        let rows = letters.len().div_ceil(columns) as f32;
-        let left = (self.options.list_width as f32 - cell * columns as f32) / 2.0;
-        let top = ((self.list_height(height) - rows * cell) / 2.0).max(0.0);
-        let children = letters
-            .iter()
-            .enumerate()
-            .map(|(index, letter)| {
-                let there = present.contains(letter);
-                let color = if there {
-                    colors.panel_text
-                } else {
-                    colors.menu_text_disabled
-                };
-                let label = Label::new(letter.to_string(), color)
-                    .align(Align::Center)
-                    .size(16);
-                let mut node = area(cell, cell, vec![((0.0, 0.0), text(label, cell, cell))]);
-                if there {
-                    node = node
-                        .hover(fill(colors.row_hover))
-                        .on(Msg::Start(StartMsg::Letter(*letter)));
-                }
-                let (column, row) = ((index % columns) as f32, (index / columns) as f32);
-                ((left + column * cell, top + row * cell), node)
-            })
-            .collect();
-        area(self.options.list_width as f32, self.list_height(height), children)
-            .on(Msg::Start(StartMsg::Letters))
     }
 
     fn view_tiles(&self, (width, height): (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
@@ -494,160 +436,23 @@ impl Tiles {
         }
     }
 
-    fn view_search(&self, (width, height): (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
+    fn view_input(&self, width: f32, ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
         let colors = ctx.skin.colors;
-        let texts = &ctx.texts.start;
-        let (width, height) = (width as f32, height as f32);
-        // El ancho de Windows, o su proporción si el menú es más angosto.
-        let list = (width * 0.44).round().min(343.0);
-        let box_height = 40.0;
-        let mut children = Vec::new();
-        let header = |content: &str| Label::new(content, colors.panel_text).bold();
-        let mut y = 8.0;
-        for (index, id) in self.results.iter().enumerate() {
-            match index {
-                0 => {
-                    children.push(((11.0, y), text(header(&texts.best), list, 24.0)));
-                    y += 24.0;
-                }
-                1 => {
-                    children.push(((11.0, y), text(header(&texts.apps), list, 32.0)));
-                    y += 32.0;
-                }
-                _ => {}
-            }
-            let (row, size) = if index == 0 { (64.0, 32) } else { (36.0, 16) };
-            if y + row > height - box_height {
-                break;
-            }
-            let name = ctx.catalog.apps.get(id).map_or("", |entry| entry.name.as_str());
-            let label = |content: &str, color, size| Label::new(content, color).size(size);
-            let mut parts = vec![((11.0, (row - size as f32) / 2.0), ctx.app_icon(Some(id), size))];
-            let left = 22.0 + size as f32;
-            if index == 0 {
-                let kind = label(&texts.app, colors.panel_text_secondary, 12);
-                parts.push((
-                    (left, 12.0),
-                    text(label(name, colors.panel_text, 14), list - left, 20.0),
-                ));
-                parts.push(((left, 34.0), text(kind, list - left, 16.0)));
-            } else {
-                parts.push((
-                    (left, 0.0),
-                    text(label(name, colors.panel_text, 14), list - left, row),
-                ));
-            }
-            let mut node = area(list, row, parts)
-                .hover(fill(colors.row_hover))
-                .on(launch(id));
-            if index == self.selected {
-                node = node.style(fill(colors.row_selected));
-            }
-            children.push(((0.0, y), node));
-            y += row;
-        }
-        if self.results.is_empty() {
-            let message = if self.field.is_empty() {
-                &texts.hint
-            } else {
-                &texts.nothing
-            };
-            let label = Label::new(message.as_str(), colors.panel_text).size(14);
-            children.push(((11.0, 12.0), text(label, list, 24.0)));
-        }
-        if let Some(id) = self.results.get(self.selected) {
-            let card = self.view_card(id, (width - list - 24.0, height - box_height - 24.0), ctx);
-            children.push(((list + 12.0, 12.0), card));
-        }
         let symbol = ctx.symbol(Symbol::Search, 16, colors.panel_text);
         let input = editable(
-            &self.field,
+            &self.finder.field,
             colors.panel_text,
             14,
             width - 56.0,
-            box_height,
+            SEARCH_BOX,
             fonts,
         );
-        let input = area(
+        area(
             width,
-            box_height,
+            SEARCH_BOX,
             vec![((12.0, 12.0), symbol), ((40.0, 0.0), input)],
         )
-        .style(Style::fill(colors.search_card).border(1.0, colors.accent));
-        children.push(((0.0, height - box_height), input));
-        area(width, height, children)
-    }
-
-    /// Detalle del resultado elegido, con sus acciones.
-    fn view_card(&self, id: &str, (width, height): (f32, f32), ctx: &mut Ctx) -> Node<Msg> {
-        let colors = ctx.skin.colors;
-        let Some(entry) = ctx.catalog.apps.get(id) else {
-            return Node::space(width, height);
-        };
-        let texts = ctx.texts;
-        let centered =
-            |content: &str, color, size| Label::new(content, color).size(size).align(Align::Center);
-        let kind = centered(&texts.start.app, colors.panel_text_secondary, 12);
-        let mut children = vec![
-            (((width - 64.0) / 2.0, 20.0), ctx.app_icon(Some(id), 64)),
-            (
-                (8.0, 96.0),
-                text(centered(&entry.name, colors.panel_text, 18), width - 16.0, 28.0),
-            ),
-            ((8.0, 126.0), text(kind, width - 16.0, 20.0)),
-            (
-                (0.0, 172.0),
-                Node::space(width, 1.0).style(fill(colors.panel_border)),
-            ),
-        ];
-        let pinned = ctx.store.taskbar.iter().any(|pin| pin == id);
-        let (start_symbol, start_label, start_msg) = if ctx.store.is_pinned_to_start(id) {
-            (
-                Symbol::Unpin,
-                &texts.menu.unpin_start,
-                Msg::UnpinFromStart(id.into()),
-            )
-        } else {
-            (Symbol::Pin, &texts.menu.pin_start, Msg::PinToStart(id.into()))
-        };
-        let (bar_symbol, bar_label) = if pinned {
-            (Symbol::Unpin, &texts.menu.unpin_taskbar)
-        } else {
-            (Symbol::Pin, &texts.menu.pin_taskbar)
-        };
-        let mut rows = vec![
-            (Symbol::Open, texts.menu.open.clone(), launch(id)),
-            (start_symbol, start_label.clone(), start_msg),
-            (bar_symbol, bar_label.clone(), Msg::ToggleTaskbarPin(id.into())),
-        ];
-        rows.extend(entry.actions.iter().map(|action| {
-            let msg = Msg::Launch {
-                app: id.to_owned(),
-                action: Some(action.id.clone()),
-            };
-            (Symbol::App, action.name.clone(), msg)
-        }));
-        let mut y = 180.0;
-        for (symbol, label, msg) in rows {
-            if y + 32.0 > height {
-                break;
-            }
-            let icon = ctx.symbol(symbol, 16, colors.panel_text);
-            let label = Label::new(label, colors.panel_text);
-            let row = area(
-                width,
-                32.0,
-                vec![
-                    ((24.0, 8.0), icon),
-                    ((52.0, 0.0), text(label, width - 60.0, 32.0)),
-                ],
-            )
-            .hover(fill(colors.row_hover))
-            .on(msg);
-            children.push(((0.0, y), row));
-            y += 32.0;
-        }
-        area(width, height, children).style(fill(colors.search_card))
+        .style(Style::fill(colors.search_card).border(1.0, colors.accent))
     }
 
     /// Mueve la vista para que se vea lo elegido con el teclado.
@@ -678,6 +483,7 @@ impl Tiles {
     fn move_focus(&mut self, key: Key, size: (i32, i32), ctx: &Ctx) {
         let rows = rows(ctx);
         let (tiles, ..) = self.place(size.0, ctx);
+        let places: Vec<Rect> = tiles.iter().map(|placed| placed.rect).collect();
         let rail = rail_items(ctx).len() + 1;
         let is_app = |index: &usize| matches!(rows.get(*index), Some(Row::App(_)));
         let first_row = (0..rows.len()).find(is_app).map_or(Focus::None, Focus::Row);
@@ -712,7 +518,7 @@ impl Tiles {
 
             (Focus::Tile(_), Key::Tab) => Focus::Rail(rail - 1),
             (Focus::Tile(at), Key::Left | Key::Right | Key::Up | Key::Down) => {
-                match neighbor(&tiles, at, key) {
+                match neighbor(&places, at, key) {
                     Some(next) => Focus::Tile(next),
                     None if key == Key::Left => first_row,
                     None => self.focus,
@@ -753,12 +559,6 @@ impl Tiles {
             y + f64::from(self.tiles_offset),
         )
     }
-
-    fn update_results(&mut self, ctx: &Ctx) {
-        self.results = search(&self.field.text(), ctx.catalog, &ctx.store.usage);
-        self.results.truncate(MAX_RESULTS);
-        self.selected = 0;
-    }
 }
 
 impl StartMenuLayout for Tiles {
@@ -768,7 +568,7 @@ impl StartMenuLayout for Tiles {
 
     fn search(&mut self) {
         self.open();
-        self.asked = true;
+        self.finder.asked = true;
     }
 
     fn preload(&self, ctx: &mut Ctx) {
@@ -784,7 +584,7 @@ impl StartMenuLayout for Tiles {
 
     fn selected(&self, size: (i32, i32), ctx: &Ctx) -> Option<Msg> {
         if self.searching() {
-            return self.results.get(self.selected).map(|id| launch(id));
+            return self.finder.selected();
         }
         self.activate(size, ctx)
     }
@@ -808,10 +608,14 @@ impl StartMenuLayout for Tiles {
         self.clamp(size, ctx);
         let (width, height) = size;
         let children = if self.searching() {
-            vec![((0.0, 0.0), self.view_search(size, ctx, fonts))]
+            let (width, height) = (width as f32, height as f32);
+            vec![
+                ((0.0, 0.0), self.finder.view((width, height - SEARCH_BOX), ctx)),
+                ((0.0, height - SEARCH_BOX), self.view_input(width, ctx, fonts)),
+            ]
         } else {
             let list = if self.letters {
-                self.view_letters(height, ctx)
+                view_letters((self.options.list_width as f32, self.list_height(height)), ctx)
             } else {
                 self.view_list(height, ctx)
             };
@@ -877,28 +681,11 @@ impl StartMenuLayout for Tiles {
             return Outcome::Nothing;
         }
         if self.searching() {
-            let last = self.results.len().saturating_sub(1);
-            match key {
-                Key::Down => self.selected = (self.selected + 1).min(last),
-                Key::Up => self.selected = self.selected.saturating_sub(1),
-                Key::Enter => {
-                    return match self.results.get(self.selected) {
-                        Some(id) => Outcome::Do(launch(id)),
-                        None => Outcome::Nothing,
-                    };
-                }
-                Key::Escape if self.asked => return Outcome::Close,
-                Key::Escape => self.open(),
-                key => {
-                    if let Some(edit) = key.edit() {
-                        self.field.edit(edit);
-                        if matches!(key, Key::Backspace | Key::Delete) {
-                            self.update_results(ctx);
-                        }
-                    }
-                }
+            let outcome = self.finder.key(key, ctx);
+            if !self.searching() {
+                self.open();
             }
-            return Outcome::Nothing;
+            return outcome;
         }
         match key {
             Key::Escape if self.letters => self.letters = false,
@@ -924,11 +711,7 @@ impl StartMenuLayout for Tiles {
             field.insert(text);
             return;
         }
-        // Un espacio solo no busca nada.
-        if self.searching() || !text.trim().is_empty() {
-            self.field.insert(text);
-            self.update_results(ctx);
-        }
+        self.finder.insert(text, ctx);
     }
 
     fn scroll(&mut self, at: (f64, f64), amount: f64, size: (i32, i32), ctx: &Ctx) {
@@ -984,48 +767,6 @@ fn tile_icon(size: TileSize) -> i32 {
     }
 }
 
-fn launch(app: &str) -> Msg {
-    Msg::Launch {
-        app: app.to_owned(),
-        action: None,
-    }
-}
-
-fn sized(node: Node<Msg>, width: f32, height: f32) -> Node<Msg> {
-    use wlwm_ui::Length::Fixed;
-    node.width(Fixed(width)).height(Fixed(height))
-}
-
-fn outline(color: wlwm_theme::Color) -> Style {
-    Style::default().border(1.0, color)
-}
-
-/// Filas de la lista: las nuevas y después todas, por letra.
-fn rows<'a>(ctx: &Ctx<'a>) -> Vec<Row<'a>> {
-    let mut recent: Vec<(i64, &str)> = ctx
-        .catalog
-        .shown()
-        .filter_map(|(id, _)| Some((*ctx.store.seen.get(id)?, id)))
-        .filter(|(seen, _)| ctx.now.saturating_sub(*seen) < RECENT)
-        .collect();
-    recent.sort_by_key(|(seen, _)| std::cmp::Reverse(*seen));
-    let mut rows = Vec::new();
-    if !recent.is_empty() {
-        rows.push(Row::Recent);
-        rows.extend(recent.iter().take(MAX_RECENT).map(|(_, id)| Row::App(id)));
-    }
-    let mut last = None;
-    for (id, entry) in ctx.catalog.shown() {
-        let letter = Catalog::letter(&entry.name);
-        if last != Some(letter) {
-            rows.push(Row::Letter(letter));
-            last = Some(letter);
-        }
-        rows.push(Row::App(id));
-    }
-    rows
-}
-
 /// Botones de abajo del riel, de arriba hacia abajo.
 fn rail_items(ctx: &Ctx) -> Vec<(Symbol, String, Msg)> {
     let texts = &ctx.texts.start;
@@ -1041,25 +782,6 @@ fn rail_items(ctx: &Ctx) -> Vec<(Symbol, String, Msg)> {
     }
     items.push((Symbol::Power, texts.power.clone(), Msg::PowerMenu));
     items
-}
-
-/// Marca fina de por dónde va la vista, que empieza en `left`. No aparece si entra todo ni
-/// si el puntero está en otro lado.
-fn scrollbar(
-    offset: f32,
-    view: f32,
-    total: f32,
-    (left, width): (f32, f32),
-    ctx: &Ctx,
-) -> Option<((f32, f32), Node<Msg>)> {
-    let here = |(x, _): (f64, f64)| (left..left + width).contains(&(x as f32));
-    if total <= view || view <= 0.0 || !ctx.pointer.is_some_and(here) {
-        return None;
-    }
-    let length = (view * view / total).max(24.0);
-    let y = offset / (total - view) * (view - length);
-    let bar = Node::space(2.0, length).style(fill(ctx.skin.colors.panel_text_secondary));
-    Some(((width - 3.0, y), bar))
 }
 
 /// Lugares que ocupa un mosaico, a lo ancho y a lo alto.
@@ -1107,39 +829,6 @@ fn pack(sizes: &[TileSize]) -> Vec<(usize, usize)> {
     places
 }
 
-/// Mosaico más cercano a `at` en la dirección de `key`.
-fn neighbor(tiles: &[Placed], at: usize, key: Key) -> Option<usize> {
-    let center = |rect: Rect| (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
-    let from = center(tiles.get(at)?.rect);
-    let distance = |placed: &Placed| {
-        let to = center(placed.rect);
-        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-        let (along, across) = match key {
-            Key::Left => (-dx, dy),
-            Key::Right => (dx, dy),
-            Key::Up => (-dy, dx),
-            _ => (dy, dx),
-        };
-        // Lo que está de costado cuenta como más lejos.
-        (along > 1.0).then_some(along + across.abs() * 2.0)
-    };
-    tiles
-        .iter()
-        .enumerate()
-        .filter_map(|(index, placed)| Some((distance(placed)?, index)))
-        .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal))
-        .map(|(_, index)| index)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Target {
-    /// Antes del mosaico `.1` del grupo `.0`.
-    Before(usize, usize),
-    /// Al final de un grupo.
-    End(usize),
-    NewGroup,
-}
-
 /// Dónde cae lo que se suelta en `point`.
 fn target(tiles: &[Placed], headers: &[Rect], dragged: (usize, usize), point: (f64, f64)) -> Target {
     let other = |placed: &&Placed| (placed.group, placed.tile) != dragged;
@@ -1173,48 +862,16 @@ fn target(tiles: &[Placed], headers: &[Rect], dragged: (usize, usize), point: (f
     }
 }
 
-fn move_tile(groups: &mut Vec<Group>, (group, tile): (usize, usize), target: Target) {
-    let Some(tiles) = groups.get_mut(group).map(|group| &mut group.tiles) else {
-        return;
-    };
-    if tile >= tiles.len() {
-        return;
-    }
-    let moved = tiles.remove(tile);
-    match target {
-        Target::Before(to, index) => {
-            // Al sacarlo, los siguientes de su grupo se corrieron un lugar.
-            let index = if to == group && index > tile {
-                index - 1
-            } else {
-                index
-            };
-            if let Some(group) = groups.get_mut(to) {
-                group.tiles.insert(index.min(group.tiles.len()), moved);
-            }
-        }
-        Target::End(to) => {
-            if let Some(group) = groups.get_mut(to) {
-                group.tiles.push(moved);
-            }
-        }
-        Target::NewGroup => groups.push(Group {
-            name: String::new(),
-            tiles: vec![moved],
-        }),
-    }
-    groups.retain(|group| !group.tiles.is_empty());
-}
-
 #[cfg(test)]
 mod tests {
     use wlwm_theme::{Mode, Skin};
 
     use super::*;
     use crate::{
+        catalog::Catalog,
         i18n::Texts,
         images::Images,
-        store::{Store, Tile},
+        store::{Group, Store, Tile},
         testing::catalog,
         view::User,
     };

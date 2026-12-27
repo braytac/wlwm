@@ -87,8 +87,7 @@ impl Menu {
         self.list.view(
             size,
             &skin.panel_menu,
-            &colors,
-            &skin.radius,
+            (&colors, &skin.radius),
             Msg::MenuItem,
             icon,
             Msg::Nothing,
