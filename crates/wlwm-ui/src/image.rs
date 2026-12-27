@@ -9,7 +9,7 @@ use std::{
 use image::{DynamicImage, ImageReader, imageops::FilterType};
 use resvg::{
     tiny_skia::{Pixmap, Transform},
-    usvg::{ImageHrefResolver, Options, Resolvers, Tree},
+    usvg::{ImageHrefResolver, ImageKind, Options, Resolvers, Tree},
 };
 
 use crate::Image;
@@ -90,10 +90,14 @@ fn placement(size: (f32, f32), target: (u32, u32), fit: Fit) -> (f32, f32, f32, 
 }
 
 fn svg(data: &[u8], width: u32, height: u32, fit: Fit) -> Result<Image, Error> {
-    // Un SVG no puede traer otros archivos.
+    // Un SVG no puede traer otros archivos. Sí imágenes adentro: así son muchos íconos.
     let resolvers = Resolvers {
         image_href: ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_data: Box::new(|mime, data, _, _| match mime {
+                "image/png" => Some(ImageKind::PNG(data)),
+                "image/jpg" | "image/jpeg" => Some(ImageKind::JPEG(data)),
+                _ => None,
+            }),
             resolve_string: Box::new(|_, _, _| None),
         },
     };
@@ -206,6 +210,24 @@ mod tests {
         let image = decode(text.as_bytes(), 100, 50, Fit::Contain).unwrap();
         assert_eq!(pixel(&image, 48, 25), [0, 0, 255, 255]);
         assert_eq!(pixel(&image, 51, 25), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn svg_shows_the_images_inside_but_not_other_files() {
+        // Un PNG de un píxel rojo.
+        const DOT: &str =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        fs::write(&file, png(2, 2)).unwrap();
+        let draw = |href: &str| {
+            let text = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8"><image width="8" height="8" xlink:href="{href}"/></svg>"#
+            );
+            pixel(&decode(text.as_bytes(), 8, 8, Fit::Contain).unwrap(), 4, 4)
+        };
+        assert_eq!(draw(&format!("data:image/png;base64,{DOT}")), [0, 0, 255, 255]);
+        assert_eq!(draw(&file.to_string_lossy()), [0, 0, 0, 0]);
     }
 
     #[test]
