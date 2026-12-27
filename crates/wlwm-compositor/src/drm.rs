@@ -413,6 +413,7 @@ impl Hardware {
             return Ok(Rendered::Skipped);
         };
         let background = solid(state.skin().colors.desktop_background);
+        self.cursors.set_themes(&state.skin().themes.cursor);
         let elements = render::elements(&mut self.renderer, state, output, Some(&mut self.cursors))?;
         let frame =
             monitor

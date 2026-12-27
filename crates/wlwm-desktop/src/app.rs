@@ -233,7 +233,7 @@ fn watch_clicks(handle: &LoopHandle<'static, App>) {
 
 fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watcher> {
     let (sender, receiver) = channel::channel();
-    let watcher = wlwm_config::watch(&path, move || {
+    let watcher = wlwm_config::watch(&path, &wlwm_theme::folders(), move || {
         // Solo falla si el programa ya está cerrando.
         let _ = sender.send(());
     })
@@ -291,14 +291,14 @@ impl App {
     }
 
     fn configure(&mut self, config: Config) {
-        if config == self.config {
+        // Pudo cambiar el archivo de la skin y no este.
+        let skin = load_skin(&config).filter(|skin| *skin != self.skin);
+        if config == self.config && skin.is_none() {
             return;
         }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
-        if old.appearance != self.config.appearance
-            && let Some(skin) = load_skin(&self.config)
-        {
+        if let Some(skin) = skin {
             self.fonts.set_theme(&skin.fonts);
             self.skin = skin;
             self.icons.clear_images();
