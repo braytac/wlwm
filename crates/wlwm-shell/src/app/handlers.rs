@@ -760,6 +760,8 @@ impl OutputHandler for App {
         self.popups.retain(|popup| popup.output != output);
         self.floating.retain(|popup| popup.output != output);
         self.sync_bars();
+        // Las barras que quedan ya no tienen un panel abierto en ese monitor.
+        self.redraw_bars();
     }
 }
 

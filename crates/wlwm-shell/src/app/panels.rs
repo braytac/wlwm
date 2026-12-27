@@ -281,12 +281,12 @@ impl App {
     }
 
     pub fn close_popups(&mut self) {
-        let started = self.start_size().is_some();
+        let marked = self.start_size().is_some() || self.flyout().is_some();
         self.popups.clear();
         self.focus = None;
         self.forget_tray_menu();
         self.stop_hovering();
-        if started {
+        if marked {
             self.redraw_bars();
         }
     }
@@ -475,7 +475,10 @@ impl App {
         self.hide_bars();
         self.fit_flyouts();
         self.place_toasts();
-        let open = self.flyout().map(|flyout| flyout.kind);
+        let flyout_on = self.popups.iter().find_map(|popup| match &popup.content {
+            Content::Flyout(flyout) => Some((flyout.kind, popup.output.clone())),
+            _ => None,
+        });
         let start_on = self
             .popups
             .iter()
@@ -500,7 +503,9 @@ impl App {
                 tasks: &self.tasks,
                 clock: &self.clock,
                 start_open: start_on.as_ref() == Some(&bar.output),
-                open,
+                open: (flyout_on.as_ref())
+                    .filter(|(_, output)| *output == bar.output)
+                    .map(|(kind, _)| *kind),
                 config: &self.config.taskbar,
                 dragged: dragged.filter(|_| here.is_some()),
             };
