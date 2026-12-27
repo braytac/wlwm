@@ -4,6 +4,7 @@
 //! vacío, o ninguno, es una configuración válida.
 
 pub mod shortcuts;
+mod watch;
 
 use std::{
     collections::BTreeMap,
@@ -14,6 +15,7 @@ use std::{
 use serde::Deserialize;
 
 pub use shortcuts::{Action, Binding, Shortcut};
+pub use watch::{Watcher, watch};
 
 /// Versión del formato que entiende este programa.
 pub const VERSION: u32 = 1;
