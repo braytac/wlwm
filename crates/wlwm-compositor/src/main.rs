@@ -1,11 +1,19 @@
-use anyhow::bail;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, bail};
+use smithay::reexports::calloop::{EventLoop, channel};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
+use wlwm_compositor::{Wlwm, drm};
+use wlwm_config::{Config, Watcher};
 
 const USAGE: &str = "\
-Uso: wlwm [--socket NOMBRE] [-- PROGRAMA [ARGUMENTOS...]]
+Uso: wlwm [--config ARCHIVO] [--socket NOMBRE] [-- PROGRAMA [ARGUMENTOS...]]
 
-Abre el compositor dentro de una ventana del escritorio actual.
+Desde una terminal virtual, abre la sesión gráfica. Desde otro escritorio, y en las compilaciones
+de desarrollo, se abre dentro de una ventana.
 
+  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
   --socket NOMBRE   nombre del socket Wayland; por defecto, el primero libre
   -- PROGRAMA       programa que se abre dentro del compositor
   -h, --help        muestra esta ayuda";
@@ -13,6 +21,7 @@ Abre el compositor dentro de una ventana del escritorio actual.
 #[derive(Debug, Default, PartialEq)]
 struct Options {
     help: bool,
+    config: Option<PathBuf>,
     socket: Option<String>,
     command: Vec<String>,
 }
@@ -22,6 +31,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Options> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => options.help = true,
+            "--config" => match args.next() {
+                Some(path) => options.config = Some(path.into()),
+                None => bail!("falta el archivo después de --config"),
+            },
             "--socket" => match args.next() {
                 Some(name) => options.socket = Some(name),
                 None => bail!("falta el nombre después de --socket"),
@@ -51,24 +64,75 @@ fn main() -> anyhow::Result<()> {
     run(options)
 }
 
-#[cfg(feature = "dev-winit")]
 fn run(options: Options) -> anyhow::Result<()> {
-    use anyhow::Context;
-    use smithay::reexports::calloop::EventLoop;
-    use wlwm_compositor::{Wlwm, winit};
-
     let mut event_loop: EventLoop<Wlwm> =
         EventLoop::try_new().context("no se pudo crear el bucle de eventos")?;
-    let mut state = Wlwm::new(&event_loop, wlwm_config::Config::default())?;
-    winit::init(&event_loop, &mut state)?;
+    let path = options.config.or_else(wlwm_config::default_path);
+    let mut state = Wlwm::new(&event_loop, load(path.as_deref()))?;
+    if !init_nested(&event_loop, &mut state)? {
+        drm::init(&event_loop, &mut state)?;
+    }
+    let _watcher = path.and_then(|path| watch(&event_loop, path));
     state.listen(options.socket.as_deref())?;
     state.spawn(&options.command);
     state.run(&mut event_loop)
 }
 
+/// Con la variable de otro escritorio presente, se abre dentro de él.
+#[cfg(feature = "dev-winit")]
+fn init_nested(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::Result<bool> {
+    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    if !set("WAYLAND_DISPLAY") && !set("DISPLAY") {
+        return Ok(false);
+    }
+    wlwm_compositor::winit::init(event_loop, state)?;
+    Ok(true)
+}
+
 #[cfg(not(feature = "dev-winit"))]
-fn run(_options: Options) -> anyhow::Result<()> {
-    bail!("esta compilación no incluye ningún backend; el de hardware real llega en la Fase 2")
+fn init_nested(_event_loop: &EventLoop<'static, Wlwm>, _state: &mut Wlwm) -> anyhow::Result<bool> {
+    Ok(false)
+}
+
+/// Un archivo inválido no impide arrancar: se avisa y se usan los valores por defecto.
+fn load(path: Option<&Path>) -> Config {
+    let Some(path) = path else {
+        return Config::default();
+    };
+    Config::load(path).unwrap_or_else(|error| {
+        error!(%error, "configuración inválida; se usan los valores por defecto");
+        Config::default()
+    })
+}
+
+/// Vuelve a leer la configuración cuando cambia. Si quedó inválida, sigue la anterior.
+fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher> {
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch(&path, move || {
+        // Solo falla si el compositor ya está cerrando.
+        let _ = sender.send(());
+    });
+    let watcher = watcher
+        .inspect_err(|error| warn!(%error, "los cambios de configuración van a pedir un reinicio"))
+        .ok()?;
+    let source = event_loop
+        .handle()
+        .insert_source(receiver, move |event, _, state| {
+            if let channel::Event::Msg(()) = event {
+                match Config::load(&path) {
+                    Ok(config) if config == *state.config() => {}
+                    Ok(config) => {
+                        info!("se aplicó la configuración nueva");
+                        state.apply_config(config);
+                    }
+                    Err(error) => error!(%error, "configuración inválida; sigue la anterior"),
+                }
+            }
+        });
+    source
+        .inspect_err(|error| warn!(%error, "no se pudo vigilar la configuración"))
+        .ok()?;
+    Some(watcher)
 }
 
 #[cfg(test)]
@@ -90,6 +154,7 @@ mod tests {
     #[test]
     fn bad_options_are_rejected() {
         assert!(parse_all(&["--socket"]).is_err());
+        assert!(parse_all(&["--config"]).is_err());
         assert!(parse_all(&["foot"]).is_err());
     }
 }

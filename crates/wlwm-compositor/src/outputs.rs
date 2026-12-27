@@ -1,15 +1,21 @@
 //! Monitores: ubicación, escala y área útil.
 
+use std::time::Duration;
+
 use smithay::{
     desktop::{PopupManager, layer_map_for_output},
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::{backend::GlobalId, protocol::wl_surface::WlSurface},
+    },
     utils::{Logical, Physical, Point, Size, Transform},
     wayland::{
         compositor::{SurfaceData, send_surface_state, with_surface_tree_downward},
         fractional_scale::with_fractional_scale,
     },
 };
+use tracing::warn;
 
 use crate::{
     Wlwm,
@@ -18,11 +24,14 @@ use crate::{
     window,
 };
 
+/// Cuánto se conserva el global de un monitor desconectado.
+const GLOBAL_GRACE: Duration = Duration::from_secs(5);
+
 impl Wlwm {
     /// Suma un monitor. Su modo ya tiene que estar definido.
     pub fn add_output(&mut self, output: &Output) {
-        output.create_global::<Self>(&self.display);
-        self.screens.push(Screen::new(output.clone()));
+        let global = output.create_global::<Self>(&self.display);
+        self.screens.push(Screen::new(output.clone(), global));
         self.place_outputs();
     }
 
@@ -56,7 +65,10 @@ impl Wlwm {
             layer.layer_surface().send_close();
         }
         self.space.unmap_output(output);
-        self.screens.retain(|screen| screen.output != *output);
+        if let Some(index) = self.screens.iter().position(|screen| screen.output == *output) {
+            let screen = self.screens.remove(index);
+            self.retire_global(screen.global);
+        }
         if self.snap.as_ref().is_some_and(|(o, _)| o == output) {
             self.snap = None;
         }
@@ -65,9 +77,27 @@ impl Wlwm {
 
     pub fn resize_output(&mut self, output: &Output, size: Size<i32, Physical>) {
         let mode = virtual_mode(size);
-        output.change_current_state(Some(mode), None, None, None);
         output.set_preferred(mode);
+        self.set_output_mode(output, mode);
+    }
+
+    pub(crate) fn set_output_mode(&mut self, output: &Output, mode: Mode) {
+        output.change_current_state(Some(mode), None, None, None);
         self.place_outputs();
+    }
+
+    /// Deja de anunciar un monitor. Lo borra más tarde, porque un cliente que todavía no se
+    /// enteró puede estar pidiéndolo, y para él sería un error fatal.
+    fn retire_global(&mut self, global: GlobalId) {
+        self.display.disable_global::<Self>(global.clone());
+        let timer = Timer::from_duration(GLOBAL_GRACE);
+        let removed = self.loop_handle.insert_source(timer, move |_, _, state| {
+            state.display.remove_global::<Self>(global.clone());
+            TimeoutAction::Drop
+        });
+        if let Err(error) = removed {
+            warn!(%error, "no se pudo programar el retiro de un monitor");
+        }
     }
 
     /// Ubica los monitores según la configuración; los que no figuran van en fila, a la derecha.

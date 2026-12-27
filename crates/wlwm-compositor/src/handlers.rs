@@ -465,6 +465,10 @@ impl SeatHandler for Wlwm {
         self.queue_redraw();
     }
 
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, leds: smithay::input::keyboard::LedState) {
+        self.with_backend(|backend, _| backend.update_leds(leds));
+    }
+
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = client_of(&self.display, focused);
         set_data_device_focus(&self.display, seat, client.clone());

@@ -211,6 +211,9 @@ impl GlobalDispatch2<Manager, Wlwm> for ManagerData {
             announce(foreign, index, &manager, display, &now);
         }
         foreign.managers.push(manager);
+        // Con el primer administrador todavía no hay nada anotado. Se anuncia todo ya, porque
+        // hay clientes que piden la lista y se van.
+        refresh(state);
     }
 }
 

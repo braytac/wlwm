@@ -134,6 +134,13 @@ fn windows_are_listed_and_managed() {
     window.toplevel.set_title("Uno".into());
     client.sync();
 
+    // Pide la lista y se va.
+    let mut once = TestClient::new(&server);
+    let manager: Manager = once.globals.bind(&once.handle, 1..=3, ()).unwrap();
+    manager.stop();
+    once.sync();
+    assert_eq!(once.events.shell.toplevels.len(), 1);
+
     let mut bar = TestClient::new(&server);
     let _manager: Manager = bar.globals.bind(&bar.handle, 1..=3, ()).unwrap();
     let seat = bar.seat.clone();

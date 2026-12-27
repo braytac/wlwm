@@ -10,14 +10,18 @@ use std::{
 
 use anyhow::Context;
 use smithay::{
-    backend::{allocator::dmabuf::Dmabuf, renderer::ImportDma},
+    backend::{
+        allocator::dmabuf::Dmabuf,
+        egl::EGLDevice,
+        renderer::{ImportDma, gles::GlesRenderer},
+    },
     desktop::{
         LayerSurface, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
         layer_map_for_output, utils::OutputPresentationFeedback,
     },
     input::{
         Seat, SeatState,
-        keyboard::{Keycode, Keysym, XkbConfig, xkb},
+        keyboard::{Keycode, Keysym, LedState, XkbConfig, xkb},
         pointer::{CursorIcon, CursorImageStatus},
     },
     output::Output,
@@ -30,13 +34,14 @@ use smithay::{
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as PresentationKind,
         wayland_server::{
             Display, DisplayHandle, Resource,
-            backend::{ClientData, ClientId, DisconnectReason},
+            backend::{ClientData, ClientId, DisconnectReason, GlobalId},
             protocol::wl_surface::WlSurface,
         },
     },
     utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
     wayland::{
         compositor::CompositorClientState,
+        dmabuf::DmabufFeedbackBuilder,
         shell::wlr_layer::{KeyboardInteractivity, Layer},
         socket::ListeningSocketSource,
     },
@@ -66,6 +71,9 @@ pub trait Backend {
     fn import_dmabuf(&mut self, _dmabuf: &Dmabuf) -> bool {
         false
     }
+
+    /// Enciende o apaga las luces del teclado.
+    fn update_leds(&mut self, _leds: LedState) {}
 
     /// Cambia a otra terminal virtual.
     fn change_vt(&mut self, _vt: i32) {}
@@ -116,14 +124,16 @@ enum Redraw {
 /// Ciclo de dibujo de un monitor.
 pub(crate) struct Screen {
     pub output: Output,
+    pub global: GlobalId,
     redraw: Redraw,
     last_frame: Option<Instant>,
 }
 
 impl Screen {
-    pub fn new(output: Output) -> Self {
+    pub fn new(output: Output, global: GlobalId) -> Self {
         Self {
             output,
+            global,
             redraw: Redraw::Idle,
             last_frame: None,
         }
@@ -280,6 +290,11 @@ impl Wlwm {
         self.config = config;
         self.place_outputs();
         self.with_backend(|backend, state| backend.configure(state));
+        self.queue_redraw();
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
     }
 
     /// Abre el socket Wayland `name`, o el primero libre, y devuelve su nombre.
@@ -435,7 +450,9 @@ impl Wlwm {
         let again = matches!(screen.redraw, Redraw::Waiting { again: true });
         if matches!(screen.redraw, Redraw::Waiting { .. }) {
             screen.redraw = Redraw::Idle;
-            screen.last_frame = None;
+            // Una pantalla virtual avisa al instante: igual se limita a dos cuadros por período.
+            let early = frame_time(&screen.output) / 2;
+            screen.last_frame = screen.last_frame.and_then(|last| last.checked_sub(early));
         }
         if again {
             self.queue_redraw();
@@ -493,11 +510,24 @@ impl Wlwm {
     }
 
     /// Ofrece a los clientes los formatos de búfer de GPU que entiende el renderizador.
-    pub(crate) fn enable_dmabuf(&mut self, renderer: &impl ImportDma) {
+    pub(crate) fn enable_dmabuf(&mut self, renderer: &GlesRenderer) {
         let formats = renderer.dmabuf_formats();
-        self.protocols
-            .dmabuf
-            .create_global::<Self>(&self.display, formats);
+        let device = EGLDevice::device_for_display(renderer.egl_context().display())
+            .and_then(|device| device.try_get_render_node())
+            .ok()
+            .flatten();
+        // Mesa necesita saber cuál es la GPU para usarla; sin ese dato dibuja por CPU.
+        let feedback = device.and_then(|node| {
+            DmabufFeedbackBuilder::new(node.dev_id(), formats.clone())
+                .build()
+                .ok()
+        });
+        let dmabuf = &mut self.protocols.dmabuf;
+        if let Some(feedback) = feedback {
+            dmabuf.create_global_with_default_feedback::<Self>(&self.display, &feedback);
+        } else if formats.iter().next().is_some() {
+            dmabuf.create_global::<Self>(&self.display, formats);
+        }
     }
 
     pub fn window_for(&self, surface: &WlSurface) -> Option<&Window> {
