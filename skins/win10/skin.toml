@@ -1,4 +1,4 @@
-# Formato: docs/skins.md. Las secciones de fases futuras guardan medidas ya tomadas.
+# Formato: docs/skins.md.
 # Sin comentario: medido en una captura real (docs/visual-reference.md).
 # "mezclado": captura real, pero la transparencia lo mezcla con el fondo de pantalla.
 # "propio": elegido para wlwm; se revisa al comparar con capturas en la fase del componente.
@@ -77,8 +77,22 @@ cell_height = 100                       # propio
 icon_size = 48                          # tamaño mediano de Windows
 label_lines = 2
 
+[tray]                                  # íconos junto al reloj
+layout = "separate"                     # un panel por indicador; el centro de actividades, aparte
+cell = 32
+icon_size = 16
+chevron_width = 32
+language_width = 40
+padding = 0
+gap = 0
+notices_width = 48
+hidden_cell = 40                        # Win10online: panel de 80x40
+hidden_columns = 4                      # propio
+
 [action_center]
 width = 396
+side = 16
+bottom = 4
 tile = { width = 88, height = 64, gap = 4 }
 
 [volume_flyout]
@@ -90,11 +104,39 @@ width = 400                             # Win10online
 height = 600                            # Win10online; el panel está vacío
 row_height = 40                         # Win10online, fila de su menú de energía
 
-[hidden_icons]
-cell = 40                               # Win10online: panel de 80x40
+[calendar]                              # captura a 110 %; valores pasados a 100 %
+width = 360
+height = 454
+header = 112
+time_size = 46                          # propio; Windows usa Segoe UI Light
+month = 139
+weekdays = 178
+first_week = 216
+row = 42
+column = 48
+left = 36
+today = [44, 38]
+arrows = [276, 324]
+filled_arrows = false
 
 [notification]
 width = 364
+right = 16
+bottom = 12
+side = 16
+header = 27
+content = 50
+line = 20
+text_size = 15
+button_height = 32
+button_gap = 4
+padding = 16
+
+[on_screen_display]                     # propio; Windows 10 lo pone arriba a la izquierda
+width = 66
+height = 140
+vertical = true
+margin = 50
 
 [overview]                              # propio
 thumbnail_height = 200
@@ -129,7 +171,12 @@ full_separator = false
 [colors.dark]
 accent = "#0063b1"
 search_card = "#4b4b4b"
-action_center_tile = "#5e5d5d"          # Win10online; en capturas, mezclado: #574e47
+accent_text = "#ffffff"
+quick_tile = "#5e5d5d"                  # Win10online; en capturas, mezclado: #574e47
+panel_link = "#77b8e8"
+panel_line = "#595757"
+slider_track = "#8a8a8a"                # propio
+notification_card = "#3b3b3b"           # propio
 shadow = "#00000059"                    # propio
 window_title_background = "#000000"
 window_title_text = "#ffffff"
@@ -184,6 +231,12 @@ tile_border_hover = "#ffffffb3"         # propio
 
 [colors.light]
 accent = "#0063b1"                      # el mismo del modo oscuro
+accent_text = "#ffffff"
+quick_tile = "#dde5f0"                  # mezclado
+panel_link = "#0063b1"                  # propio
+panel_line = "#00000033"                # propio
+slider_track = "#8a8a8a"                # propio
+notification_card = "#ffffff99"         # propio
 caption_button_hover = "#eeeeee"        # Win10online
 close_button_hover = "#ff0000"          # Win10online
 close_button_glyph_hover = "#ffffff"

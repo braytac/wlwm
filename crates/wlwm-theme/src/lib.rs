@@ -30,18 +30,6 @@ const MAX_BYTES: u64 = 1 << 20;
 /// Medidas razonables, en píxeles lógicos. Evita que una skin rota pida memoria sin límite.
 const MAX_SIZE: i32 = 4096;
 
-/// Secciones con medidas de fases futuras. Se aceptan sin validar hasta que algo las use.
-const PENDING: &[&str] = &[
-    "action_center",
-    "hidden_icons",
-    "network_flyout",
-    "network_list",
-    "notification",
-    "notification_center",
-    "quick_settings",
-    "volume_flyout",
-];
-
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("no existe la skin `{0}`")]
@@ -77,6 +65,17 @@ pub struct Skin {
     pub overview: Overview,
     pub desktop: Desktop,
     pub taskbar: Taskbar,
+    pub tray: Tray,
+    /// Solo si los indicadores van agrupados.
+    pub quick_settings: Option<QuickSettings>,
+    pub notification_center: Option<NotificationCenter>,
+    /// Solo si van separados.
+    pub action_center: Option<ActionCenter>,
+    pub volume_flyout: Option<VolumeFlyout>,
+    pub network_flyout: NetworkFlyout,
+    pub calendar: Calendar,
+    pub notification: Notification,
+    pub on_screen_display: OnScreenDisplay,
     pub start_menu: StartMenu,
     pub colors: Colors,
 }
@@ -275,6 +274,156 @@ pub struct StartMenu {
     pub options: Table,
 }
 
+/// Lo que está junto al reloj.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tray {
+    pub layout: TrayLayout,
+    /// Ancho que ocupa cada ícono.
+    pub cell: i32,
+    pub icon_size: i32,
+    /// Flecha de los íconos ocultos.
+    pub chevron_width: i32,
+    pub language_width: i32,
+    /// A cada lado de los indicadores agrupados.
+    pub padding: i32,
+    /// Entre los indicadores y el reloj.
+    pub gap: i32,
+    /// Botón o marca de las notificaciones.
+    pub notices_width: i32,
+    /// Lado de un ícono en el panel de los ocultos.
+    pub hidden_cell: i32,
+    pub hidden_columns: i32,
+}
+
+/// Qué abre cada indicador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrayLayout {
+    /// Un panel cada uno, y un centro de actividades con las notificaciones.
+    Separate,
+    /// Un solo panel de ajustes rápidos, y las notificaciones con el calendario.
+    Grouped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuickSettings {
+    pub width: i32,
+    pub side: i32,
+    pub button: QuickButton,
+    /// Fila de cada control deslizante.
+    pub slider_height: i32,
+    /// Lo que sobra entre los controles y el pie.
+    pub slider_margin: i32,
+    pub footer: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuickButton {
+    pub width: i32,
+    pub height: i32,
+    /// Del comienzo de uno al del siguiente.
+    pub pitch_x: i32,
+    pub pitch_y: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationCenter {
+    pub width: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionCenter {
+    pub width: i32,
+    pub side: i32,
+    pub bottom: i32,
+    pub tile: ActionTile,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionTile {
+    pub width: i32,
+    pub height: i32,
+    pub gap: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VolumeFlyout {
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Lista de redes. También la usan la de Bluetooth y la de salidas de sonido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkFlyout {
+    pub width: i32,
+    pub height: i32,
+    pub row_height: i32,
+}
+
+/// Las alturas son del centro de cada renglón.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Calendar {
+    pub width: i32,
+    pub height: i32,
+    /// Dónde va la línea que separa la fecha.
+    pub header: i32,
+    /// Letra de la hora con segundos. Cero: solo la fecha.
+    pub time_size: u16,
+    pub month: i32,
+    pub weekdays: i32,
+    pub first_week: i32,
+    pub row: i32,
+    pub column: f32,
+    /// Centro de la primera columna.
+    pub left: i32,
+    /// Ancho y alto de la marca de hoy.
+    pub today: (i32, i32),
+    /// Centro de las flechas de mes anterior y siguiente.
+    pub arrows: (i32, i32),
+    pub filled_arrows: bool,
+}
+
+/// Aviso que aparece en una esquina.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Notification {
+    pub width: i32,
+    /// Hasta el borde de la pantalla y hasta la barra.
+    pub right: i32,
+    pub bottom: i32,
+    pub side: i32,
+    /// Centro del renglón con el nombre del programa.
+    pub header: i32,
+    /// Dónde empieza el título.
+    pub content: i32,
+    pub line: i32,
+    pub text_size: u16,
+    pub button_height: i32,
+    pub button_gap: i32,
+    /// Debajo de lo último.
+    pub padding: i32,
+}
+
+/// Aviso al cambiar el volumen o el brillo con el teclado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnScreenDisplay {
+    pub width: i32,
+    pub height: i32,
+    /// Vertical va arriba a la izquierda; horizontal, abajo y centrado.
+    pub vertical: bool,
+    pub margin: i32,
+}
+
 macro_rules! colors {
     ($($(#[$doc:meta])* $name:ident,)*) => {
         /// Colores del modo elegido. Todos son obligatorios.
@@ -295,6 +444,8 @@ macro_rules! colors {
 
 colors! {
     accent,
+    /// Sobre el color de acento.
+    accent_text,
     window_title_background,
     window_title_text,
     window_title_text_inactive,
@@ -346,6 +497,15 @@ colors! {
     panel_border,
     /// Franja de abajo del menú inicio.
     panel_footer,
+    /// Texto que se puede tocar.
+    panel_link,
+    /// Línea que separa partes de un panel.
+    panel_line,
+    /// Botón apagado del centro de actividades o los ajustes rápidos.
+    quick_tile,
+    slider_track,
+    /// Notificación guardada.
+    notification_card,
     /// Botones de los paneles.
     control_background,
     /// Cuadro de búsqueda.
@@ -456,6 +616,15 @@ impl Skin {
             overview: field(&mut table, "overview")?,
             desktop: field(&mut table, "desktop")?,
             taskbar: field(&mut table, "taskbar")?,
+            tray: field(&mut table, "tray")?,
+            quick_settings: optional(&mut table, "quick_settings")?,
+            notification_center: optional(&mut table, "notification_center")?,
+            action_center: optional(&mut table, "action_center")?,
+            volume_flyout: optional(&mut table, "volume_flyout")?,
+            network_flyout: field(&mut table, "network_flyout")?,
+            calendar: field(&mut table, "calendar")?,
+            notification: field(&mut table, "notification")?,
+            on_screen_display: field(&mut table, "on_screen_display")?,
             start_menu: field(&mut table, "start_menu")?,
             colors: {
                 let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
@@ -466,14 +635,103 @@ impl Skin {
             },
         };
         let _version: String = field(&mut table, "version")?;
-        if let Some(key) = table.keys().find(|key| !PENDING.contains(&key.as_str())) {
+        if let Some(key) = table.keys().next() {
             return Err(format!("{key}: sección desconocida"));
         }
         skin.validate()?;
         Ok(skin)
     }
 
+    /// Medidas de lo que se abre junto al reloj, con el mínimo de cada una.
+    fn panel_sizes(&self) -> Vec<(&'static str, i32, i32)> {
+        let (tray, calendar) = (&self.tray, &self.calendar);
+        let (toast, display) = (&self.notification, &self.on_screen_display);
+        let mut sizes = vec![
+            ("tray.cell", tray.cell, 16),
+            ("tray.icon_size", tray.icon_size, 8),
+            ("tray.chevron_width", tray.chevron_width, 8),
+            ("tray.language_width", tray.language_width, 8),
+            ("tray.padding", tray.padding, 0),
+            ("tray.gap", tray.gap, 0),
+            ("tray.notices_width", tray.notices_width, 16),
+            ("tray.hidden_cell", tray.hidden_cell, 16),
+            ("tray.hidden_columns", tray.hidden_columns, 1),
+            ("network_flyout.width", self.network_flyout.width, 200),
+            ("network_flyout.height", self.network_flyout.height, 200),
+            ("network_flyout.row_height", self.network_flyout.row_height, 24),
+            ("calendar.width", calendar.width, 200),
+            ("calendar.height", calendar.height, 200),
+            ("calendar.header", calendar.header, 0),
+            ("calendar.time_size", calendar.time_size.into(), 0),
+            ("calendar.month", calendar.month, 0),
+            ("calendar.weekdays", calendar.weekdays, 0),
+            ("calendar.first_week", calendar.first_week, 0),
+            ("calendar.row", calendar.row, 16),
+            ("calendar.column", calendar.column as i32, 16),
+            ("calendar.left", calendar.left, 0),
+            ("calendar.today", calendar.today.0.min(calendar.today.1), 8),
+            ("calendar.arrows", calendar.arrows.0.min(calendar.arrows.1), 0),
+            ("notification.width", toast.width, 200),
+            ("notification.right", toast.right, 0),
+            ("notification.bottom", toast.bottom, 0),
+            ("notification.side", toast.side, 0),
+            ("notification.header", toast.header, 8),
+            ("notification.content", toast.content, 16),
+            ("notification.line", toast.line, 8),
+            ("notification.text_size", toast.text_size.into(), 4),
+            ("notification.button_height", toast.button_height, 16),
+            ("notification.button_gap", toast.button_gap, 0),
+            ("notification.padding", toast.padding, 0),
+            ("on_screen_display.width", display.width, 40),
+            ("on_screen_display.height", display.height, 40),
+            ("on_screen_display.margin", display.margin, 0),
+        ];
+        if let Some(quick) = &self.quick_settings {
+            sizes.extend([
+                ("quick_settings.width", quick.width, 200),
+                ("quick_settings.side", quick.side, 0),
+                ("quick_settings.button.width", quick.button.width, 32),
+                ("quick_settings.button.height", quick.button.height, 16),
+                ("quick_settings.button.pitch_x", quick.button.pitch_x, 32),
+                ("quick_settings.button.pitch_y", quick.button.pitch_y, 32),
+                ("quick_settings.slider_height", quick.slider_height, 24),
+                ("quick_settings.slider_margin", quick.slider_margin, 0),
+                ("quick_settings.footer", quick.footer, 24),
+            ]);
+        }
+        if let Some(center) = &self.notification_center {
+            sizes.push(("notification_center.width", center.width, 200));
+        }
+        if let Some(center) = &self.action_center {
+            sizes.extend([
+                ("action_center.width", center.width, 200),
+                ("action_center.side", center.side, 0),
+                ("action_center.bottom", center.bottom, 0),
+                ("action_center.tile.width", center.tile.width, 32),
+                ("action_center.tile.height", center.tile.height, 32),
+                ("action_center.tile.gap", center.tile.gap, 0),
+            ]);
+        }
+        if let Some(volume) = &self.volume_flyout {
+            sizes.extend([
+                ("volume_flyout.width", volume.width, 200),
+                ("volume_flyout.height", volume.height, 80),
+            ]);
+        }
+        sizes
+    }
+
     fn validate(&self) -> Result<(), String> {
+        let missing = match self.tray.layout {
+            TrayLayout::Separate if self.action_center.is_none() => Some("action_center"),
+            TrayLayout::Separate if self.volume_flyout.is_none() => Some("volume_flyout"),
+            TrayLayout::Grouped if self.quick_settings.is_none() => Some("quick_settings"),
+            TrayLayout::Grouped if self.notification_center.is_none() => Some("notification_center"),
+            _ => None,
+        };
+        if let Some(section) = missing {
+            return Err(format!("falta {section}, que necesita tray.layout"));
+        }
         let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
         let panel = &self.panel_menu;
         let bar = &self.taskbar;
@@ -553,7 +811,10 @@ impl Skin {
             ("taskbar.preview.width", bar.preview.width, 80),
             ("taskbar.preview.height", bar.preview.height, 8),
             ("taskbar.preview.padding", bar.preview.padding, 0),
-        ] {
+        ]
+        .into_iter()
+        .chain(self.panel_sizes())
+        {
             if !(least..=MAX_SIZE).contains(&value) {
                 return Err(format!(
                     "{name} = {value}: tiene que estar entre {least} y {MAX_SIZE}"
@@ -576,6 +837,15 @@ fn field<T: DeserializeOwned>(table: &mut Table, key: &str) -> Result<T, String>
     value
         .try_into()
         .map_err(|error: toml::de::Error| format!("{key}: {}", error.to_string().trim().replace('\n', " ")))
+}
+
+/// Como [`field`], pero puede faltar.
+fn optional<T: DeserializeOwned>(table: &mut Table, key: &str) -> Result<Option<T>, String> {
+    if table.contains_key(key) {
+        field(table, key).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Completa `child` con lo que solo tiene `parent`.
