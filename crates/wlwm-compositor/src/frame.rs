@@ -45,14 +45,13 @@ struct Title {
 }
 
 impl Frame {
-    /// Elementos del marco para un monitor que empieza en `origin`.
+    /// Elementos del marco. `content` va en coordenadas del monitor.
     pub fn elements(
         &mut self,
         renderer: &mut GlesRenderer,
         fonts: &mut Fonts,
         skin: &Skin,
         content: Rect,
-        origin: Point<i32, Logical>,
         scale: f64,
         look: Look,
     ) -> Result<Vec<Element>, GlesError> {
@@ -66,9 +65,8 @@ impl Frame {
         } else {
             solid(skin.colors.window_border_inactive)
         };
-        let physical = |loc: Point<i32, Logical>| -> Point<i32, Physical> {
-            (loc - origin).to_physical_precise_round(scale)
-        };
+        let physical =
+            |loc: Point<i32, Logical>| -> Point<i32, Physical> { loc.to_physical_precise_round(scale) };
 
         let title = title_rect(content, trim);
         let current = self

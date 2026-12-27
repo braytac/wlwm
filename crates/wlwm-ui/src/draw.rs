@@ -173,7 +173,7 @@ impl Image {
     /// `rgba` tiene cuatro bytes por píxel y está premultiplicado. `None` si no coincide con el
     /// tamaño.
     pub fn from_rgba(mut rgba: Vec<u8>, width: u32, height: u32) -> Option<Self> {
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
         Pixmap::from_vec(rgba, IntSize::from_wh(width, height)?).map(|pixmap| Self(Arc::new(pixmap)))

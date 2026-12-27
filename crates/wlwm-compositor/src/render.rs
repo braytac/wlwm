@@ -210,8 +210,7 @@ impl View<'_> {
                 self.renderer,
                 self.fonts,
                 &state.skin,
-                content,
-                self.rect.loc,
+                Rect::new(content.loc - self.rect.loc, content.size),
                 self.scale,
                 look,
             )?;
