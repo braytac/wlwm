@@ -186,9 +186,9 @@
   "date": "2026-12-27",
   "version": "Win10 1903",
   "mode": "oscuro",
-  "scale": 1,
+  "scale": 1.75,
   "elements": "ventana",
-  "note": "",
+  "note": "175 %",
   "sha256": "7856b74e80b4a6bd5583c8609cc08cb5a5fecdd8b300b9e00613339882989ae0"
  },
  {
@@ -250,9 +250,9 @@
   "date": "2026-12-27",
   "version": "Win10 1903",
   "mode": "claro",
-  "scale": 1.25,
+  "scale": 1.5,
   "elements": "ventana,barra",
-  "note": "125 %",
+  "note": "150 %",
   "sha256": "46cb302e32ad22de92510d4f8dc1c3aa1f311a481757c14e36b85b35322c6f5b"
  },
  {
@@ -714,9 +714,9 @@
   "date": "2026-12-27",
   "version": "Win11",
   "mode": "oscuro",
-  "scale": 1,
+  "scale": 1.5,
   "elements": "ventana",
-  "note": "",
+  "note": "150 %",
   "sha256": "79bf5d49c184197858f649388ca885fe5a27afb21778330498176ea2ce1b9f7e"
  },
  {

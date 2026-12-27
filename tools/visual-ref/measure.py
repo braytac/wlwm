@@ -5,6 +5,8 @@ Lee measures.json. Cada medida apunta a una captura de reference/:
   span:  distancia entre dos bordes. `at` son las posiciones aproximadas y `line`
          la franja perpendicular que se promedia; cada borde se ajusta al
          gradiente máximo a +-`tol` px.
+  pitch: separación media entre los centros de los símbolos de `rect`, que son las
+         columnas que difieren del fondo en más de `threshold`.
   color: mediana de un rectángulo plano [x0, y0, x1, y1].
 Las longitudes se dividen por la escala de la captura (px lógicos al 100 %).
 """
@@ -40,6 +42,14 @@ def measure(m, scale):
         med = np.median(zone, axis=0)
         spread = float(np.abs(zone - med).mean())
         return "#%02x%02x%02x" % tuple(int(round(v)) for v in med), round(spread, 1)
+    if m["kind"] == "pitch":
+        x0, y0, x1, y1 = m["rect"]
+        zone = a[y0:y1, x0:x1].mean(axis=2)
+        cols = np.where((np.abs(zone - np.median(zone)) > m["threshold"]).any(axis=0))[0]
+        glyphs = np.split(cols, np.where(np.diff(cols) > 8)[0] + 1)
+        centers = [(g[0] + g[-1]) / 2 for g in glyphs]
+        steps = np.diff(centers)
+        return round(float(steps.mean()) / scale, 1), round(float(steps.max() - steps.min()), 1)
     l0, l1 = m["line"]
     strip = np.median(a[l0:l1], axis=0) if m["axis"] == "x" else np.median(a[:, l0:l1], axis=1)
     found = []
@@ -57,7 +67,7 @@ def main():
     rows = []
     for m in json.loads((HERE / "measures.json").read_text()):
         scale = captures[m["file"]]["scale"]
-        if m["kind"] == "span" and not scale:
+        if m["kind"] != "color" and not scale:
             sys.exit(f"{m['id']}: {m['file']} está reescalada; solo sirve para color")
         value, quality = measure(m, scale)
         rows.append((m["id"], value, quality, m["file"]))

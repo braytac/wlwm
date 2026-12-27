@@ -625,6 +625,30 @@
   ]
  },
  {
+  "id": "win10.caption_button.pitch (150%)",
+  "kind": "pitch",
+  "file": "win10/light/window.jpeg",
+  "rect": [
+   1700,
+   5,
+   1910,
+   50
+  ],
+  "threshold": 60
+ },
+ {
+  "id": "win10.caption_button.pitch (175%)",
+  "kind": "pitch",
+  "file": "win10/dark/explorer.png",
+  "rect": [
+   1720,
+   2,
+   1940,
+   60
+  ],
+  "threshold": 60
+ },
+ {
   "id": "win11.taskbar.height",
   "kind": "span",
   "file": "win11/light/start.jpeg",
@@ -1166,6 +1190,30 @@
    30,
    215
   ]
+ },
+ {
+  "id": "win11.caption_button.pitch",
+  "kind": "pitch",
+  "file": "win11/light/windows.jpeg",
+  "rect": [
+   980,
+   312,
+   1108,
+   328
+  ],
+  "threshold": 60
+ },
+ {
+  "id": "win11.caption_button.pitch (150%)",
+  "kind": "pitch",
+  "file": "win11/dark/window.png",
+  "rect": [
+   1560,
+   95,
+   1770,
+   118
+  ],
+  "threshold": 80
  },
  {
   "id": "xp.titlebar.height",
