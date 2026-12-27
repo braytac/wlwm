@@ -230,6 +230,11 @@ impl<M> Node<M> {
         self
     }
 
+    /// Tamaño que toma con este ancho y sin límite de alto.
+    pub fn size(&self, fonts: &mut Fonts, width: f32) -> (f32, f32) {
+        self.measure(fonts, (width, f32::INFINITY))
+    }
+
     /// Tamaño que toma si dispone de `room`. `Fill` cuenta como `Fit`.
     fn measure(&self, fonts: &mut Fonts, room: (f32, f32)) -> (f32, f32) {
         let fixed = |length, room| match length {
@@ -329,11 +334,23 @@ impl Item {
     }
 }
 
+/// Algo que responde al puntero.
+#[derive(Debug, Clone, PartialEq)]
+struct Target<M> {
+    /// Lo que se ve.
+    rect: Rect,
+    /// Lo que ocuparía sin recortes.
+    whole: Rect,
+    message: M,
+}
+
 /// Interfaz ubicada: qué dibujar y qué responde al puntero.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene<M> {
     items: Vec<Item>,
-    targets: Vec<(Rect, M)>,
+    targets: Vec<Target<M>>,
+    /// Lugar y alto del contenido de la última parte que se corre.
+    scrolled: Option<(Rect, f32)>,
     /// Forma de la superficie y su radio, si tiene esquinas redondeadas.
     shape: Option<(Rect, f32)>,
 }
@@ -343,6 +360,7 @@ impl<M> Default for Scene<M> {
         Self {
             items: Vec::new(),
             targets: Vec::new(),
+            scrolled: None,
             shape: None,
         }
     }
@@ -369,8 +387,8 @@ impl<M> Scene<M> {
         self.targets
             .iter()
             .rev()
-            .find(|(rect, _)| rect.contains(point))
-            .map(|(_, message)| message)
+            .find(|target| target.rect.contains(point))
+            .map(|target| &target.message)
     }
 
     /// Dónde quedó el elemento de adelante que responde con `message`.
@@ -378,16 +396,69 @@ impl<M> Scene<M> {
     where
         M: PartialEq,
     {
-        let mut targets = self.targets.iter().rev();
-        targets.find(|(_, other)| other == message).map(|(rect, _)| *rect)
+        self.target(message).map(|target| target.rect)
+    }
+
+    fn target(&self, message: &M) -> Option<&Target<M>>
+    where
+        M: PartialEq,
+    {
+        self.targets
+            .iter()
+            .rev()
+            .find(|target| target.message == *message)
+    }
+
+    /// Todo lo que responde, en el orden en que se dibuja.
+    pub fn messages(&self) -> impl Iterator<Item = &M> {
+        self.targets.iter().map(|target| &target.message)
+    }
+
+    /// Hasta dónde se puede correr el contenido.
+    pub fn scroll_limit(&self) -> f32 {
+        self.scrolled
+            .map_or(0.0, |(view, height)| (height - view.height).max(0.0))
+    }
+
+    /// Lo que hay que correr el contenido para ver entero lo que responde con `message`.
+    pub fn scroll_to(&self, message: &M) -> f32
+    where
+        M: PartialEq,
+    {
+        let (Some((view, _)), Some(target)) = (self.scrolled, self.target(message)) else {
+            return 0.0;
+        };
+        let (rect, whole) = (target.rect, target.whole);
+        if rect == whole {
+            0.0
+        } else if whole.y < view.y {
+            whole.y - view.y
+        } else {
+            (whole.y + whole.height - view.y - view.height).max(0.0)
+        }
+    }
+
+    /// Marca con un borde lo que eligió el teclado.
+    pub fn outline(&mut self, message: &M, border: Border, radius: f32)
+    where
+        M: PartialEq,
+    {
+        if let Some(target) = self.target(message) {
+            let item = Item {
+                rect: target.whole,
+                clip: (target.rect != target.whole).then_some(target.rect),
+                kind: Kind::Border(border, radius),
+            };
+            self.items.push(item);
+        }
     }
 
     /// Todo lo que toca `area`, en el orden en que se dibuja.
     pub fn within(&self, area: Rect) -> impl Iterator<Item = &M> {
         self.targets
             .iter()
-            .filter(move |(rect, _)| rect.overlaps(area))
-            .map(|(_, message)| message)
+            .filter(move |target| target.rect.overlaps(area))
+            .map(|target| &target.message)
     }
 
     /// Zonas en las que esta interfaz se ve distinta de `old`, dentro de `surface`.
@@ -491,7 +562,11 @@ impl<M> Placer<'_, M> {
             self.item(rect, Kind::Fill(color, style.radius));
         }
         if let Some(message) = node.message {
-            self.scene.targets.push((visible, message));
+            self.scene.targets.push(Target {
+                rect: visible,
+                whole: rect,
+                message,
+            });
         }
         let padding = node.padding;
         let inner = Rect::new(
@@ -520,6 +595,7 @@ impl<M> Placer<'_, M> {
             }
             Content::Scroll(child, offset) => {
                 let (_, height) = child.measure(self.fonts, (inner.width, f32::INFINITY));
+                self.scene.scrolled = Some((inner, height));
                 let rect = Rect::new(inner.x, inner.y - offset, inner.width, height.max(inner.height));
                 let outer = self.clip;
                 self.clip = Some(outer.map_or(inner, |outer| outer.intersection(inner)));
@@ -621,7 +697,7 @@ mod tests {
     }
 
     fn rects(scene: &Scene<u32>) -> Vec<Rect> {
-        scene.targets.iter().map(|(rect, _)| *rect).collect()
+        scene.targets.iter().map(|target| target.rect).collect()
     }
 
     #[test]
@@ -747,6 +823,9 @@ mod tests {
         assert_eq!(scene.at((5.0, 11.0)), Some(&1));
         assert_eq!(scene.at((5.0, 39.0)), Some(&4));
         assert_eq!(scene.at((5.0, 41.0)), None);
+        assert_eq!(scene.scroll_limit(), 70.0);
+        let reach = [0, 2, 4, 9].map(|id| scene.scroll_to(&id));
+        assert_eq!(reach, [-15.0, 0.0, 5.0, 55.0]);
 
         let canvas = scene.draw(Region::new(0, 0, 40, 60), 1.0, &mut fonts).unwrap();
         let painted: Vec<_> = (0..60).filter(|y| canvas.data()[y * 40 * 4 + 3] != 0).collect();

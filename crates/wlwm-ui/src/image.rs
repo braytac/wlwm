@@ -48,6 +48,10 @@ pub fn load(path: &Path, width: u32, height: u32, fit: Fit) -> Result<Image, Err
         path: path.to_owned(),
         source,
     };
+    // Abrir una tubería se quedaría esperando: se mira antes.
+    if !fs::metadata(path).map_err(read)?.is_file() {
+        return Err(read(io::Error::other("no es un archivo")));
+    }
     let file = fs::File::open(path).map_err(read)?;
     if !file.metadata().map_err(read)?.is_file() {
         return Err(read(io::Error::other("no es un archivo")));

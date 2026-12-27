@@ -86,6 +86,7 @@ language_width = 40
 padding = 0
 gap = 0
 notices_width = 48
+inset = 0
 hidden_cell = 40                        # Win10online: panel de 80x40
 hidden_columns = 4                      # propio
 

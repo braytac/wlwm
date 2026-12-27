@@ -38,7 +38,7 @@ icon_size = 24
 symbol_size = 24
 alignment = "center"
 indicator = { open_width = 6, active_width = 16, height = 3, bottom = 5, rounded = true, split = false }
-clock_width = 84                        # propio
+clock_width = 68
 clock_align = "right"
 clock_lines = [15, 31]
 show_desktop_width = 12                 # propio
@@ -96,7 +96,8 @@ chevron_width = 26
 language_width = 44
 padding = 3
 gap = 4
-notices_width = 32
+notices_width = 20
+inset = 5
 hidden_cell = 40                        # captura a 125 %; win11React: 41
 hidden_columns = 3                      # propio
 

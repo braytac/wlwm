@@ -205,6 +205,39 @@ impl Icons {
     }
 }
 
+/// Busca en la carpeta que trae un programa: suelto o con la forma de un tema `hicolor`.
+pub fn find_in(folder: &Path, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
+    let mut icons = Icons {
+        bases: vec![folder.to_owned()],
+        pixmaps: Vec::new(),
+        themes: Vec::new(),
+        listed: HashMap::new(),
+        found: HashMap::new(),
+    };
+    icons.add_theme(FALLBACK, &mut HashSet::new());
+    if icons.themes.is_empty() {
+        // Lo más común: sin `index.theme`, porque se instala sobre el del sistema.
+        let sides = [16, 22, 24, 32, 48, 64, 128, 256];
+        let folders = sides.iter().map(|side| Folder {
+            path: format!("{side}x{side}/apps"),
+            size: *side,
+            scale: 1,
+            sizing: Sizing::Fixed,
+        });
+        let scalable = Folder {
+            path: "scalable/apps".into(),
+            size,
+            scale,
+            sizing: Sizing::Fixed,
+        };
+        icons.themes.push(Theme {
+            roots: vec![folder.join(FALLBACK)],
+            folders: std::iter::once(scalable).chain(folders).collect(),
+        });
+    }
+    icons.find(name, size, scale)
+}
+
 /// Busca `name` con alguna extensión conocida en `folder`, que se lee una sola vez.
 fn pick(listed: &mut HashMap<PathBuf, HashSet<String>>, folder: &Path, name: &str) -> Option<PathBuf> {
     if !listed.contains_key(folder) {
@@ -349,5 +382,22 @@ mod tests {
         let mut icons = Icons::new(&f.dirs, &[]);
         assert_eq!(icons.find(path.to_str().unwrap(), 48, 1), Some(path));
         assert_eq!(icons.find("/no/existe.png", 48, 1), None);
+    }
+
+    #[test]
+    fn programs_bring_their_own_folder() {
+        let fixture = Fixture::new();
+        fixture.file("app/suelto.png", "");
+        fixture.file("app/hicolor/22x22/apps/tema.png", "");
+        fixture.file("app/hicolor/48x48/apps/tema.png", "");
+        let folder = fixture.root.path().join("app");
+        let find = |name, size| {
+            let found = find_in(&folder, name, size, 1)?;
+            Some(found.strip_prefix(&folder).unwrap().to_owned())
+        };
+        assert_eq!(find("suelto", 16), Some("suelto.png".into()));
+        assert_eq!(find("tema", 24), Some("hicolor/22x22/apps/tema.png".into()));
+        assert_eq!(find("tema", 64), Some("hicolor/48x48/apps/tema.png".into()));
+        assert_eq!(find("nada", 16), None);
     }
 }

@@ -497,7 +497,7 @@ impl App {
             &self.skin.context_menu,
             (&self.skin.colors, &self.skin.radius),
             |row| row,
-            |_| None,
+            |_, _| None,
             NO_ROW,
         );
         let scene = Scene::new(node, (width as f32, height as f32), &mut self.fonts, open.pointer);

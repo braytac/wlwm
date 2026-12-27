@@ -287,6 +287,8 @@ pub struct Tray {
     pub language_width: i32,
     /// A cada lado de los indicadores agrupados.
     pub padding: i32,
+    /// Entre el borde de la barra y el fondo de un botón.
+    pub inset: i32,
     /// Entre los indicadores y el reloj.
     pub gap: i32,
     /// Botón o marca de las notificaciones.
@@ -653,6 +655,7 @@ impl Skin {
             ("tray.language_width", tray.language_width, 8),
             ("tray.padding", tray.padding, 0),
             ("tray.gap", tray.gap, 0),
+            ("tray.inset", tray.inset, 0),
             ("tray.notices_width", tray.notices_width, 16),
             ("tray.hidden_cell", tray.hidden_cell, 16),
             ("tray.hidden_columns", tray.hidden_columns, 1),
