@@ -1,0 +1,114 @@
+# Arquitectura
+
+Estado: propuesta de la Fase 0. No hay código del entorno todavía.
+
+## Procesos
+
+```
+greetd / GDM / SDDM
+  └─ wlwm-session            arranque, entorno, supervisión, autostart
+       ├─ wlwm               compositor y gestor de ventanas
+       ├─ wlwm-shell         barra, menú, systray, flyouts, notificaciones
+       ├─ wlwm-desktop       fondo e íconos del escritorio
+       └─ wlwm-control       panel de control; solo mientras está abierto
+```
+
+- Si `wlwm-shell` o `wlwm-desktop` caen, las ventanas siguen abiertas. `wlwm-session` los
+  reinicia con espera de 0,25 s que se duplica hasta 30 s, y vuelve a cero tras 60 s estables.
+- Si cae el compositor, termina la sesión: los clientes Wayland no sobreviven a su servidor.
+
+## Dependencias entre crates
+
+```
+wlwm-config   wlwm-xdg   wlwm-theme   wlwm-ipc      sin Wayland, se prueban solos
+      └──────────┴────┬──────┴───────────┘
+                   wlwm-ui                          SCTK, tiny-skia, cosmic-text
+        ┌─────────────┼──────────────┐
+   wlwm-shell    wlwm-desktop   wlwm-control
+
+wlwm-compositor  →  smithay, wlwm-config, wlwm-theme, wlwm-ipc
+wlwm-ctl         →  wlwm-ipc
+wlwm-session     →  wlwm-config, wlwm-ipc
+```
+
+## Qué va por protocolo y qué por IPC
+
+| Necesidad | Vía |
+|---|---|
+| Lista de ventanas, activar, minimizar, cerrar | wlr-foreign-toplevel-management |
+| Miniaturas en vivo | ext-foreign-toplevel-list + ext-image-copy-capture |
+| Lugar de la barra y paneles | wlr-layer-shell |
+| Monitores, resolución y escala | wlr-output-management |
+| Escritorios virtuales, skin activa, atajos, mostrar escritorio, vista previa de acople | IPC |
+
+IPC: `$XDG_RUNTIME_DIR/wlwm-$WAYLAND_DISPLAY.sock`, permisos 0600, un objeto JSON por línea.
+Hay pedidos con respuesta y una suscripción a eventos. Cada mensaje lleva versión y tamaño
+máximo; un mensaje inválido recibe un error y no cierra el compositor.
+
+## Compositor
+
+- Un hilo con `calloop`: Wayland, libinput, DRM, temporizadores e IPC.
+- Render con `GlesRenderer` y seguimiento de daño de smithay. Si no hay GL, `pixman`.
+- Los bordes y botones de ventana son texturas dibujadas con tiny-skia según la skin, y se
+  regeneran solo al cambiar tamaño, estado o skin.
+- La geometría de acople es una función pura (área útil, zona → rectángulo), con pruebas.
+- Super suelto: se marca al pulsar y se descarta ante cualquier otra tecla, clic o rueda
+  antes de soltar.
+- Desenfoque: se hace en el compositor, apagado por defecto.
+
+## wlwm-ui
+
+- Árbol de widgets retenido, con dos pasadas: medir y ubicar. Cada widget informa su daño.
+- `tiny-skia` sobre `wl_shm`, con doble búfer y solo las regiones dañadas.
+- Un dibujo se pide solo ante un evento o mientras dura una animación, con `wl_surface.frame`.
+- D-Bus, disco e íconos se resuelven en un hilo aparte que envía resultados por canal de
+  `calloop`. El hilo que dibuja nunca espera.
+- Un solo ejecutor async por proceso, el de `zbus`, y solo en shell, control y sesión.
+
+## Skins
+
+Una skin es un directorio con `skin.toml` y SVG propios. La carga es:
+
+1. Leer la skin y su cadena `inherits`, con error si hay ciclos.
+2. Fusionar por clave: la hija gana.
+3. Validar y convertir a tipos. Los errores indican archivo y campo.
+4. Entregar un `Skin` inmutable compartido.
+
+El código consulta tokens (`skin.taskbar.indicator`) y pide los diseños a un registro por
+nombre (`tiles`, `pinned-grid`). Una prueba busca comparaciones contra identificadores de skin
+en el código y falla si aparece alguna.
+
+**Cambio en caliente.** `wlwm-control` pide el cambio al compositor por IPC. Este valida la
+skin; si falla, no cambia nada y avisa. Si es válida, guarda la configuración y publica
+`skin-changed`. Cada proceso carga la nueva, la aplica en un solo cuadro y suelta la anterior.
+`wlwm-session` actualiza GSettings y `settings.ini`, y pcmanfm toma el tema sin reiniciarse.
+
+## Configuración
+
+`$XDG_CONFIG_HOME/wlwm/config.toml`, con `version` y migraciones encadenadas. Escritura a un
+temporal en el mismo directorio, `fsync` y `rename`. Se vigila el directorio, no el archivo,
+porque `rename` cambia el inodo. Si el archivo es inválido se conserva la última configuración
+válida y se avisa con archivo, línea y campo.
+
+## Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| Memoria de 120 MB PSS: cosmic-text y las cachés de íconos pesan | medir desde la Fase 3, no al final; límites en cachés |
+| smithay cambia su API | revisión fijada, actualizaciones aisladas |
+| Sin GPU ni DRM en mi entorno | Fase 2 requiere prueba en tu equipo o máquina virtual |
+| Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
+| Copiar Mica sin desenfoque | color sólido por defecto, medido de capturas |
+
+## Plan y criterios de la Fase 1
+
+Plan: workspace, compositor con winit, xdg-shell, decoración KDE, teclado y puntero, mover,
+redimensionar, enfocar, cerrar, y prueba de integración sin pantalla.
+
+Se acepta si:
+
+- `wlwm` abre anidado y muestra una terminal y pcmanfm a la vez.
+- pcmanfm aparece sin barra de título propia duplicada.
+- Mover, redimensionar desde los ocho bordes, enfocar y cerrar funcionan, con capturas.
+- La prueba automática abre, mueve y cierra una ventana.
+- `fmt`, `clippy -D warnings` y `test` pasan en todo el workspace.
