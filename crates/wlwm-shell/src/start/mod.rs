@@ -3,6 +3,7 @@
 
 mod common;
 mod finder;
+mod grid;
 mod tiles;
 
 use toml::Table;
@@ -24,6 +25,14 @@ pub enum StartMsg {
     Letter(char),
     /// Empieza a cambiar el nombre de un grupo.
     Rename(usize),
+    /// Pasa a escribir en el cuadro de búsqueda.
+    Search,
+    /// Páginas del menú.
+    Home,
+    AllApps,
+    Recommended,
+    /// Página de anclados.
+    PinPage(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +76,20 @@ pub enum Outcome {
     Save(Store),
 }
 
+/// Lo que el resto de la barra tiene que saber de un diseño.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Traits {
+    /// Entre el menú y la barra o el borde del monitor.
+    pub margin: i32,
+    /// Se agranda arrastrando sus bordes.
+    pub resizable: bool,
+    /// Los anclados tienen distintos tamaños.
+    pub tile_sizes: bool,
+}
+
 pub trait StartMenuLayout {
+    fn traits(&self) -> Traits;
+
     /// El menú se abre: vuelve a su estado inicial.
     fn open(&mut self);
 
@@ -103,7 +125,7 @@ pub trait StartMenuLayout {
 
 type Build = fn(&Table) -> Result<Box<dyn StartMenuLayout>, toml::de::Error>;
 
-const LAYOUTS: &[(&str, Build)] = &[(tiles::NAME, tiles::build)];
+const LAYOUTS: &[(&str, Build)] = &[(tiles::NAME, tiles::build), (grid::NAME, grid::build)];
 
 /// Diseño que pide la skin. El error nombra el campo.
 pub fn layout(start_menu: &wlwm_theme::StartMenu) -> Result<Box<dyn StartMenuLayout>, String> {

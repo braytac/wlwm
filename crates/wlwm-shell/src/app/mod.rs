@@ -49,6 +49,7 @@ use crate::{
     images::{Images, Symbol},
     menu::{Item, Menu},
     power::Power,
+    recent::Recent,
     run::Run,
     start::{self, Outcome, StartMenuLayout},
     store::{self, Store, TileSize},
@@ -69,6 +70,7 @@ struct Model {
     store: Store,
     images: Images,
     user: User,
+    recent: Vec<Recent>,
 }
 
 impl Model {
@@ -80,6 +82,7 @@ impl Model {
             store: &self.store,
             images: &mut self.images,
             user: &self.user,
+            recent: &self.recent,
             now: Timestamp::now().as_second(),
             pointer: None,
         }
@@ -158,6 +161,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let user = User::from_env(&dirs);
     let store_path = store::default_path();
     let (store, suggest) = load_store(store_path.as_deref());
+    let recent = wlwm_xdg::recent::file(&dirs);
     let folders: Vec<PathBuf> = dirs.data.iter().map(|data| data.join("applications")).collect();
     let (responses, receiver) = channel::channel();
     let mut app = App {
@@ -185,6 +189,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             store,
             images: Images::default(),
             user,
+            recent: Vec::new(),
         },
         config,
         worker: worker::start(dirs, store_path, responses),
@@ -205,6 +210,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     app.start_clock();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
+    let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
     app.scan();
     event_loop
         .run(None, &mut app, App::draw)
@@ -298,6 +304,18 @@ fn watch_apps(handle: &LoopHandle<'static, App>, folders: &[PathBuf]) -> Option<
     .inspect_err(|error| warn!(%error, "las aplicaciones nuevas van a pedir un reinicio"))
     .ok()?;
     receive(handle, receiver, |app, ()| app.scan()).ok()?;
+    Some(watcher)
+}
+
+/// Los programas anotan en este archivo lo que abren.
+fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watcher> {
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch_folders(&[path.parent()?], QUIET, move || {
+        let _ = sender.send(());
+    })
+    .inspect_err(|error| warn!(%error, "lo recomendado no se va a actualizar"))
+    .ok()?;
+    receive(handle, receiver, |app, ()| app.worker.ask(Request::Recent)).ok()?;
     Some(watcher)
 }
 
@@ -414,6 +432,8 @@ impl App {
             icon_themes: self.model.skin.themes.icons.clone(),
             suggest: self.suggest.then(|| self.terminal()),
         });
+        // Sus íconos también salen del tema.
+        self.worker.ask(Request::Recent);
     }
 
     fn terminal(&self) -> Vec<String> {
@@ -469,6 +489,13 @@ impl App {
             Response::Icon(key, image) => {
                 self.model.images.insert(key, image);
                 self.redraw_all();
+            }
+            Response::Recent(recent) => {
+                if recent != self.model.recent {
+                    self.model.recent = recent;
+                    self.preload();
+                    self.redraw_start();
+                }
             }
             Response::Ran(true) => self
                 .popups
@@ -567,7 +594,8 @@ impl App {
                     .filter(|tile| tile.app == app)
                     .for_each(|tile| tile.size = size);
             }),
-            Msg::OpenFolder(path) => {
+            Msg::MoveToFront(app) => self.edit_store(|store| store.move_to_front(&app)),
+            Msg::OpenFolder(path) | Msg::OpenFile(path) => {
                 self.launch(Start::Path(path));
                 self.close_popups();
             }
@@ -702,11 +730,19 @@ impl App {
                     ];
                     let tiles = self.model.store.groups.iter().flat_map(|group| &group.tiles);
                     let current = tiles.clone().find(|tile| tile.app == *app).map(|tile| tile.size);
+                    let sizes = if self.start.traits().tile_sizes {
+                        &sizes[..]
+                    } else {
+                        if tiles.clone().next().is_some_and(|tile| tile.app != *app) {
+                            items.push(Item::new(&*texts.move_front, Msg::MoveToFront(app.clone())));
+                        }
+                        &[]
+                    };
                     items.extend(
                         sizes
-                            .into_iter()
+                            .iter()
                             .filter(|(_, size)| Some(*size) != current)
-                            .map(|(label, size)| Item::new(&**label, Msg::ResizeTile(app.clone(), size))),
+                            .map(|(label, size)| Item::new(&***label, Msg::ResizeTile(app.clone(), *size))),
                     );
                 } else {
                     items
@@ -728,6 +764,14 @@ impl App {
                             .symbol(Symbol::Folder)
                             .separated(),
                     );
+                }
+                Some(items)
+            }
+            Msg::OpenFile(path) => {
+                let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
+                if let Some(folder) = path.parent() {
+                    let open = Msg::OpenFolder(folder.to_owned());
+                    items.push(Item::new(&*texts.open_location, open).symbol(Symbol::Folder));
                 }
                 Some(items)
             }

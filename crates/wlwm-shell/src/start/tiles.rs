@@ -7,7 +7,7 @@ use toml::Table;
 use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 
 use super::{
-    Key, Outcome, StartMenuLayout, StartMsg,
+    Key, Outcome, StartMenuLayout, StartMsg, Traits,
     common::{Row, Target, launch, move_tile, neighbor, outline, rows, scrollbar, sized, view_letters},
     finder::Finder,
 };
@@ -562,6 +562,14 @@ impl Tiles {
 }
 
 impl StartMenuLayout for Tiles {
+    fn traits(&self) -> Traits {
+        Traits {
+            margin: 0,
+            resizable: true,
+            tile_sizes: true,
+        }
+    }
+
     fn open(&mut self) {
         *self = Self::new(self.options.clone());
     }
@@ -657,6 +665,12 @@ impl StartMenuLayout for Tiles {
                     self.renaming = Some((group, field));
                 }
             }
+            // De otros diseños.
+            StartMsg::Search
+            | StartMsg::Home
+            | StartMsg::AllApps
+            | StartMsg::Recommended
+            | StartMsg::PinPage(_) => {}
         }
     }
 
@@ -915,6 +929,7 @@ mod tests {
                 store: &self.store,
                 images: &mut self.images,
                 user: &self.user,
+                recent: &[],
                 now: 0,
                 pointer: None,
             }

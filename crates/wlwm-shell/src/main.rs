@@ -11,6 +11,7 @@ mod menu;
 mod pictures;
 mod power;
 mod preview;
+mod recent;
 mod run;
 mod search;
 mod start;

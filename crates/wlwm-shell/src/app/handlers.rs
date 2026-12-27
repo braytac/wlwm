@@ -161,6 +161,7 @@ impl App {
             let target = self.target(surface, at).map(|msg| (output, msg));
             self.hover(target);
         } else if self.is_start(surface)
+            && self.start.traits().resizable
             && let Some(size) = self.start_size()
         {
             self.set_shape(match grip(at, size) {
@@ -235,7 +236,10 @@ impl App {
         }
         match button {
             BTN_LEFT => {
-                let gesture = match self.start_size().filter(|_| self.is_start(surface)) {
+                let gesture = match self
+                    .start_size()
+                    .filter(|_| self.is_start(surface) && self.start.traits().resizable)
+                {
                     Some(size) => match grip(at, size) {
                         (false, false) => Gesture::Click,
                         (right, up) => Gesture::Resize(right, up),
