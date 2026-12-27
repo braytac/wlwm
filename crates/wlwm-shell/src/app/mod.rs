@@ -263,6 +263,21 @@ fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watc
     Some(watcher)
 }
 
+/// Agrega `folder` y sus subcarpetas, hasta `depth` niveles y sin seguir enlaces.
+fn with_subfolders(folder: PathBuf, depth: usize, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        return;
+    };
+    found.push(folder);
+    if depth > 0 {
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                with_subfolders(entry.path(), depth - 1, found);
+            }
+        }
+    }
+}
+
 /// `folders` va de la del usuario a las del sistema.
 fn watch_apps(handle: &LoopHandle<'static, App>, folders: &[PathBuf]) -> Option<Watcher> {
     // Sin la carpeta del usuario no se sabría cuándo aparece su primera aplicación.
@@ -271,11 +286,11 @@ fn watch_apps(handle: &LoopHandle<'static, App>, folders: &[PathBuf]) -> Option<
     {
         warn!(folder = %folder.display(), %error, "no se pudo crear");
     }
-    let present: Vec<&Path> = folders
-        .iter()
-        .map(PathBuf::as_path)
-        .filter(|folder| folder.is_dir())
-        .collect();
+    let mut present = Vec::new();
+    for folder in folders {
+        with_subfolders(folder.clone(), 3, &mut present);
+    }
+    let present: Vec<&Path> = present.iter().map(PathBuf::as_path).collect();
     let (sender, receiver) = channel::channel();
     let watcher = wlwm_config::watch_folders(&present, QUIET, move || {
         let _ = sender.send(());

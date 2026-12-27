@@ -7,6 +7,8 @@ mod field;
 mod i18n;
 mod images;
 mod menu;
+#[cfg(test)]
+mod pictures;
 mod power;
 mod preview;
 mod run;

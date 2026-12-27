@@ -442,7 +442,9 @@ impl Canvas {
         let Some(shaped) = fonts.shaped.get_mut(&key) else {
             return;
         };
-        let color = TextColor::rgba(color.b, color.g, color.r, color.a);
+        // El dibujante de letras no usa la transparencia: solo informa la cobertura.
+        let opacity = color.a;
+        let color = TextColor::rgb(color.b, color.g, color.r);
         shaped.buffer.draw(
             &mut fonts.system,
             &mut fonts.glyphs,
@@ -452,7 +454,7 @@ impl Canvas {
                     for x in x..x + width as i32 {
                         let (x, y) = (x + left + offset.0, y + top + offset.1);
                         if x >= left.max(0) && x < columns.min(limit) && y >= 0 && y < rows {
-                            blend(&mut pixels[(y * columns + x) as usize], color);
+                            blend(&mut pixels[(y * columns + x) as usize], color, opacity);
                         }
                     }
                 }
@@ -479,8 +481,8 @@ fn paint(color: Color, anti_alias: bool) -> Paint<'static> {
     paint
 }
 
-fn blend(pixel: &mut PremultipliedColorU8, color: TextColor) {
-    let alpha = u32::from(color.a());
+fn blend(pixel: &mut PremultipliedColorU8, color: TextColor, opacity: u8) {
+    let alpha = (u32::from(color.a()) * u32::from(opacity) + 127) / 255;
     let mix =
         |old: u8, new: u8| ((u32::from(old) * (255 - alpha) + u32::from(new) * alpha + 127) / 255) as u8;
     let a = mix(pixel.alpha(), 255);
@@ -531,6 +533,29 @@ mod tests {
             assert!(dark(&canvas, at(10.0), at(100.0)) > 20, "escala {scale}");
             assert_eq!(dark(&canvas, at(100.0) + 1, at(200.0)), 0, "escala {scale}");
         }
+    }
+
+    #[test]
+    fn text_can_be_translucent() {
+        let Some(mut fonts) = fonts() else {
+            return;
+        };
+        let mut darkest = |a: u8| {
+            let mut canvas = Canvas::new(60, 34, 1.0).unwrap();
+            canvas.fill(Rect::new(0.0, 0.0, 60.0, 34.0), WHITE);
+            let label = Label::new("lllll", Color { a, ..BLACK });
+            canvas.text(&mut fonts, Rect::new(0.0, 0.0, 60.0, 34.0), &label);
+            canvas
+                .pixmap
+                .pixels()
+                .iter()
+                .map(|pixel| pixel.red())
+                .min()
+                .unwrap()
+        };
+        assert_eq!(darkest(0), 255);
+        assert!(darkest(255) < 100);
+        assert!((100..250).contains(&darkest(100)));
     }
 
     #[test]
