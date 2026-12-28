@@ -6,7 +6,7 @@ use tracing::warn;
 use zbus::Connection;
 use zruntime::mpmc::Receiver;
 
-use super::{Update, Updates, call};
+use super::call;
 
 const FOLDER: &str = "/sys/class/backlight";
 /// Con menos, muchas pantallas se apagan.
@@ -61,7 +61,7 @@ fn read(folder: &Path) -> Option<Backlight> {
     found.into_iter().next().map(|(_, backlight)| backlight)
 }
 
-pub async fn run(connection: Connection, requests: Receiver<Request>, updates: Updates) {
+pub async fn run(connection: Connection, requests: Receiver<Request>, changed: impl Fn(Option<u8>) -> bool) {
     let folder = Path::new(FOLDER);
     let mut last = None;
     let mut request = Request::Refresh;
@@ -79,7 +79,7 @@ pub async fn run(connection: Connection, requests: Receiver<Request>, updates: U
             }
         }
         if now != last {
-            if updates.send(Update::Brightness(now)).is_err() {
+            if !changed(now) {
                 return;
             }
             last = now;

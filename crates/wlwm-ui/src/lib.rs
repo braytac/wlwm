@@ -6,6 +6,7 @@
 //! Las medidas son lógicas; la escala se aplica al dibujar.
 
 mod draw;
+pub mod field;
 #[cfg(feature = "images")]
 pub mod image;
 pub mod menu;

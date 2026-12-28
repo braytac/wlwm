@@ -9,7 +9,7 @@ use futures_util::{
 use tracing::{info, warn};
 use zbus::{Connection, MatchRule, MessageStream, ObjectPath, OwnedObjectPath, Variant, message::Type};
 
-use super::{Objects, Properties, Read, Update, Updates, bytes, call, follow, objects, set_property, sleep};
+use super::{Objects, Properties, Read, bytes, call, follow, objects, set_property, sleep};
 
 const SERVICE: &str = "org.freedesktop.NetworkManager";
 const PATH: &str = "/org/freedesktop/NetworkManager";
@@ -93,12 +93,12 @@ impl Network {
     }
 }
 
-pub async fn run(connection: Connection, updates: Updates) {
+pub async fn run(connection: Connection, changed: impl Fn(Option<Network>) -> bool) {
     let read = |connection: Connection| async move {
         let objects = objects(&connection, SERVICE, "/org/freedesktop").await?;
         Ok(network(&objects))
     };
-    follow(connection, SERVICE, PATH, updates, read, Update::Network).await;
+    follow(connection, SERVICE, PATH, read, changed).await;
 }
 
 fn network(objects: &Objects) -> Option<Network> {
@@ -214,7 +214,7 @@ fn point(id: &str, values: &Properties) -> Option<Point> {
     })
 }
 
-pub async fn act(connection: Connection, request: Request, updates: Updates) {
+pub async fn act(connection: Connection, request: Request, failed: impl Fn(Failure) -> bool) {
     let manager = (SERVICE, PATH, SERVICE);
     let done = match request {
         Request::Scan => scan(&connection).await,
@@ -228,11 +228,11 @@ pub async fn act(connection: Connection, request: Request, updates: Updates) {
         Request::Connect(point, password) => match connect(&connection, &point, password).await {
             Ok(None) => Ok(()),
             Ok(Some(failure)) => {
-                let _ = updates.send(Update::NetworkFailed(failure));
+                failed(failure);
                 Ok(())
             }
             Err(error) => {
-                let _ = updates.send(Update::NetworkFailed(Failure::Rejected(point.id)));
+                failed(Failure::Rejected(point.id));
                 Err(error)
             }
         },
@@ -339,8 +339,8 @@ async fn wait(mut states: MessageStream, active: &str) -> bool {
     }
 }
 
-#[cfg(test)]
 impl Point {
+    /// Una red inventada, para probar.
     pub fn sample(name: &str, strength: u8, security: Security, link: Link) -> Self {
         Self {
             id: name.to_owned(),

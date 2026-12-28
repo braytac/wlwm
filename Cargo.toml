@@ -34,6 +34,7 @@ unicode-normalization = "=0.1.26"
 wlwm-config = { path = "crates/wlwm-config" }
 wlwm-ipc = { path = "crates/wlwm-ipc" }
 wlwm-protocols = { path = "crates/wlwm-protocols" }
+wlwm-system = { path = "crates/wlwm-system" }
 wlwm-theme = { path = "crates/wlwm-theme" }
 wlwm-ui = { path = "crates/wlwm-ui", default-features = false }
 wlwm-xdg = { path = "crates/wlwm-xdg" }

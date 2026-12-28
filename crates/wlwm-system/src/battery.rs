@@ -2,7 +2,7 @@
 
 use zbus::Connection;
 
-use super::{Properties, Read, Update, Updates, follow, properties};
+use super::{Properties, Read, follow, properties};
 
 const SERVICE: &str = "org.freedesktop.UPower";
 const ROOT: &str = "/org/freedesktop/UPower";
@@ -25,12 +25,12 @@ pub enum State {
     Full,
 }
 
-pub async fn run(connection: Connection, updates: Updates) {
+pub async fn run(connection: Connection, changed: impl Fn(Option<Battery>) -> bool) {
     let read = |connection: Connection| async move {
         let values = properties(&connection, SERVICE, DISPLAY, "org.freedesktop.UPower.Device").await?;
         Ok(battery(&values))
     };
-    follow(connection, SERVICE, ROOT, updates, read, Update::Battery).await;
+    follow(connection, SERVICE, ROOT, read, changed).await;
 }
 
 fn battery(values: &Properties) -> Option<Battery> {

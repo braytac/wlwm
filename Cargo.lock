@@ -3297,7 +3297,6 @@ dependencies = [
  "futures-util",
  "image",
  "jiff",
- "pulseaudio",
  "serde",
  "smithay-client-toolkit",
  "tempfile",
@@ -3308,9 +3307,23 @@ dependencies = [
  "wlwm-config",
  "wlwm-ipc",
  "wlwm-protocols",
+ "wlwm-system",
  "wlwm-theme",
  "wlwm-ui",
  "wlwm-xdg",
+ "zbus",
+ "zruntime",
+]
+
+[[package]]
+name = "wlwm-system"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "pulseaudio",
+ "serde",
+ "tempfile",
+ "tracing",
  "zbus",
  "zruntime",
 ]
