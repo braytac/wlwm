@@ -21,7 +21,8 @@ que ya tengas.
 | Arch | `wlwm-bin-*.src.tar.gz` (receta de AUR) | descomprimirlo y ejecutar `makepkg -si` adentro | `sudo pacman -Rns wlwm-bin` |
 | otras con glibc 2.39 o posterior | `.tar.zst` | descomprimirlo y ejecutar `sudo ./install.sh` adentro | `sudo /usr/share/wlwm/install.sh remove` |
 
-Bajá solo el archivo de tu arquitectura. Si falta alguna biblioteca, `install.sh` dice cuál.
+Bajá solo el archivo de tu arquitectura. En Debian y Ubuntu, GDebi también instala el `.deb` con sus dependencias;
+`dpkg -i` no las descarga. Si falta alguna biblioteca, `install.sh` dice cuál.
 
 ### Compilarlo
 
