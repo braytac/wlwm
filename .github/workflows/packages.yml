@@ -1,7 +1,11 @@
-# Compila wlwm en las máquinas de GitHub y arma los .deb y .rpm.
+# Compila wlwm en las máquinas de GitHub y arma los .deb y .rpm, y con los .deb, el .tar.zst y la
+# receta de AUR.
 #
 # En un pull request que toca los paquetes, y a mano desde la pestaña Actions, solo los arma y los
 # prueba. Con una etiqueta «vX.Y.Z», además los publica en la release de esa versión.
+#
+# A mano y con el nombre de una release que ya existe, no compila: arma el .tar.zst y la receta de
+# AUR con los .deb de esa release, y se los agrega.
 name: Paquetes
 
 on:
@@ -13,6 +17,9 @@ on:
       - packaging/**
       - data/**
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Release a la que agregarle el .tar.zst y AUR (por ejemplo, v0.1.0). Vacío: solo probar"
 
 permissions:
   contents: read
@@ -23,6 +30,7 @@ concurrency:
 
 jobs:
   build:
+    if: "!inputs.release"
     name: ${{ matrix.format }} ${{ matrix.arch }}
     strategy:
       fail-fast: false
@@ -79,40 +87,88 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  bundle:
+    name: tar.zst y AUR
+    needs: build
+    # Sin «build» cuando la release ya existe.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.release) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: "!inputs.release"
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
+      - name: Bajar los .deb de la release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          gh release download "$RELEASE" --dir dist --pattern '*.deb' --pattern SHA256SUMS
+          (cd dist && sha256sum -c --ignore-missing SHA256SUMS)
+      - name: Armar los .tar.zst
+        run: for deb in dist/*.deb; do packaging/tarball/build.sh "$deb" out; done
+      - name: Armar la receta de AUR
+        run: |
+          chmod a+rwx out
+          docker run --rm -v "$PWD:/src" archlinux:base-devel sh -c \
+            'useradd builder && su builder -c "/src/packaging/aur/build.sh /src/out /src/out"'
+          tar -xOf out/wlwm-bin-*.src.tar.gz wlwm-bin/PKGBUILD wlwm-bin/.SRCINFO
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: out/wlwm*
+          if-no-files-found: error
+          retention-days: 7
+
   check:
     name: Instalar ${{ matrix.arch }}
-    needs: build
+    needs: [build, bundle]
+    if: ${{ !cancelled() && needs.bundle.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-24.04 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
+          # Arch solo publica su imagen para x86_64.
+          - arch: x86_64
+            runner: ubuntu-24.04
+            bundle: archlinux:latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            bundle: ""
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      # El .deb y el .rpm de una release que ya existe se probaron al publicarla.
+      IMAGES: >-
+        ${{ !inputs.release && 'ubuntu:24.04 ubuntu:26.04 debian:13 fedora:44 fedora:45' || '' }}
+        opensuse/tumbleweed ghcr.io/void-linux/void-glibc-full ${{ matrix.bundle }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "*-${{ matrix.arch }}"
           path: dist
           merge-multiple: true
       - name: Instalar, arrancar y quitar en cada distribución
         run: |
           failed=
-          for image in ubuntu:24.04 ubuntu:26.04 debian:13 fedora:44 fedora:45; do
-            docker run --rm -v "$PWD:/src:ro" "$image" sh -c \
-              'mkdir /p && find /src/dist -name "wlwm*" -exec cp {} /p \; && /src/packaging/check.sh /p' ||
-              failed="$failed $image"
+          for image in $IMAGES; do
+            docker run --rm -v "$PWD:/src:ro" "$image" /src/packaging/check.sh /src/dist || failed="$failed $image"
           done
           [ -z "$failed" ] || { echo "::error::falló en:$failed"; exit 1; }
 
   release:
     name: Publicar
-    if: github.ref_type == 'tag'
     needs: check
+    if: ${{ !cancelled() && needs.check.result == 'success' && (github.ref_type == 'tag' || inputs.release) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -120,18 +176,22 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.release || github.ref_name }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: dist
+          path: out
           merge-multiple: true
-      - name: Crear la release
+      - name: Subir los paquetes a la release
         run: |
-          mkdir out
-          find dist -name 'wlwm*' -type f -exec mv {} out/ \;
-          cd out
-          sha256sum wlwm* >SHA256SUMS
           # Si la etiqueta se creó desde la página de releases, la release ya existe.
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "wlwm ${GITHUB_REF_NAME#v}" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" --clobber ./*
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "wlwm ${TAG#v}" --generate-notes
+          cd out
+          sha256sum wlwm* >new
+          # Las sumas de lo que ya estaba y no se vuelve a subir.
+          gh release download "$TAG" --pattern SHA256SUMS || touch SHA256SUMS
+          awk 'NR == FNR { new[$2]; print; next } !($2 in new)' new SHA256SUMS | sort -k2 >sums
+          mv sums SHA256SUMS
+          rm new
+          gh release upload "$TAG" --clobber ./*
