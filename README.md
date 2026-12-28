@@ -134,7 +134,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-The tests run without a display and need `dbus-daemon` (package `dbus-daemon`). The ones that compare
+The tests run without a display and need `dbus-daemon` and `curl`. The ones that compare
 images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
 installed: button widths depend on the font. `dev-winit` pulls in X11 crates, so it is disabled by default.
 
