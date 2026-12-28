@@ -37,7 +37,7 @@ use smithay_client_toolkit::{
     shm::Shm,
 };
 use tracing::{error, info, warn};
-use wlwm_config::{Config, Monitors, Watcher};
+use wlwm_config::{Config, Monitors, ProgramList, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
 use wlwm_theme::{Alignment, Look, Mode, Skin};
@@ -61,10 +61,10 @@ use crate::{
     gtk,
     i18n::Texts,
     images::{Images, Symbol},
-    menu::{Item, Menu},
+    menu::{Icon, Item, Menu},
     recent::Recent,
     run::Run,
-    start::{self, Outcome, StartMenuLayout},
+    start::{self, Outcome, StartMenuLayout, StartMsg},
     store::{self, Store, TileSize},
     system::{Keyboard, System},
     tasks::{self, Click, Task},
@@ -85,6 +85,7 @@ struct Model {
     images: Images,
     user: User,
     recent: Vec<Recent>,
+    programs: ProgramList,
     system: System,
 }
 
@@ -98,6 +99,7 @@ impl Model {
             images: &mut self.images,
             user: &self.user,
             recent: &self.recent,
+            programs: self.programs,
             system: &self.system,
             now: Timestamp::now().as_second(),
             pointer: None,
@@ -227,6 +229,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             images: Images::default(),
             user,
             recent: Vec::new(),
+            programs: config.start_menu.programs,
             system: System {
                 power: vec![Power::SignOut],
                 ..System::default()
@@ -550,6 +553,7 @@ impl App {
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
+        self.model.programs = self.config.start_menu.programs;
         let dressed = loaded.is_some();
         if let Some((skin, start)) = loaded {
             self.fonts.set_theme(&skin.fonts);
@@ -803,6 +807,7 @@ impl App {
                     self.redraw_start();
                 }
             }
+            Msg::ProgramMenus => self.open_programs(),
         }
     }
 
@@ -950,6 +955,15 @@ impl App {
                 Kind::Hidden | Kind::Center | Kind::Notices | Kind::Bluetooth => &["taskbar"],
             })),
             Msg::TrayIcon(key) => return self.open_tray_menu(key),
+            // Un programa de los menús desplegables se ancla igual que desde una lista.
+            Msg::MenuItem(level, index) if self.start_size().is_some() => {
+                let item = self.menus().nth(*level).and_then(|menu| menu.items.get(*index));
+                let program = item.filter(|item| matches!(item.icon, Icon::App(_)));
+                let Some(open) = program.map(|item| item.msg.clone()) else {
+                    return;
+                };
+                return self.context_menu(&open, output, at, on_bar);
+            }
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
                 if let Some(folder) = path.parent() {
@@ -1094,6 +1108,43 @@ impl App {
             .filter(|item| alone || matches!(item.msg, Msg::Lock | Msg::Power(Power::SignOut)) == user)
             .collect();
         self.open_menu(Menu::new(items), &output, at, true);
+    }
+
+    /// Categorías que abren sus programas, junto a la fila «Todos los programas».
+    fn open_programs(&mut self) {
+        let start = |popup: &&Popup| matches!(popup.content, Content::Start);
+        let Some(popup) = self.popups.iter().find(start) else {
+            return;
+        };
+        let (output, size, (x, y)) = (popup.output.clone(), popup.size, popup.origin);
+        let Some(row) = popup.panel.surface.scene().place_of(&Msg::ProgramMenus) else {
+            return;
+        };
+        let ctx = self.model.ctx();
+        let items: Vec<Item> = start::categories(&ctx)
+            .into_iter()
+            .map(|(category, apps)| {
+                let apps = apps.into_iter().filter_map(|id| {
+                    let open = Msg::Launch {
+                        app: id.to_owned(),
+                        action: None,
+                    };
+                    Some(Item::new(&*ctx.catalog.apps.get(id)?.name, open).app(id))
+                });
+                Item {
+                    icon: Icon::Named(start::FOLDER),
+                    submenu: Some(apps.collect()),
+                    ..Item::new(ctx.texts.category(category), Msg::Nothing)
+                }
+            })
+            .collect();
+        // La fila queda marcada mientras se elige.
+        self.start.handle(StartMsg::AllApps, size, &ctx);
+        if !items.is_empty() {
+            let at = (x + (row.x + row.width) as i32, y + (row.y + row.height) as i32);
+            self.open_menu(Menu::new(items), &output, at, true);
+        }
+        self.redraw_start();
     }
 
     fn open_run(&mut self, output: &WlOutput) {

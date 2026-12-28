@@ -29,6 +29,20 @@ home = "Carpeta personal"
 music = "Música"
 computer = "Equipo"
 
+[categories]
+accessories = "Accesorios"
+development = "Desarrollo"
+education = "Educación"
+games = "Juegos"
+graphics = "Gráficos"
+internet = "Internet"
+multimedia = "Multimedia"
+office = "Oficina"
+science = "Ciencia"
+settings = "Configuración"
+system = "Sistema"
+other = "Otros"
+
 [power]
 lock = "Bloquear"
 sign_out = "Cerrar sesión"

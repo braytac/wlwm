@@ -39,6 +39,8 @@ pub struct Menu {
     pub rows: Vec<Row>,
     /// Elegida con el teclado.
     pub selected: Option<usize>,
+    /// Alto disponible: las filas que no entran siguen en otra columna. Cero: sin límite.
+    pub room: i32,
 }
 
 /// Lado del ícono de una fila.
@@ -46,7 +48,11 @@ pub const ICON: f32 = 16.0;
 
 impl Menu {
     pub fn new(rows: Vec<Row>) -> Self {
-        Self { rows, selected: None }
+        Self {
+            rows,
+            selected: None,
+            room: 0,
+        }
     }
 
     pub fn step(&mut self, forward: bool) {
@@ -66,16 +72,32 @@ impl Menu {
         }
     }
 
+    /// Columna de cada fila y altura a la que empieza, sin contar su línea.
+    fn places(&self, metrics: &ContextMenu) -> Vec<(usize, i32)> {
+        let (mut column, mut y) = (0, metrics.padding_y);
+        self.rows
+            .iter()
+            .map(|row| {
+                let line = if row.separated {
+                    metrics.separator_height
+                } else {
+                    0
+                };
+                let bottom = y + line + metrics.row_height + metrics.padding_y;
+                if self.room > 0 && bottom > self.room && y > metrics.padding_y {
+                    (column, y) = (column + 1, metrics.padding_y);
+                }
+                let top = y + line;
+                y = top + metrics.row_height;
+                (column, top)
+            })
+            .collect()
+    }
+
     /// Altura a la que empieza una fila.
     pub fn top_of(&self, index: usize, metrics: &ContextMenu) -> i32 {
-        let before = &self.rows[..index.min(self.rows.len())];
-        let lines = self
-            .rows
-            .iter()
-            .take(index + 1)
-            .filter(|row| row.separated)
-            .count() as i32;
-        metrics.padding_y + metrics.row_height * before.len() as i32 + metrics.separator_height * lines
+        let places = self.places(metrics);
+        places.get(index).map_or(metrics.padding_y, |(_, top)| *top)
     }
 
     pub fn size(&self, metrics: &ContextMenu, fonts: &mut Fonts) -> (i32, i32) {
@@ -92,10 +114,12 @@ impl Menu {
             })
             .max()
             .unwrap_or(0);
-        let separators = self.rows.iter().filter(|row| row.separated).count() as i32;
-        let rows = metrics.row_height * self.rows.len() as i32 + metrics.separator_height * separators;
         let width = (metrics.text_margin + widest + 24).max(metrics.width);
-        (width, rows + 2 * metrics.padding_y)
+        let places = self.places(metrics);
+        let columns = places.last().map_or(1, |(column, _)| column + 1);
+        let bottom = places.iter().map(|(_, top)| top + metrics.row_height).max();
+        let height = bottom.unwrap_or(metrics.padding_y) + metrics.padding_y;
+        (width * columns as i32, height)
     }
 
     /// `message` da lo que manda cada fila, `glyph` sus dibujos y `nothing` lo que responde el
@@ -117,17 +141,18 @@ impl Menu {
         };
         let (tall, margin) = (metrics.row_height as f32, metrics.text_margin as f32);
         let inset = (metrics.inset.0 as f32, metrics.inset.1 as f32);
-        let inner = (width as f32 - 2.0 * inset.0, tall - 2.0 * inset.1);
-        let mut y = metrics.padding_y as f32;
+        let places = self.places(metrics);
+        let columns = places.last().map_or(1, |(column, _)| column + 1);
+        let wide = width as f32 / columns as f32;
+        let inner = (wide - 2.0 * inset.0, tall - 2.0 * inset.1);
         let mut children = Vec::new();
-        for (index, row) in self.rows.iter().enumerate() {
+        for (index, (row, (column, top))) in self.rows.iter().zip(places).enumerate() {
+            let (left, y) = (column as f32 * wide, top as f32);
             if row.separated {
                 let gap = metrics.separator_height as f32;
                 let start = if metrics.full_separator { 1.0 } else { margin };
-                let line =
-                    Node::space(width as f32 - start - 1.0, 1.0).style(Style::fill(colors.menu_border));
-                children.push(((start, y + (gap / 2.0).floor()), line));
-                y += gap;
+                let line = Node::space(wide - start - 1.0, 1.0).style(Style::fill(colors.menu_border));
+                children.push(((left + start, y - gap + (gap / 2.0).floor()), line));
             }
             let color = if row.enabled {
                 colors.menu_text
@@ -155,8 +180,7 @@ impl Menu {
             if self.selected == Some(index) {
                 node = node.style(lit);
             }
-            children.push(((inset.0, y + inset.1), node));
-            y += tall;
+            children.push(((left + inset.0, y + inset.1), node));
         }
         sized(Node::stack(children), width as f32, height as f32)
             .style(
@@ -171,6 +195,23 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_that_do_not_fit_go_in_another_column() {
+        let metrics = wlwm_theme::Skin::builtin(wlwm_theme::Mode::Light).context_menu;
+        let mut rows = vec![Row::new("a"); 7];
+        rows[1].separated = true;
+        let mut menu = Menu::new(rows);
+        let (row, pad, line) = (metrics.row_height, metrics.padding_y, metrics.separator_height);
+        assert_eq!(menu.top_of(1, &metrics), pad + row + line);
+        menu.room = 3 * row + line + 2 * pad;
+        let columns: Vec<_> = menu.places(&metrics).iter().map(|(column, _)| *column).collect();
+        assert_eq!(columns, [0, 0, 0, 1, 1, 1, 2]);
+        assert_eq!(menu.top_of(3, &metrics), pad);
+        // Sin lugar para ninguna, va una por columna.
+        menu.room = 1;
+        assert_eq!(menu.places(&metrics).last(), Some(&(6, pad)));
+    }
 
     #[test]
     fn the_keyboard_skips_what_is_disabled() {

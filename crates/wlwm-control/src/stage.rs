@@ -209,6 +209,24 @@ mod tests {
     }
 
     #[test]
+    fn the_start_menu_can_list_every_program() {
+        use wlwm_config::ProgramList;
+        let mut stage = applet(Applet::Taskbar, Data::default());
+        stage.key_with(
+            Keysym::Tab,
+            Modifiers {
+                ctrl: true,
+                ..Modifiers::default()
+            },
+        );
+        assert!(!stage.is_enabled("apply"));
+        stage.click_on(Id("programs", 0));
+        assert_eq!(stage.config.start_menu.programs, ProgramList::Categories);
+        stage.click_on("apply");
+        assert_eq!(stage.config.start_menu.programs, ProgramList::All);
+    }
+
+    #[test]
     fn enter_accepts_and_escape_discards() {
         for (key, saved) in [(Keysym::Return, true), (Keysym::Escape, false)] {
             let mut stage = applet(Applet::Mouse, Data::default());

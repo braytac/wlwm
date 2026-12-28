@@ -2,11 +2,14 @@
 
 use std::cmp::Ordering;
 
+use wlwm_config::ProgramList;
 use wlwm_ui::{Align, Label, Node, Rect, Style};
 
 use super::{Key, StartMsg};
 use crate::{
-    catalog::Catalog,
+    catalog::{Catalog, Category},
+    images::Symbol,
+    search::plain,
     store::Group,
     view::{Ctx, Msg, area, fill, text},
 };
@@ -14,6 +17,10 @@ use crate::{
 /// Una aplicación deja de ser nueva a los siete días.
 const RECENT: i64 = 7 * 24 * 60 * 60;
 const MAX_RECENT: usize = 3;
+/// Ícono de una categoría, el de las carpetas del tema.
+pub const FOLDER: &str = "folder";
+/// Cuánto se corren los programas de una categoría.
+pub const INDENT: f32 = 16.0;
 
 pub fn launch(app: &str) -> Msg {
     Msg::Launch {
@@ -43,20 +50,77 @@ pub fn new_apps<'a>(ctx: &Ctx<'a>) -> Vec<(i64, &'a str)> {
     recent
 }
 
-/// Filas de la lista: las nuevas y después todas, por letra.
-pub fn rows<'a>(ctx: &Ctx<'a>) -> Vec<Row<'a>> {
+/// Filas de la lista: las nuevas y después todas. `open` son las categorías desplegadas.
+pub fn rows<'a>(ctx: &Ctx<'a>, open: &[Category]) -> Vec<Row<'a>> {
     let recent = new_apps(ctx);
     let mut rows = Vec::new();
     if !recent.is_empty() {
         rows.push(Row::Recent);
         rows.extend(recent.iter().take(MAX_RECENT).map(|(_, id)| Row::App(id)));
     }
-    rows.extend(all_apps(ctx));
+    rows.extend(all_apps(ctx, open));
     rows
 }
 
-/// Todas las aplicaciones, por letra.
-pub fn all_apps<'a>(ctx: &Ctx<'a>) -> Vec<Row<'a>> {
+/// Las categorías que tienen algo, por orden alfabético, con sus programas.
+pub fn categories<'a>(ctx: &Ctx<'a>) -> Vec<(Category, Vec<&'a str>)> {
+    let mut found: Vec<(Category, Vec<&str>)> = Category::ALL
+        .into_iter()
+        .map(|category| {
+            let apps = ctx.catalog.shown().filter(|(_, entry)| category.holds(entry));
+            (category, apps.map(|(id, _)| id).collect())
+        })
+        .filter(|(_, apps): &(_, Vec<_>)| !apps.is_empty())
+        .collect();
+    // Lo que no tiene categoría va al final.
+    found.sort_by_cached_key(|(category, _)| {
+        (*category == Category::Other, plain(ctx.texts.category(*category)))
+    });
+    found
+}
+
+/// Las categorías, y debajo de las desplegadas sus programas.
+pub fn category_rows<'a>(ctx: &Ctx<'a>, open: &[Category]) -> Vec<Row<'a>> {
+    let mut rows = Vec::new();
+    for (category, apps) in categories(ctx) {
+        let shown = open.contains(&category);
+        rows.push(Row::Category(category, shown));
+        if shown {
+            rows.extend(apps.into_iter().map(Row::Inside));
+        }
+    }
+    rows
+}
+
+/// Despliega o pliega `category`.
+pub fn toggle(open: &mut Vec<Category>, category: Category) {
+    if open.contains(&category) {
+        open.retain(|other| *other != category);
+    } else {
+        open.push(category);
+    }
+}
+
+/// Dónde quedó la fila de `category`.
+pub fn category_row(rows: &[Row], category: Category) -> Option<usize> {
+    let wanted = |row: &Row| matches!(row, Row::Category(other, _) if *other == category);
+    rows.iter().position(wanted)
+}
+
+/// La flecha de una categoría: hacia abajo si se puede desplegar.
+pub fn chevron(open: bool) -> Symbol {
+    if open {
+        Symbol::ChevronUp
+    } else {
+        Symbol::ChevronDown
+    }
+}
+
+/// Todas las aplicaciones, por categoría o por letra.
+pub fn all_apps<'a>(ctx: &Ctx<'a>, open: &[Category]) -> Vec<Row<'a>> {
+    if ctx.programs == ProgramList::Categories {
+        return category_rows(ctx, open);
+    }
     let mut rows = Vec::new();
     let mut last = None;
     for (id, entry) in ctx.catalog.shown() {
@@ -161,6 +225,21 @@ pub enum Row<'a> {
     Recent,
     Letter(char),
     App(&'a str),
+    /// Una categoría, y si está desplegada.
+    Category(Category, bool),
+    /// Un programa de la categoría de arriba.
+    Inside(&'a str),
+}
+
+impl Row<'_> {
+    /// Lo que hace al elegirla con el teclado. Las que no hacen nada se saltean.
+    pub fn msg(&self) -> Option<Msg> {
+        match self {
+            Self::App(id) | Self::Inside(id) => Some(launch(id)),
+            Self::Category(category, _) => Some(Msg::Start(StartMsg::Category(*category))),
+            Self::Recent | Self::Letter(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

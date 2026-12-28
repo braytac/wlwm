@@ -1,6 +1,6 @@
 //! Barra de tareas y menú Inicio.
 
-use wlwm_config::{Alignment, Monitors, Taskbar as Settings};
+use wlwm_config::{Alignment, Monitors, ProgramList, StartMenu, Taskbar as Settings};
 use wlwm_ipc::{Relay, Request};
 use wlwm_ui::{Color, Node, Rect, Style};
 
@@ -15,6 +15,7 @@ use crate::{
 
 pub struct Taskbar {
     draft: Draft<Settings>,
+    start: Draft<StartMenu>,
     /// Íconos que cambian al aplicar, con su nuevo lugar.
     icons: Vec<(String, bool)>,
     selected: Option<usize>,
@@ -25,6 +26,11 @@ const ALIGNMENTS: [(Alignment, &str); 3] = [
     (Alignment::Left, "bar.align_left"),
     (Alignment::Center, "bar.align_center"),
 ];
+/// Cada forma de listar los programas, su nombre y qué hace.
+const PROGRAMS: [(ProgramList, &str, &str); 2] = [
+    (ProgramList::All, "bar.all_programs", "bar.all_programs_note"),
+    (ProgramList::Categories, "bar.categories", "bar.categories_note"),
+];
 const MONITORS: [(Monitors, &str); 2] = [
     (Monitors::All, "bar.all_monitors"),
     (Monitors::Primary, "bar.main_monitor"),
@@ -34,6 +40,7 @@ impl Taskbar {
     pub fn new(cx: &mut Cx) -> Self {
         Self {
             draft: Draft::new(cx.config.taskbar.clone()),
+            start: Draft::new(cx.config.start_menu.clone()),
             icons: Vec::new(),
             selected: None,
         }
@@ -103,10 +110,21 @@ impl Pages for Taskbar {
     }
 
     fn tabs(&self, _: &Cx) -> Vec<&'static str> {
-        vec!["bar.taskbar", "bar.icons"]
+        vec!["bar.taskbar", "bar.start", "bar.icons"]
     }
 
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx) {
+        if tab == "bar.start" {
+            ui.group(15.0, 12.0, 354.0, 134.0, cx.t("bar.programs"));
+            let mut y = 34.0;
+            for (index, (programs, name, note)) in PROGRAMS.into_iter().enumerate() {
+                let on = programs == self.start.value.programs;
+                ui.radio(Id("programs", index as u32), 27.0, y, cx.t(name), on);
+                ui.paragraph(46.0, y + 18.0, 311.0, 2, cx.t(note));
+                y += 54.0;
+            }
+            return;
+        }
         if tab == "bar.icons" {
             let Found::Ready(icons) = &cx.data.tray else {
                 missing(ui, &cx.data.tray, cx.t("bar.asking"), cx.t("bar.no_bar"));
@@ -174,6 +192,11 @@ impl Pages for Taskbar {
             ("group", Value::On(on)) => settings.group = on,
             ("search", Value::On(on)) => settings.search = on,
             ("task_view", Value::On(on)) => settings.task_view = on,
+            ("programs", _) => {
+                if let Some((programs, ..)) = PROGRAMS.get(id.1 as usize) {
+                    self.start.value.programs = *programs;
+                }
+            }
             ("alignment", Value::Pick(row)) => {
                 if let Some((alignment, _)) = ALIGNMENTS.get(row) {
                     settings.alignment = *alignment;
@@ -200,18 +223,22 @@ impl Pages for Taskbar {
     }
 
     fn is_dirty(&self, _: &Cx) -> bool {
-        self.draft.is_dirty() || !self.icons.is_empty()
+        self.draft.is_dirty() || self.start.is_dirty() || !self.icons.is_empty()
     }
 
     fn apply(&mut self, cx: &mut Cx) {
         for (id, shown) in std::mem::take(&mut self.icons) {
             cx.act(Action::Compositor(Request::Relay(Relay::ShowTray { id, shown })));
         }
-        let settings = self.draft.value.clone();
-        cx.configure(|config| config.taskbar = settings);
+        let (taskbar, start) = (self.draft.value.clone(), self.start.value.clone());
+        cx.configure(|config| {
+            config.taskbar = taskbar;
+            config.start_menu = start;
+        });
     }
 
     fn changed(&mut self, cx: &mut Cx) {
         self.draft.sync(&cx.config.taskbar);
+        self.start.sync(&cx.config.start_menu);
     }
 }

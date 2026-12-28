@@ -101,7 +101,13 @@ other_color = "Other color:"
 
 [bar]
 taskbar = "Taskbar"
+start = "Start menu"
 icons = "Notification area"
+programs = "When clicking “All programs”"
+all_programs = "Show all programs"
+all_programs_note = "A single list, in alphabetical order."
+categories = "Show categories"
+categories_note = "Office, Multimedia, Internet… Each one shows its programs."
 look = "Taskbar appearance"
 autohide = "Auto-hide the taskbar"
 group = "Group similar taskbar buttons"

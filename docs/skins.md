@@ -144,6 +144,7 @@ Los de `two-column`, el de Windows 7 y XP:
 | `left`, `right` | programas y lugares: `width` (cero: lo que sobra), `top`, `row_height`, `icon_size` (cero: sin íconos) y `text_size` |
 | `list` | todos los programas y resultados: `row_height`, `icon_size` |
 | `all_height` | alto de «Todos los programas» |
+| `cascade` | si la lista va por categorías, las abre en menús desplegables al costado, como XP. Sin la clave, adentro del menú |
 
 En `[tray]`, `layout` decide el diseño de los indicadores: `separate`, uno por botón y cada uno con su
 panel, o `grouped`, todos juntos con un panel de ajustes rápidos.
