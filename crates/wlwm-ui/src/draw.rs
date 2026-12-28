@@ -68,7 +68,8 @@ impl Fonts {
         };
         self.family = theme.family.iter().find(installed).cloned();
         self.size = theme.size;
-        self.shaped.clear();
+        self.shaped = HashMap::new();
+        self.glyphs = SwashCache::new();
     }
 
     /// Alto de un renglón con el tamaño de la skin.

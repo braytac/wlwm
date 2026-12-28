@@ -540,7 +540,7 @@ impl App {
             self.fonts.set_theme(&skin.fonts);
             self.model.skin = skin;
             self.start = start;
-            self.model.images.clear();
+            self.model.images = Images::default();
             self.scan();
         }
         if dressed || old.appearance != self.config.appearance {
@@ -559,6 +559,9 @@ impl App {
         self.take_buttons();
         self.sync_bars();
         self.redraw_all();
+        if dressed {
+            wlwm_ui::memory::trim();
+        }
     }
 
     /// Lleva la skin a los programas GTK, o les devuelve el aspecto que tenían.

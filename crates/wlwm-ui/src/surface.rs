@@ -245,6 +245,36 @@ impl<M> Surface<M> {
         Ok(())
     }
 
+    /// Queda transparente en todo su tamaño, sin gastar memoria en eso: sirve para recibir el
+    /// puntero donde no hay nada dibujado.
+    pub fn show_nothing<D>(&mut self, shm: &Shm, qh: &QueueHandle<D>) -> Result<(), Error>
+    where
+        D: Dispatch<WlCallback, FrameCallbackData> + 'static,
+    {
+        // Un píxel estirado, salvo que el compositor no sepa estirar.
+        let (width, height) = match self.viewport {
+            Some(_) => (1, 1),
+            None => self.pixels(),
+        };
+        self.reset();
+        let all = Region::new(0, 0, width as i32, height as i32);
+        let index = self.free_frame(shm, all)?;
+        if let (Some(pool), frame) = (&mut self.pool, &self.frames[index])
+            && let Some(canvas) = frame.buffer.canvas(pool)
+        {
+            canvas.fill(0);
+        }
+        self.frames[index]
+            .buffer
+            .attach_to(&self.surface)
+            .map_err(Error::new)?;
+        self.surface.damage_buffer(0, 0, all.width, all.height);
+        self.commit(qh);
+        self.reset();
+        self.blank = false;
+        Ok(())
+    }
+
     fn commit<D>(&mut self, qh: &QueueHandle<D>)
     where
         D: Dispatch<WlCallback, FrameCallbackData> + 'static,

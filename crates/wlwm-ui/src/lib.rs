@@ -9,6 +9,7 @@ mod draw;
 pub mod field;
 #[cfg(feature = "images")]
 pub mod image;
+pub mod memory;
 pub mod menu;
 mod node;
 #[cfg(feature = "client")]

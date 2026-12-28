@@ -365,6 +365,7 @@ impl Wlwm {
         self.arrange_all();
         self.refresh_pointer();
         self.queue_redraw();
+        wlwm_ui::memory::trim();
     }
 
     pub(crate) fn shape(&self, window: &Window) -> Shape {
