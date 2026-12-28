@@ -1,97 +1,102 @@
 # wlwm
 
-Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10, 11, 7 o XP.
+**English** | [Español](README_es.md)
 
-**Estado: las nueve fases terminadas.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
-inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10, 11, 7
-o XP, y el panel de control, siempre el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
-una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
+A lightweight Wayland desktop environment, written in Rust, that looks like Windows 10, 11, 7 or XP.
 
-## Instalarlo
+**Status: all nine phases are finished.** It is a complete desktop: window manager, taskbar, Start menu,
+flyouts, notifications, lock screen, screenshots and Control Panel. It can look like Windows 10, 11, 7 or XP,
+while the Control Panel always looks like the one in Windows XP. Choose it on the login screen, or try it inside
+a window. What is still missing is listed in the [roadmap](ROADMAP.md) (in Spanish).
 
-Hace falta Rust 1.91 o posterior. No toca los escritorios que ya tengas.
+## Installation
 
-**Debian, Ubuntu y derivadas**
+You need Rust 1.91 or later. Your existing desktops are left untouched.
+
+**Debian, Ubuntu and derivatives**
 
 ```sh
 sudo apt install pkg-config libxkbcommon-dev libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libpam0g-dev
 cargo build --release --workspace
 packaging/debian/build.sh
-sudo apt install ./target/wlwm_*.deb      # para quitarlo: sudo apt purge wlwm
+sudo apt install ./target/wlwm_*.deb      # to remove it: sudo apt purge wlwm
 ```
 
-**Arch y derivadas**
+**Arch and derivatives**
 
 ```sh
-cd packaging/arch && makepkg -si          # para quitarlo: sudo pacman -Rns wlwm
+cd packaging/arch && makepkg -si          # to remove it: sudo pacman -Rns wlwm
 ```
 
-Después, en la pantalla de ingreso elegí la sesión «wlwm». Con greetd, el comando es `wlwm-session`. Anda con
-systemd, y sin él con elogind o seatd. Los mensajes quedan en `~/.local/state/wlwm/session.log`.
+Then choose the "wlwm" session on the login screen. With greetd, the command is `wlwm-session`. It runs with
+systemd, or without it using elogind or seatd. Messages are logged to `~/.local/state/wlwm/session.log`.
 
-**Temas.** El parecido completo necesita los temas de ventanas, íconos, cursor y letra, que se bajan de sus
-proyectos a tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita `git`, `curl` y `unzip`, y
-`sassc` para Windows 11.
+**Themes.** For the full resemblance you need the window, icon, cursor and font themes, which are downloaded from
+their own projects to your home folder: `wlwm-themes win10`, `win11` or `all`. This needs `git`, `curl` and `unzip`,
+plus `sassc` for Windows 11.
 
-Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
-El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
+Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, NetworkManager, UPower and BlueZ.
+If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
+AccountsService.
 
-## Probarlo sin instalar
+## Trying it without installing
 
-Dentro de tu escritorio. Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.
+Run it inside your current desktop. If your session is X11, also install `libxkbcommon-x11-0`.
 
 ```sh
 cargo build --release --workspace --features wlwm-compositor/dev-winit
 PATH="$PWD/target/release:$PATH" wlwm-session
 ```
 
-El bloqueo necesita las reglas de PAM, que instala el paquete.
+The lock screen needs the PAM rules, which the package installs.
 
-## Uso
+## Usage
 
-- Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
-- Doble clic en el título maximiza; clic derecho abre el menú de sistema.
-- En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
-  un grupo; arrastrar cambia el orden y clic derecho ancla.
-- Los íconos de otros programas empiezan en la flecha junto al reloj; arrastralos a la barra para dejarlos
-  a la vista.
-- Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
-- En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
-  un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
+- Drag a title bar to move the window; drag it to an edge or corner of the screen to snap it.
+- Double-click the title bar to maximize; right-click it to open the system menu.
+- On the taskbar, click to open, focus or minimize; middle-click to open another window; scroll to cycle through the
+  windows of a group; drag to reorder and right-click to pin.
+- Icons from other programs start out behind the arrow next to the clock; drag them to the taskbar to keep them
+  visible.
+- Hover over the maximize button to see the snap layouts, with the Windows 11 skin.
+- In the Start menu, type to search. Windows 10 tiles can be dragged and resized with a right-click, and clicking a
+  group's name changes it. Drag the menu's edge to resize it.
 
-| Atajo | Acción |
+| Shortcut | Action |
 |---|---|
-| Super | menú inicio |
-| Super+1 a 9 | abrir o alternar un programa de la barra |
-| Super+Tab | vista de tareas |
-| Super+R | Ejecutar |
-| Super+X | menú de administración |
-| Alt+F4 | cerrar |
-| Alt+Espacio | menú de sistema |
-| Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |
-| Super+flechas | acoplar, maximizar, restaurar, minimizar |
-| Super+Z | diseños de acople, con la skin de Windows 11 |
-| Super+Shift+← → | mover a otro monitor |
-| Super+D | mostrar el escritorio |
-| Super+Ctrl+D, Super+Ctrl+F4 | crear y cerrar un escritorio virtual |
-| Super+Ctrl+← → | cambiar de escritorio virtual |
-| Super+L | bloquear |
-| Impr Pant, Super+Shift+S | capturar la pantalla o una zona |
-| Super+E | abrir pcmanfm |
-| Super+Espacio | cambiar la distribución de teclado |
-| teclas de volumen y brillo | cambiarlos, con un aviso en pantalla |
+| Super | Start menu |
+| Super+1 to 9 | open or toggle a taskbar program |
+| Super+Tab | Task View |
+| Super+R | Run |
+| Super+X | administration menu |
+| Alt+F4 | close |
+| Alt+Space | system menu |
+| Alt+Tab, Alt+Shift+Tab | switch windows, with thumbnails |
+| Super+arrows | snap, maximize, restore, minimize |
+| Super+Z | snap layouts, with the Windows 11 skin |
+| Super+Shift+← → | move to another monitor |
+| Super+D | show the desktop |
+| Super+Ctrl+D, Super+Ctrl+F4 | create and close a virtual desktop |
+| Super+Ctrl+← → | switch virtual desktops |
+| Super+L | lock |
+| Print Screen, Super+Shift+S | capture the screen or an area |
+| Super+E | open pcmanfm |
+| Super+Space | switch the keyboard layout |
+| volume and brightness keys | adjust them, with an on-screen indicator |
 
-`wlwmctl` maneja wlwm desde una terminal: `wlwmctl --help`.
+`wlwmctl` controls wlwm from a terminal: `wlwmctl --help`.
 
-El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
-control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
-editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
+The look, the icon and GTK themes, the wallpaper, the taskbar, the keyboard, the mouse, the monitors and the power
+settings are changed in the Control Panel, without closing anything. Everything is saved in
+`~/.config/wlwm/config.toml`, along with the shortcuts, which are edited there. The file is optional and is applied
+when you save it; see the [example](docs/config.example.toml) (comments in Spanish).
 
-La pantalla la dibuja la GPU si hay una; si no, el procesador. Para elegirlo está Pantalla → Aceleración en el
-panel de control, `render = "cpu"` en el archivo o `wlwm-session --render cpu`, que sirve si con la GPU no se ve
-nada. Es lo único que pide volver a iniciar sesión. `wlwmctl render` muestra quién está dibujando.
+The screen is drawn by the GPU if there is one, and by the processor otherwise. To choose, use Display →
+Acceleration in the Control Panel, `render = "cpu"` in the file, or `wlwm-session --render cpu`, which helps if
+nothing shows up when using the GPU. This is the only setting that requires logging in again. `wlwmctl render` shows
+which one is drawing.
 
-## Desarrollo
+## Development
 
 ```sh
 cargo fmt --check
@@ -99,13 +104,16 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). `dev-winit` arrastra crates de X11, por eso viene desactivado.
+The tests run without a display and need `dbus-daemon` (package `dbus-daemon`). `dev-winit` pulls in X11 crates, so it
+is disabled by default.
 
-- [Investigación](docs/research.md)
-- [Arquitectura](docs/architecture.md)
-- [Referencias visuales](docs/visual-reference.md)
+The documentation is in Spanish:
+
+- [Research](docs/research.md)
+- [Architecture](docs/architecture.md)
+- [Visual references](docs/visual-reference.md)
 - [Skins](docs/skins.md)
-- [Recursos gráficos](ASSETS.md)
-- [Decisiones](docs/adr/)
+- [Graphic assets](ASSETS.md)
+- [Decisions](docs/adr/)
 
-Licencia GPL-3.0-or-later. Proyecto independiente, sin relación con Microsoft.
+Licensed under GPL-3.0-or-later. Independent project, not affiliated with Microsoft.
