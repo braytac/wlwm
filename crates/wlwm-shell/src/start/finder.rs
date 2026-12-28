@@ -30,6 +30,11 @@ impl Finder {
         self.results.get(self.selected).map(|id| launch(id))
     }
 
+    /// Los resultados y cuál está elegido.
+    pub fn results(&self) -> (&[String], usize) {
+        (&self.results, self.selected)
+    }
+
     pub fn insert(&mut self, text: &str, ctx: &Ctx) {
         // Un espacio solo no busca nada.
         if self.active() || !text.trim().is_empty() {

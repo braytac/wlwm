@@ -16,6 +16,7 @@ use crate::{
         battery::{self, Battery},
         bluetooth::{Bluetooth, Device},
         network::{Link, Network, Point, Security, Wifi},
+        power::Power,
         tray::Icon,
     },
     catalog::Catalog,
@@ -99,6 +100,7 @@ fn full_system() -> System {
             .map(|notice| Saved { notice, time: 0 })
             .collect(),
         unread: true,
+        power: vec![Power::SignOut, Power::ShutDown],
     }
 }
 
@@ -129,6 +131,12 @@ impl Stage {
             &mut skin.colors.menu_text,
             &mut skin.colors.panel_link,
             &mut skin.colors.accent_text,
+            &mut skin.colors.menu_text_hover,
+            &mut skin.colors.window_title_shadow,
+            &mut skin.colors.start_places_text,
+            &mut skin.colors.start_places_text_hover,
+            &mut skin.colors.start_row_text_hover,
+            &mut skin.colors.start_power_text,
         ] {
             *color = Color {
                 a: 0,
@@ -269,11 +277,13 @@ fn compare(name: &str, (width, height): (i32, i32), pixels: &[u8]) {
 }
 
 /// Cada skin en cada modo, y el final del nombre de sus imágenes.
-const LOOKS: [(&str, Mode, &str); 4] = [
+const LOOKS: [(&str, Mode, &str); 6] = [
     ("win10", Mode::Light, "light"),
     ("win10", Mode::Dark, "dark"),
     ("win11", Mode::Light, "win11-light"),
     ("win11", Mode::Dark, "win11-dark"),
+    ("win7", Mode::Light, "win7"),
+    ("winxp", Mode::Light, "winxp"),
 ];
 
 #[test]

@@ -3,6 +3,7 @@
 //! No depende de Wayland. Ver `docs/skins.md`.
 
 mod color;
+mod fill;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -15,12 +16,15 @@ use serde::{Deserialize, de::DeserializeOwned};
 use toml::{Table, Value};
 
 pub use color::Color;
+pub use fill::{Fill, Gradient};
 
 /// Skin incluida en el programa. Es la que queda si las del disco fallan.
 pub const DEFAULT: &str = "win10";
 const BUILTIN: &[(&str, &str)] = &[
     (DEFAULT, include_str!("../../../skins/win10/skin.toml")),
     ("win11", include_str!("../../../skins/win11/skin.toml")),
+    ("win7", include_str!("../../../skins/win7/skin.toml")),
+    ("winxp", include_str!("../../../skins/winxp/skin.toml")),
 ];
 
 /// Una cadena de herencia más larga es un error.
@@ -88,6 +92,10 @@ struct Opacity {
 pub struct Skin {
     pub id: String,
     pub name: String,
+    /// Los que tuvo esa versión de Windows.
+    pub modes: Vec<Mode>,
+    /// El elegido, o el que tiene si no existe en esta skin.
+    pub mode: Mode,
     pub fonts: Fonts,
     pub themes: Themes,
     pub radius: Radius,
@@ -113,6 +121,7 @@ pub struct Skin {
     pub lock_screen: LockScreen,
     pub start_menu: StartMenu,
     pub colors: Colors,
+    pub fills: Fills,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -142,6 +151,9 @@ pub struct Radius {
     /// Menú inicio, miniaturas y otros paneles.
     pub panel: i32,
     pub menu: i32,
+    /// Las ventanas tienen rectas las esquinas de abajo.
+    #[serde(default)]
+    pub window_square_bottom: bool,
     /// Botones, filas y cuadros de texto.
     pub control: i32,
 }
@@ -173,8 +185,31 @@ pub struct Window {
     pub title_margin: i32,
     /// Ícono del programa, antes del título.
     pub icon_size: i32,
+    #[serde(default)]
+    pub title_bold: bool,
+    /// El fondo del título llega hasta el borde de la ventana, en vez de quedar adentro del marco.
+    #[serde(default)]
+    pub title_covers_border: bool,
+    /// Botones que no ocupan todo el alto del título.
+    pub caption: Option<Caption>,
     /// Panel de diseños de acople al detenerse sobre «maximizar». Sin la sección, no aparece.
     pub snap_layouts: Option<SnapLayouts>,
+}
+
+/// Forma de los botones del título.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Caption {
+    pub height: i32,
+    pub close_width: i32,
+    /// Del borde de arriba de la ventana.
+    pub top: i32,
+    /// Hasta el borde derecho del contenido.
+    pub right: i32,
+    pub gap: i32,
+    pub radius: i32,
+    /// Lado del dibujo y grosor de sus líneas.
+    pub glyph: (i32, i32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -257,6 +292,27 @@ pub struct Taskbar {
     /// Botón «Mostrar escritorio», en el extremo.
     pub show_desktop_width: i32,
     pub preview: Preview,
+    /// Botones de búsqueda y de vista de tareas. Versiones viejas no los tuvieron.
+    pub extra_buttons: bool,
+    /// Ancho de un programa abierto, con su título. Cero: solo el ícono.
+    pub label_width: i32,
+    /// Botón inicio con forma propia. Sin la sección es como los demás.
+    pub start: Option<StartButton>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartButton {
+    /// Lugar que ocupa en la barra.
+    pub width: i32,
+    /// Fondo: izquierda, arriba, ancho y alto. Puede empezar fuera de la pantalla.
+    pub shape: [i32; 4],
+    pub radius: i32,
+    /// Izquierda del ícono y del texto.
+    pub icon_left: i32,
+    pub text_left: i32,
+    /// Letra de la palabra «Inicio». Cero: sin ella.
+    pub text_size: u16,
 }
 
 /// Miniatura de una ventana, con su título arriba.
@@ -505,19 +561,33 @@ colors! {
     /// Sobre el color de acento.
     accent_text,
     window_title_background,
+    window_title_background_inactive,
     window_title_text,
     window_title_text_inactive,
+    window_title_shadow,
     window_border,
     window_border_inactive,
+    /// Línea fina en el contorno del marco.
+    window_outline,
+    window_outline_inactive,
     /// Con la opacidad máxima de la sombra.
     shadow,
+    caption_button,
     caption_button_hover,
+    /// Los de una ventana que no está en uso.
+    caption_button_inactive,
+    caption_button_border,
+    caption_button_glyph,
+    caption_button_glyph_inactive,
+    close_button,
     close_button_hover,
+    close_button_inactive,
     close_button_glyph_hover,
     menu_background,
     menu_border,
     menu_row_hover,
     menu_text,
+    menu_text_hover,
     menu_text_disabled,
     snap_preview,
     /// Lugar para elegir en el panel de diseños de acople.
@@ -541,6 +611,9 @@ colors! {
     taskbar_border,
     taskbar_text,
     taskbar_start,
+    /// Programa abierto que no está en uso.
+    taskbar_button,
+    taskbar_button_border,
     taskbar_button_hover,
     taskbar_button_active,
     /// Botón inicio con el menú abierto.
@@ -549,6 +622,29 @@ colors! {
     /// El de un programa abierto que no está en uso.
     taskbar_indicator_open,
     taskbar_separator,
+    /// Detrás de los íconos junto al reloj, y la línea antes de ellos.
+    tray_background,
+    tray_border,
+    start_button,
+    start_button_hover,
+    start_button_open,
+    /// Menú inicio de dos columnas: marco, encabezado, columna de lugares y sus filas.
+    start_frame,
+    start_header,
+    start_header_text,
+    start_places,
+    start_places_text,
+    start_places_line,
+    start_places_hover,
+    start_places_text_hover,
+    start_row_hover,
+    start_row_text_hover,
+    /// Flecha de «Todos los programas».
+    start_arrow,
+    start_power,
+    start_power_hover,
+    start_power_border,
+    start_power_text,
     panel_background,
     panel_text,
     panel_text_secondary,
@@ -581,6 +677,60 @@ colors! {
     tile_border_hover,
     /// Detalle de un resultado de búsqueda y su cuadro de texto.
     search_card,
+}
+
+macro_rules! fills {
+    ($($name:ident,)*) => {
+        /// Colores de [`Colors`] que una skin puede cambiar por un degradado.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Fills {
+            $(pub $name: Fill,)*
+        }
+
+        impl Fills {
+            fn new(colors: &Colors, section: &str, mut gradients: Table) -> Result<Self, String> {
+                let fills = Self {
+                    $($name: match gradients.remove(stringify!($name)) {
+                        Some(value) => Gradient::parse(&value)
+                            .map(Fill::Gradient)
+                            .map_err(|error| format!("{section}.{}: {error}", stringify!($name)))?,
+                        None => colors.$name.into(),
+                    },)*
+                };
+                match gradients.keys().next() {
+                    Some(key) => Err(format!("{section}.{key}: no admite un degradado")),
+                    None => Ok(fills),
+                }
+            }
+        }
+    };
+}
+
+fills! {
+    window_title_background,
+    window_title_background_inactive,
+    caption_button,
+    caption_button_hover,
+    caption_button_inactive,
+    close_button,
+    close_button_hover,
+    close_button_inactive,
+    taskbar_background,
+    taskbar_button,
+    taskbar_button_hover,
+    taskbar_button_active,
+    tray_background,
+    start_button,
+    start_button_hover,
+    start_button_open,
+    start_frame,
+    start_header,
+    start_places,
+    start_row_hover,
+    start_places_hover,
+    start_power,
+    start_power_hover,
+    panel_footer,
 }
 
 /// Un color es un valor o el nombre de otro color de la misma sección.
@@ -655,13 +805,32 @@ impl Skin {
     }
 
     fn build(mut table: Table, look: Look) -> Result<Self, String> {
-        let section = match look.mode {
+        let modes: Vec<Mode> = field(&mut table, "modes")?;
+        let wanted = modes.iter().find(|mode| **mode == look.mode);
+        let mode = *wanted.or(modes.first()).ok_or("modes: falta al menos uno")?;
+        let section = match mode {
             Mode::Light => "light",
             Mode::Dark => "dark",
         };
+        let colors = {
+            let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
+            let mut values = both
+                .remove(section)
+                .ok_or_else(|| format!("falta colors.{section}"))?;
+            if let Some(accent) = look.accent {
+                values.insert("accent".into(), accent.to_string());
+                values.insert("accent_text".into(), accent.readable().to_string());
+            }
+            Colors::new(&format!("colors.{section}"), &values)?
+        };
+        let mut gradients: BTreeMap<String, Table> = optional(&mut table, "gradients")?.unwrap_or_default();
+        let gradients = gradients.remove(section).unwrap_or_default();
+        let fills = Fills::new(&colors, &format!("gradients.{section}"), gradients)?;
         let mut skin = Self {
             id: field(&mut table, "id")?,
             name: field(&mut table, "name")?,
+            modes,
+            mode,
             fonts: field(&mut table, "fonts")?,
             themes: {
                 let mut both: BTreeMap<String, Themes> = field(&mut table, "themes")?;
@@ -687,17 +856,8 @@ impl Skin {
             on_screen_display: field(&mut table, "on_screen_display")?,
             lock_screen: field(&mut table, "lock_screen")?,
             start_menu: field(&mut table, "start_menu")?,
-            colors: {
-                let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
-                let mut values = both
-                    .remove(section)
-                    .ok_or_else(|| format!("falta colors.{section}"))?;
-                if let Some(accent) = look.accent {
-                    values.insert("accent".into(), accent.to_string());
-                    values.insert("accent_text".into(), accent.readable().to_string());
-                }
-                Colors::new(&format!("colors.{section}"), &values)?
-            },
+            colors,
+            fills,
         };
         let opacity: Opacity = field(&mut table, "opacity")?;
         for (name, value) in [("taskbar", opacity.taskbar), ("panel", opacity.panel)] {
@@ -710,10 +870,12 @@ impl Skin {
             return Err(format!("{key}: sección desconocida"));
         }
         if look.translucent {
-            let colors = &mut skin.colors;
-            colors.taskbar_background = colors.taskbar_background.faded(opacity.taskbar);
+            let (colors, fills) = (&mut skin.colors, &mut skin.fills);
             colors.panel_background = colors.panel_background.faded(opacity.panel);
-            colors.panel_footer = colors.panel_footer.faded(opacity.panel);
+            colors.taskbar_background = colors.taskbar_background.faded(opacity.taskbar);
+            fills.taskbar_background = fills.taskbar_background.faded(opacity.taskbar);
+            fills.panel_footer = fills.panel_footer.faded(opacity.panel);
+            fills.start_frame = fills.start_frame.faded(opacity.panel);
         }
         skin.validate()?;
         Ok(skin)
@@ -825,6 +987,23 @@ impl Skin {
         let (window, menu, desktop) = (&self.window, &self.context_menu, &self.desktop);
         let panel = &self.panel_menu;
         let bar = &self.taskbar;
+        let start = bar.start.unwrap_or(StartButton {
+            width: 8,
+            shape: [0, 0, 1, 1],
+            radius: 0,
+            icon_left: 0,
+            text_left: 0,
+            text_size: 0,
+        });
+        let caption = window.caption.unwrap_or(Caption {
+            height: 8,
+            close_width: 8,
+            top: 0,
+            right: 0,
+            gap: 0,
+            radius: 0,
+            glyph: (4, 1),
+        });
         // Sin la sección se revisan valores que siempre son válidos.
         let snap = window.snap_layouts.unwrap_or(SnapLayouts {
             width: 80,
@@ -842,6 +1021,23 @@ impl Skin {
             ("shadow.window.offset", self.shadow.window.offset, 0),
             ("shadow.panel.size", self.shadow.panel.size, 0),
             ("shadow.panel.offset", self.shadow.panel.offset, 0),
+            ("window.caption.height", caption.height, 8),
+            ("window.caption.close_width", caption.close_width, 8),
+            ("window.caption.top", caption.top, 0),
+            ("window.caption.right", caption.right, 0),
+            ("window.caption.gap", caption.gap, 0),
+            ("window.caption.radius", caption.radius, 0),
+            ("window.caption.glyph", caption.glyph.0, 4),
+            ("window.caption.glyph", caption.glyph.1, 1),
+            ("taskbar.label_width", bar.label_width, 0),
+            ("taskbar.start.width", start.width, 8),
+            ("taskbar.start.shape", start.shape[0], -MAX_SIZE),
+            ("taskbar.start.shape", start.shape[1], 0),
+            ("taskbar.start.shape", start.shape[2].min(start.shape[3]), 1),
+            ("taskbar.start.radius", start.radius, 0),
+            ("taskbar.start.icon_left", start.icon_left, 0),
+            ("taskbar.start.text_left", start.text_left, 0),
+            ("taskbar.start.text_size", start.text_size.into(), 0),
             ("window.snap_layouts.width", snap.width, 16),
             ("window.snap_layouts.height", snap.height, 16),
             ("window.snap_layouts.columns", snap.columns, 1),

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use wlwm_theme::{Color, Skin};
+use wlwm_theme::{Color, Fill, Skin};
 use wlwm_ui::{Fonts, Image, Label, Length, Node, Style};
 use wlwm_xdg::dirs::Dirs;
 
@@ -75,6 +75,8 @@ impl User {
         let users = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
         Self {
             name: full_name(&users, &login).unwrap_or(login),
+            home: std::env::var_os("HOME").map(PathBuf::from),
+            music: dirs.user("MUSIC", "Music"),
             documents: dirs.user("DOCUMENTS", "Documents"),
             pictures: dirs.user("PICTURES", "Pictures"),
         }
@@ -92,6 +94,8 @@ fn full_name(users: &str, login: &str) -> Option<String> {
 #[derive(Debug, Clone, Default)]
 pub struct User {
     pub name: String,
+    pub home: Option<PathBuf>,
+    pub music: Option<PathBuf>,
     pub documents: Option<PathBuf>,
     pub pictures: Option<PathBuf>,
 }
@@ -145,8 +149,8 @@ pub fn image(image: Option<Image>, size: i32) -> Node<Msg> {
     }
 }
 
-pub fn fill(color: Color) -> Style {
-    Style::fill(color)
+pub fn fill(fill: impl Into<Fill>) -> Style {
+    Style::fill(fill)
 }
 
 /// Caja de tamaño fijo con cada hijo en su lugar.

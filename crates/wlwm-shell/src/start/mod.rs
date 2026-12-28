@@ -1,6 +1,7 @@
 //! Menú inicio. Cada diseño implementa [`StartMenuLayout`] y se registra por su nombre; la skin
 //! elige cuál usar.
 
+mod columns;
 mod common;
 mod finder;
 mod grid;
@@ -125,7 +126,11 @@ pub trait StartMenuLayout {
 
 type Build = fn(&Table) -> Result<Box<dyn StartMenuLayout>, toml::de::Error>;
 
-const LAYOUTS: &[(&str, Build)] = &[(tiles::NAME, tiles::build), (grid::NAME, grid::build)];
+const LAYOUTS: &[(&str, Build)] = &[
+    (tiles::NAME, tiles::build),
+    (grid::NAME, grid::build),
+    (columns::NAME, columns::build),
+];
 
 /// Diseño que pide la skin. El error nombra el campo.
 pub fn layout(start_menu: &wlwm_theme::StartMenu) -> Result<Box<dyn StartMenuLayout>, String> {

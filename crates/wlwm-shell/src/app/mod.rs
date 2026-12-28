@@ -140,7 +140,6 @@ struct App {
     /// Ventana con el foco, para notar cuando cambia.
     active: Option<u32>,
     clock: (String, String),
-    power: Vec<Power>,
 
     bars: Vec<Bar>,
     /// De atrás hacia adelante.
@@ -227,7 +226,10 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             images: Images::default(),
             user,
             recent: Vec::new(),
-            system: System::default(),
+            system: System {
+                power: vec![Power::SignOut],
+                ..System::default()
+            },
         },
         config,
         gtk: store_path
@@ -242,7 +244,6 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         order: Vec::new(),
         active: None,
         clock: Default::default(),
-        power: vec![Power::SignOut],
         bars: Vec::new(),
         popups: Vec::new(),
         floating: Vec::new(),
@@ -577,7 +578,7 @@ impl App {
             _ => gtk::Request::Apply(gtk::Look {
                 themes: skin.themes.clone(),
                 fonts: skin.fonts.clone(),
-                dark: self.config.appearance.mode == ColorMode::Dark,
+                dark: skin.mode == Mode::Dark,
             }),
         };
         if gtk.send(request).is_err() {
@@ -1045,7 +1046,7 @@ impl App {
         let texts = &self.model.texts.power;
         let lock = Item::new(&*texts.lock, Msg::Lock).symbol(Symbol::Lock);
         std::iter::once(lock)
-            .chain(self.power.iter().map(|power| {
+            .chain(self.model.system.power.iter().map(|power| {
                 let (label, symbol) = match power {
                     Power::SignOut => (&texts.sign_out, Symbol::SignOut),
                     Power::Suspend => (&texts.suspend, Symbol::Suspend),
@@ -1070,7 +1071,7 @@ impl App {
         let place = popup.panel.surface.scene().place_of(button);
         let (x, y) = popup.origin;
         let at = place.map_or((x, y), |rect| (x + rect.x as i32, y + rect.y as i32));
-        let alone = self.power.len() == 1;
+        let alone = self.model.system.power.len() == 1;
         let user = *button == Msg::UserMenu;
         let items = self
             .power_items()

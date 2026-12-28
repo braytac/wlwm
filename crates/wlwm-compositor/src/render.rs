@@ -336,8 +336,9 @@ impl View<'_> {
         let shape = state.shape(window);
         let floating = window::data(window).layout.get() == Layout::Floating;
         let radius = if floating { state.skin.radius.window } else { 0 };
+        let corners = (radius, state.skin.radius.window_square_bottom);
         let frame = frame_rect(Rect::new(loc - self.rect.loc, size), shape.trim);
-        let mut elements = self.contents(window, origin, frame, shape.trim, radius);
+        let mut elements = self.contents(window, origin, frame, shape.trim, corners);
         let hovered = match &state.hovered {
             Some((w, FramePart::Button(button))) if w == window => Some(*button),
             _ => None,
@@ -377,7 +378,7 @@ impl View<'_> {
         origin: Point<i32, Physical>,
         frame: Rect,
         trim: Trim,
-        radius: i32,
+        (radius, square_bottom): (i32, bool),
     ) -> Vec<Element> {
         let Some(surface) = window.toplevel().map(|toplevel| toplevel.wl_surface().clone()) else {
             return Vec::new();
@@ -397,7 +398,13 @@ impl View<'_> {
             frame.loc + Point::from((border, border)),
             (frame.size.w - 2 * border, frame.size.h - 2 * border).into(),
         );
-        let clip = Clip::new(inside, (radius - border).max(0), self.scale);
+        // El título, que va arriba, ya está recortado: con las esquinas de abajo rectas no hay más.
+        let radius = if square_bottom {
+            0
+        } else {
+            (radius - border).max(0)
+        };
+        let clip = Clip::new(inside, radius, self.scale);
         let tree: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
             render_elements_from_surface_tree(self.renderer, &surface, origin, scale, 1.0, Kind::Unspecified);
         for element in tree {
@@ -658,7 +665,7 @@ fn draw_title(fonts: &mut Fonts, skin: &Skin, look: &TitleLook) -> Option<Pictur
             skin.colors.overview_text
         };
         let (l, t, r, b) = (right + 11.0, 11.0, right + 20.0, 20.0);
-        canvas.lines(&[[l, t, r, b], [r, t, l, b]], color);
+        canvas.lines(&[[l, t, r, b], [r, t, l, b]], 1.0, color);
     }
     let label = Label::new(look.text.as_str(), skin.colors.overview_text);
     canvas.text(fonts, Area::new(left, 0.0, (right - left).max(0.0), tall), &label);

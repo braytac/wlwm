@@ -433,11 +433,11 @@ impl App {
             return;
         };
         let ctx = self.model.ctx();
-        let button = bar::places(width as i32, self.tasks.len(), &ctx, &self.config.taskbar).step;
-        let steps = (shift / f64::from(button)).round() as isize;
         let Some(from) = self.tasks.iter().position(|task| task.id == key) else {
             return;
         };
+        let places = bar::places(width as i32, &self.tasks, &ctx, &self.config.taskbar);
+        let steps = places.steps(from, shift as f32);
         let pinned = self.tasks.iter().filter(|task| task.pinned).count();
         if self.tasks[from].pinned {
             let pins = moved(&self.tasks[..pinned], from, steps);

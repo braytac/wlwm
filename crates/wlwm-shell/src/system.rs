@@ -7,6 +7,7 @@ use crate::{
         bluetooth::Bluetooth,
         network::Network,
         notify::Notice,
+        power::Power,
         tray::{Item, Status},
     },
 };
@@ -30,6 +31,8 @@ pub struct System {
     pub notices: Vec<Saved>,
     /// Llegó una desde la última vez que se miraron.
     pub unread: bool,
+    /// Formas de salir que permite el equipo.
+    pub power: Vec<Power>,
 }
 
 /// Distribuciones de teclado, con su nombre corto.

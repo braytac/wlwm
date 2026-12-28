@@ -1,15 +1,15 @@
 //! Barra de tareas.
 
 use wlwm_config::Taskbar as Config;
-use wlwm_theme::{Alignment, Color};
-use wlwm_ui::Node;
+use wlwm_theme::{Alignment, Fill};
+use wlwm_ui::{Align, Label, Node, Style};
 
 use crate::{
     flyout::Kind,
     images::Symbol,
     tasks::Task,
     tray,
-    view::{Ctx, Msg, area, fill},
+    view::{Ctx, Msg, area, fill, text},
 };
 
 /// Un botón no se achica más que esto a cada lado de su ícono.
@@ -27,40 +27,96 @@ pub struct State<'a> {
     pub dragged: Option<(&'a str, f32)>,
 }
 
+/// Entre el borde de un botón con título, su ícono y su texto.
+const LABEL_MARGIN: f32 = 7.0;
+
 /// Lugar de los botones de programas.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Places {
+    /// Dónde empieza el botón inicio.
+    pub start: f32,
     /// Dónde empieza el primero.
     pub first: f32,
-    pub width: f32,
-    /// Del comienzo de uno al del siguiente.
-    pub step: f32,
+    /// Ancho de cada uno. Los que llevan título son más anchos que un anclado cerrado.
+    pub widths: Vec<f32>,
+    pub gap: f32,
 }
 
-/// Reparte `count` botones de programas en una barra de `width`.
-pub fn places(width: i32, count: usize, ctx: &Ctx, config: &Config) -> Places {
+impl Places {
+    /// Dónde empieza cada botón.
+    pub fn lefts(&self) -> impl Iterator<Item = f32> {
+        self.widths.iter().scan(self.first, |next, width| {
+            let left = *next;
+            *next += width + self.gap;
+            Some(left)
+        })
+    }
+
+    /// Cuántos lugares se corre el botón `from` si se lo arrastra `shift`.
+    pub fn steps(&self, from: usize, shift: f32) -> isize {
+        let Some(left) = self.lefts().nth(from) else {
+            return 0;
+        };
+        let own = self.widths[from];
+        let center = left + shift + own / 2.0;
+        // Pasa a otro cuando su centro cruza el del vecino.
+        let others = self.lefts().zip(&self.widths).enumerate();
+        let before = others.filter(|(index, (left, width))| *index != from && left + *width / 2.0 < center);
+        before.count() as isize - from as isize
+    }
+}
+
+/// Botones del sistema que muestra la skin, además del de inicio.
+fn extra_buttons(config: &Config, ctx: &Ctx) -> impl Iterator<Item = (Symbol, Msg)> {
+    let shown = ctx.skin.taskbar.extra_buttons;
+    [
+        (config.search, Symbol::Search, Msg::Search),
+        (config.task_view, Symbol::TaskView, Msg::TaskView),
+    ]
+    .into_iter()
+    .filter_map(move |(wanted, symbol, msg)| (wanted && shown).then_some((symbol, msg)))
+}
+
+/// Reparte los botones de `tasks` en una barra de `width`.
+pub fn places(width: i32, tasks: &[Task], ctx: &Ctx, config: &Config) -> Places {
     let metrics = &ctx.skin.taskbar;
-    let fixed = 1 + i32::from(config.search) + i32::from(config.task_view);
-    let buttons = fixed * metrics.button_width + metrics.task_margin;
+    let start = metrics.start.map_or(metrics.button_width, |start| start.width);
+    let extra = extra_buttons(config, ctx).count() as i32;
+    let buttons = start + extra * metrics.button_width + metrics.task_margin;
     let before = metrics.margin + buttons;
     let after = tray::width(ctx) + metrics.show_desktop_width;
     let room = (width - before - after).max(0);
     let least = metrics.icon_size + 2 * LEAST_MARGIN;
-    let button = match i32::try_from(count) {
-        Ok(count) if count > 0 => {
-            (room / count - metrics.task_gap).clamp(least, metrics.button_width.max(least))
-        }
-        _ => metrics.button_width,
+    let wide = |task: &Task| metrics.label_width > 0 && !task.windows.is_empty();
+    // Primero se achican los que llevan título.
+    let count = tasks.len() as i32;
+    let wides = tasks.iter().filter(|task| wide(task)).count() as i32;
+    let fit = |room: i32, count: i32, most: i32| match count {
+        0 => most,
+        count => (room / count - metrics.task_gap).clamp(least, most.max(least)),
     };
-    let used = buttons + (button + metrics.task_gap) * count as i32;
+    let small = fit(room, count, metrics.button_width);
+    let narrow = (count - wides) * (small + metrics.task_gap);
+    let large = fit(
+        room - narrow,
+        wides,
+        metrics.label_width.max(metrics.button_width),
+    )
+    .max(small);
+    let widths: Vec<i32> = tasks
+        .iter()
+        .map(|task| if wide(task) { large } else { small })
+        .collect();
+    let used = buttons + widths.iter().map(|width| width + metrics.task_gap).sum::<i32>();
     let left = match metrics.alignment {
         Alignment::Left => metrics.margin,
         Alignment::Center => ((width - used) / 2).clamp(0, (width - after - used).max(0)),
     };
     Places {
+        start: left as f32,
         first: (left + buttons) as f32,
-        width: button as f32,
-        step: (button + metrics.task_gap) as f32,
+        widths: widths.into_iter().map(|width| width as f32).collect(),
+        gap: metrics.task_gap as f32,
     }
 }
 
@@ -68,7 +124,7 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     let metrics = ctx.skin.taskbar;
     let colors = ctx.skin.colors;
     let (height, side) = (metrics.height as f32, metrics.button_width as f32);
-    let places = places(width, state.tasks.len(), ctx, state.config);
+    let places = places(width, state.tasks, ctx, state.config);
     let parts = tray::parts(ctx);
     let used: i32 = parts.iter().map(|part| part.width).sum();
     let limit = (width - used - metrics.show_desktop_width) as f32;
@@ -78,36 +134,24 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
         let line = Node::space(width as f32, 1.0).style(fill(colors.taskbar_border));
         children.push(((0.0, 0.0), line));
     }
-    let mut system = vec![(Symbol::Start, Msg::ToggleStart, state.start_open)];
-    if state.config.search {
-        system.push((Symbol::Search, Msg::Search, false));
-    }
-    if state.config.task_view {
-        system.push((Symbol::TaskView, Msg::TaskView, false));
-    }
-    let mut x = places.first - metrics.task_margin as f32 - side * system.len() as f32;
-    for (symbol, msg, open) in system {
-        let color = match symbol {
-            Symbol::Start => colors.taskbar_start,
-            _ => colors.taskbar_text,
-        };
-        let icon = ctx.symbol(symbol, metrics.symbol_size, color);
-        let size = metrics.symbol_size as f32;
-        let parts = vec![(((side - size) / 2.0, (height - size) / 2.0), icon)];
-        let lit = open.then_some(colors.taskbar_button_open);
-        children.push(((x, 0.0), button(parts, side, lit, ctx).on(msg)));
+    let mut x = places.start;
+    children.push(((x, 0.0), start_button(state.start_open, ctx)));
+    x += metrics.start.map_or(side, |start| start.width as f32);
+    let extra: Vec<_> = extra_buttons(state.config, ctx).collect();
+    for (symbol, msg) in extra {
+        let parts = vec![centered(symbol, side, ctx)];
+        children.push(((x, 0.0), button(parts, side, Lit::No, ctx).on(msg)));
         x += side;
     }
 
     let mut dragged = None;
-    for (index, task) in state.tasks.iter().enumerate() {
-        let x = places.first + places.step * index as f32;
-        if x + places.width > limit {
+    for ((task, x), width) in state.tasks.iter().zip(places.lefts()).zip(&places.widths) {
+        if x + width > limit {
             break;
         }
         // Con el menú abierto, ninguna ventana se muestra en uso.
         let active = task.active() && !state.start_open;
-        let node = task_button(task, active, places.width, ctx);
+        let node = task_button(task, active, *width, ctx);
         match state.dragged {
             Some((key, shift)) if key == task.id => dragged = Some(((x + shift, 0.0), node)),
             _ => children.push(((x, 0.0), node)),
@@ -117,6 +161,13 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     children.extend(dragged);
 
     let mut x = limit;
+    let fills = ctx.skin.fills;
+    if !fills.tray_background.is_clear() {
+        let back = Node::space(width as f32 - x, height).style(fill(fills.tray_background));
+        children.push(((x, 0.0), back));
+        let line = Node::space(1.0, height).style(fill(colors.tray_border));
+        children.push(((x, 0.0), line));
+    }
     for part in &parts {
         children.push(((x, 0.0), tray::view(part, state.clock, state.open, ctx)));
         x += part.width as f32;
@@ -127,9 +178,72 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
     let desktop = area(corner, height, vec![((0.0, 0.0), edge)])
         .hover(fill(colors.taskbar_button_hover))
         .on(Msg::ShowDesktop);
-    children.push(((width as f32 - corner, 0.0), desktop));
+    if corner > 0.0 {
+        children.push(((width as f32 - corner, 0.0), desktop));
+    }
 
-    area(width as f32, height, children).style(fill(colors.taskbar_background))
+    area(width as f32, height, children).style(fill(fills.taskbar_background))
+}
+
+fn centered(symbol: Symbol, side: f32, ctx: &mut Ctx) -> ((f32, f32), Node<Msg>) {
+    let (metrics, colors) = (ctx.skin.taskbar, ctx.skin.colors);
+    let color = match symbol {
+        Symbol::Start => colors.taskbar_start,
+        _ => colors.taskbar_text,
+    };
+    let size = metrics.symbol_size as f32;
+    let place = ((side - size) / 2.0, (metrics.height as f32 - size) / 2.0);
+    (place, ctx.symbol(symbol, metrics.symbol_size, color))
+}
+
+fn start_button(open: bool, ctx: &mut Ctx) -> Node<Msg> {
+    let (metrics, colors, fills) = (ctx.skin.taskbar, ctx.skin.colors, ctx.skin.fills);
+    let Some(own) = metrics.start else {
+        let width = metrics.button_width as f32;
+        let parts = vec![centered(Symbol::Start, width, ctx)];
+        let lit = if open {
+            Lit::Fill(colors.taskbar_button_open.into())
+        } else {
+            Lit::No
+        };
+        return button(parts, width, lit, ctx).on(Msg::ToggleStart);
+    };
+    let (width, height) = (own.width as f32, metrics.height as f32);
+    let [left, top, wide, tall] = own.shape.map(|value| value as f32);
+    let style = |fill| Style::fill(fill).radius(own.radius);
+    let back = Node::space(wide, tall);
+    let back = if open {
+        back.style(style(fills.start_button_open))
+    } else {
+        back.style(style(fills.start_button))
+            .hover(style(fills.start_button_hover))
+    };
+    let size = metrics.symbol_size as f32;
+    let icon = ctx.symbol(Symbol::Start, metrics.symbol_size, colors.taskbar_start);
+    let middle = top + (tall - size) / 2.0;
+    let mut parts = vec![((left, top), back), ((own.icon_left as f32, middle), icon)];
+    if own.text_size > 0 {
+        let label = Label::new(ctx.texts.start.button.as_str(), colors.taskbar_start)
+            .size(own.text_size)
+            .bold()
+            .italic()
+            .shadow(colors.window_title_shadow);
+        let left = own.text_left as f32;
+        parts.push(((left, 0.0), text(label, width - left, height)));
+    }
+    area(width, height, parts).on(Msg::ToggleStart)
+}
+
+/// Título de la ventana, o cuántas hay y de qué programa.
+fn task_label(task: &Task, ctx: &Ctx) -> String {
+    match task.windows.as_slice() {
+        [only] => only.title.clone(),
+        many => {
+            let entry = ctx.catalog.apps.get(&task.key);
+            let name = entry.map_or(task.key.as_str(), |entry| entry.name.as_str());
+            format!("{} {name}", many.len())
+        }
+    }
 }
 
 fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg> {
@@ -137,9 +251,19 @@ fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg
     let colors = ctx.skin.colors;
     let (height, size) = (metrics.height as f32, metrics.icon_size as f32);
     let icon = ctx.app_icon(task.known.then_some(&task.key), metrics.icon_size);
-    let mut children = vec![(((width - size) / 2.0, (height - size) / 2.0), icon)];
+    let middle = (height - size) / 2.0;
+    let labeled = metrics.label_width > 0 && !task.windows.is_empty() && width > size + 5.0 * LABEL_MARGIN;
+    let mut children = Vec::new();
+    if labeled {
+        let left = 2.0 * LABEL_MARGIN + size;
+        children.push(((LABEL_MARGIN, middle), icon));
+        let label = Label::new(task_label(task, ctx), colors.taskbar_text).align(Align::Start);
+        children.push(((left, 0.0), text(label, width - left - LABEL_MARGIN, height)));
+    } else {
+        children.push((((width - size) / 2.0, middle), icon));
+    }
 
-    if !task.windows.is_empty() {
+    if !task.windows.is_empty() && metrics.indicator.height > 0 {
         let mark = metrics.indicator;
         let length = if active {
             mark.active_width
@@ -170,21 +294,48 @@ fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg
             piece(left, length);
         }
     }
-    let lit = active.then_some(colors.taskbar_button_active);
+    let fills = ctx.skin.fills;
+    let lit = if active {
+        Lit::Fill(fills.taskbar_button_active)
+    } else if task.windows.is_empty() {
+        Lit::No
+    } else {
+        Lit::Open(fills.taskbar_button)
+    };
     button(children, width, lit, ctx).on(Msg::Task(task.id.clone()))
 }
 
-/// Botón de todo el alto de la barra, con el fondo del tamaño que pide la skin. `lit` es el
-/// color del que está en uso.
-fn button(parts: Vec<((f32, f32), Node<Msg>)>, width: f32, lit: Option<Color>, ctx: &Ctx) -> Node<Msg> {
+/// Fondo de un botón.
+enum Lit {
+    /// Solo con el puntero encima.
+    No,
+    /// Siempre, y otro con el puntero encima.
+    Open(Fill),
+    /// Siempre el mismo.
+    Fill(Fill),
+}
+
+/// Botón de todo el alto de la barra, con el fondo del tamaño que pide la skin.
+fn button(parts: Vec<((f32, f32), Node<Msg>)>, width: f32, lit: Lit, ctx: &Ctx) -> Node<Msg> {
     let metrics = ctx.skin.taskbar;
     let height = metrics.height as f32;
     let (x, y) = (metrics.button_inset.0 as f32, metrics.button_inset.1 as f32);
     let back = Node::space((width - 2.0 * x).max(0.0), (height - 2.0 * y).max(0.0));
-    let style = |color| fill(color).radius(ctx.skin.radius.control);
+    let edge = ctx.skin.colors.taskbar_button_border;
+    let style = |fill: Fill| {
+        let style = Style::fill(fill).radius(ctx.skin.radius.control);
+        if edge.a > 0 {
+            style.border(1.0, edge)
+        } else {
+            style
+        }
+    };
+    let hover = style(ctx.skin.fills.taskbar_button_hover);
     let back = match lit {
-        Some(color) => back.style(style(color)),
-        None => back.hover(style(ctx.skin.colors.taskbar_button_hover)),
+        Lit::Fill(fill) => back.style(style(fill)),
+        Lit::Open(fill) if fill.is_clear() && edge.a == 0 => back.hover(hover),
+        Lit::Open(fill) => back.style(style(fill)).hover(hover),
+        Lit::No => back.hover(hover),
     };
     let children = std::iter::once(((x, y), back)).chain(parts).collect();
     area(width, height, children)

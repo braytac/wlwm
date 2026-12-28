@@ -91,7 +91,7 @@ impl App {
     pub fn system_changed(&mut self, update: Update) {
         let system = &mut self.model.system;
         match update {
-            Update::Power(power) => self.power = power,
+            Update::Power(power) => self.model.system.power = power,
             Update::Network(network) => system.network = network,
             Update::Bluetooth(bluetooth) => system.bluetooth = bluetooth,
             Update::Battery(battery) => {

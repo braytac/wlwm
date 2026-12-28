@@ -19,4 +19,4 @@ pub use draw::{Align, Canvas, Fonts, Image, Label, Region};
 pub use node::{Border, Length, Node, Rect, Scene, Style};
 #[cfg(feature = "client")]
 pub use surface::{Globals, ScaleData, ScaleHandler, Silent, Surface};
-pub use wlwm_theme::Color;
+pub use wlwm_theme::{Color, Fill};
