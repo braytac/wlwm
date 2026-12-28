@@ -39,7 +39,8 @@ texts! {
         title, recent, best, apps, app, nothing, hint, documents, pictures, power, group_name,
         pinned, all, back, recommended, more, new, no_recommended,
     }
-    power: Power { sign_out, suspend, shut_down, restart }
+    power: Power { lock, sign_out, suspend, shut_down, restart }
+    leave: Leave { open, more, sign_out, restart, shut_down, cancel }
     menu: Menu {
         open, pin_start, unpin_start, pin_taskbar, unpin_taskbar, open_location, move_front, close,
         close_all, small, medium, wide, terminal, files, search, run, desktop,

@@ -27,7 +27,7 @@ pub struct Power {
 }
 
 /// Los tiempos que se ofrecen, con el que está guardado aunque no sea uno de ellos.
-fn times(now: u16) -> Vec<u16> {
+pub fn times(now: u16) -> Vec<u16> {
     let mut times = TIMES.to_vec();
     if !times.contains(&now) {
         let at = times.iter().position(|time| *time > now || *time == 0);
@@ -36,7 +36,7 @@ fn times(now: u16) -> Vec<u16> {
     times
 }
 
-fn time_name(minutes: u16, cx: &Cx) -> String {
+pub fn time_name(minutes: u16, cx: &Cx) -> String {
     match minutes {
         0 => cx.t("power.never").to_owned(),
         1 => cx.t("power.one_minute").to_owned(),

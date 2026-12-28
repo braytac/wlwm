@@ -25,10 +25,19 @@ new = "Agregada recientemente"
 no_recommended = "Los archivos que uses y los programas que instales van a aparecer acá."
 
 [power]
+lock = "Bloquear"
 sign_out = "Cerrar sesión"
 suspend = "Suspender"
 shut_down = "Apagar"
 restart = "Reiniciar"
+
+[leave]
+open = "Estos programas siguen abiertos:"
+more = "y {} más"
+sign_out = "Cerrar sesión igual"
+restart = "Reiniciar igual"
+shut_down = "Apagar igual"
+cancel = "Cancelar"
 
 [menu]
 open = "Abrir"

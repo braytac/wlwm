@@ -25,10 +25,19 @@ new = "Recently added"
 no_recommended = "Files you use and apps you install will show up here."
 
 [power]
+lock = "Lock"
 sign_out = "Sign out"
 suspend = "Sleep"
 shut_down = "Shut down"
 restart = "Restart"
+
+[leave]
+open = "These programs are still open:"
+more = "and {} more"
+sign_out = "Sign out anyway"
+restart = "Restart anyway"
+shut_down = "Shut down anyway"
+cancel = "Cancel"
 
 [menu]
 open = "Open"

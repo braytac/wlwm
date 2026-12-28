@@ -4,6 +4,7 @@ mod energy;
 mod floating;
 mod handlers;
 mod hover;
+mod leave;
 mod panels;
 mod system;
 mod tray;
@@ -47,6 +48,7 @@ use self::{
     energy::{Energy, IdleData},
     handlers::{Input, Previews},
     hover::Hovering,
+    leave::Leaving,
     panels::{Bar, Content, Popup},
     system::Waiting,
     tray::TrayMenu,
@@ -154,6 +156,7 @@ struct App {
     /// Hilo que cambia el aspecto de los programas GTK.
     gtk: Option<Sender<gtk::Request>>,
     hovering: Hovering,
+    leaving: Leaving,
 }
 
 pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
@@ -247,6 +250,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         warnings: 0,
         start,
         hovering: Hovering::default(),
+        leaving: Leaving::default(),
     };
     receive(&handle, receiver, |app, response| app.respond(response))?;
     receive(&handle, bus_receiver, App::system_changed)?;
@@ -643,6 +647,7 @@ impl App {
     }
 
     fn refresh_tasks(&mut self) {
+        self.refresh_leaving();
         let windows = self.toplevels.windows();
         let catalog = &self.model.catalog;
         // Lo desinstalado sigue anclado, por si vuelve, pero no se muestra.
@@ -721,13 +726,13 @@ impl App {
                 self.close_popups();
             }
             Msg::PowerMenu | Msg::UserMenu => self.open_power_menu(&msg),
-            Msg::Power(power) => {
+            Msg::Power(power) => self.leave(power),
+            Msg::Lock => {
                 self.close_popups();
-                match power {
-                    Power::SignOut => self.tell(&IpcRequest::Quit),
-                    power => self.bus.ask(bus::Request::Power(power)),
-                }
+                self.tell(&IpcRequest::Lock);
             }
+            Msg::Leave(true) => self.leave_now(),
+            Msg::Leave(false) => self.stay(),
             Msg::RunDialog => {
                 if let Some(output) = self.current_output() {
                     self.open_run(&output);
@@ -1017,9 +1022,9 @@ impl App {
 
     fn power_items(&self) -> Vec<Item> {
         let texts = &self.model.texts.power;
-        self.power
-            .iter()
-            .map(|power| {
+        let lock = Item::new(&*texts.lock, Msg::Lock).symbol(Symbol::Lock);
+        std::iter::once(lock)
+            .chain(self.power.iter().map(|power| {
                 let (label, symbol) = match power {
                     Power::SignOut => (&texts.sign_out, Symbol::SignOut),
                     Power::Suspend => (&texts.suspend, Symbol::Suspend),
@@ -1027,11 +1032,11 @@ impl App {
                     Power::Restart => (&texts.restart, Symbol::Restart),
                 };
                 Item::new(&**label, Msg::Power(*power)).symbol(symbol)
-            })
+            }))
             .collect()
     }
 
-    /// Como en Windows, cerrar sesión va en el menú del usuario y el resto en el de energía.
+    /// Como en Windows, bloquear y cerrar sesión van en el menú del usuario y el resto en el de energía.
     fn open_power_menu(&mut self, button: &Msg) {
         let Some(popup) = self
             .popups
@@ -1049,7 +1054,7 @@ impl App {
         let items = self
             .power_items()
             .into_iter()
-            .filter(|item| alone || (item.msg == Msg::Power(Power::SignOut)) == user)
+            .filter(|item| alone || matches!(item.msg, Msg::Lock | Msg::Power(Power::SignOut)) == user)
             .collect();
         self.open_menu(Menu::new(items), &output, at, true);
     }

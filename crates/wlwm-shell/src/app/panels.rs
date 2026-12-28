@@ -14,10 +14,10 @@ use wlwm_protocols::preview::client::wlwm_preview_v1::WlwmPreviewV1;
 use wlwm_theme::{Alignment, Color};
 use wlwm_ui::{Border, Node, Scene, Surface};
 
-use super::{App, floating::Until, wanted};
+use super::{App, floating::Until, leave, wanted};
 use crate::{
     bar,
-    bus::tray::Icon,
+    bus::{power::Power, tray::Icon},
     flyout::{Flyout, Kind, Page, Slider},
     menu::Menu,
     preview::Hover,
@@ -55,6 +55,8 @@ pub enum Content {
     Toast(u32, Until),
     /// Volumen o brillo.
     Display(Slider, Instant),
+    /// Quedan ventanas abiertas al cerrar sesión.
+    Leaving(Power),
     /// Ícono que se está arrastrando.
     Drag(Icon),
 }
@@ -542,7 +544,9 @@ impl App {
                 Content::Menu(menu) => menu.view(menus, size, &mut ctx),
                 Content::Hover(hover) => hover.view(size, room.0, &mut ctx),
                 Content::Flyout(flyout) => flyout.view(size, &mut ctx, &mut self.fonts),
-                Content::Toast(..) | Content::Display(..) | Content::Drag(_) => continue,
+                Content::Toast(..) | Content::Display(..) | Content::Leaving(_) | Content::Drag(_) => {
+                    continue;
+                }
             };
             let popup = &mut self.popups[index];
             popup.panel.dirty = false;
@@ -582,6 +586,10 @@ impl App {
                 Content::Display(slider, _) => {
                     let display = self.display(*slider);
                     display.map(|display| display.view(&mut self.model.ctx()))
+                }
+                Content::Leaving(power) => {
+                    let titles = self.toplevels.titles();
+                    Some(leave::view(*power, &titles, &mut self.model.ctx()))
                 }
                 Content::Drag(icon) => {
                     let side = popup.size.0;

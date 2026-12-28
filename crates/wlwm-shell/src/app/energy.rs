@@ -1,4 +1,4 @@
-//! Apagar las pantallas y suspender tras un rato sin uso, y qué hacen el botón y la tapa.
+//! Protector, apagar las pantallas y suspender tras un rato sin uso, y qué hacen el botón y la tapa.
 
 use smithay_client_toolkit::{
     dispatch2::Dispatch2,
@@ -10,7 +10,7 @@ use smithay_client_toolkit::{
         },
     },
 };
-use wlwm_config::{Power as Settings, PowerAction};
+use wlwm_config::{Lock, Power as Settings, PowerAction, Saver};
 use wlwm_ipc::Request;
 
 use super::App;
@@ -19,6 +19,7 @@ use crate::bus::{self, battery::State, power::Power};
 /// Lo que se hace cuando nadie usa el equipo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Idle {
+    Saver,
     ScreensOff,
     Suspend,
 }
@@ -31,17 +32,26 @@ pub struct Energy {
     notifier: Option<ExtIdleNotifierV1>,
     waiting: Vec<ExtIdleNotificationV1>,
     /// Minutos de cada espera.
-    times: (u16, u16),
+    times: Option<Times>,
     /// Lo que se le pidió a logind que no atienda.
     held: Vec<&'static str>,
 }
 
-fn times(settings: &Settings, on_battery: bool) -> (u16, u16) {
-    if on_battery {
+/// Minutos sin uso hasta cada cosa; cero es nunca.
+type Times = [(Idle, u16); 3];
+
+fn times(settings: &Settings, lock: &Lock, on_battery: bool) -> Times {
+    let (screens, suspend) = if on_battery {
         (settings.screen_off_battery, settings.suspend_battery)
     } else {
         (settings.screen_off, settings.suspend)
-    }
+    };
+    let saver = if lock.saver == Saver::None { 0 } else { lock.wait };
+    [
+        (Idle::Saver, saver),
+        (Idle::ScreensOff, screens),
+        (Idle::Suspend, suspend),
+    ]
 }
 
 fn held(settings: &Settings) -> Vec<&'static str> {
@@ -72,19 +82,19 @@ impl App {
         }
         let battery = self.model.system.battery.as_ref();
         let on_battery = battery.is_some_and(|battery| battery.state == State::Discharging);
-        let times = times(&self.config.power, on_battery);
+        let times = times(&self.config.power, &self.config.lock, on_battery);
         let (Some(notifier), Some(seat)) = (&self.energy.notifier, self.seats.seats().next()) else {
             return;
         };
-        if times == self.energy.times {
+        if self.energy.times == Some(times) {
             return;
         }
-        self.energy.times = times;
+        self.energy.times = Some(times);
         self.energy
             .waiting
             .drain(..)
             .for_each(|waiting| waiting.destroy());
-        for (minutes, idle) in [(times.0, Idle::ScreensOff), (times.1, Idle::Suspend)] {
+        for (idle, minutes) in times {
             if minutes > 0 {
                 let time = u32::from(minutes) * 60_000;
                 let data = IdleData(Some(idle));
@@ -144,6 +154,7 @@ impl Dispatch2<ExtIdleNotificationV1, App> for IdleData {
         _: &QueueHandle<App>,
     ) {
         match (event, self.0) {
+            (Event::Idled, Some(Idle::Saver)) => app.tell(&Request::Saver),
             (Event::Idled, Some(Idle::ScreensOff)) => app.tell(&Request::ScreensOff),
             (Event::Idled, Some(Idle::Suspend)) => app.bus.ask(bus::Request::Power(Power::Suspend)),
             _ => {}
@@ -161,7 +172,16 @@ mod tests {
         assert!(held(&settings).is_empty());
         settings.lid = PowerAction::Nothing;
         assert_eq!(held(&settings), ["handle-lid-switch"]);
-        assert_eq!(times(&settings, false), (15, 0));
-        assert_eq!(times(&settings, true), (5, 20));
+    }
+
+    #[test]
+    fn the_saver_waits_only_if_there_is_one() {
+        let minutes = |lock: &Lock, on_battery| {
+            times(&Settings::default(), lock, on_battery).map(|(_, minutes)| minutes)
+        };
+        let mut lock = Lock::default();
+        assert_eq!(minutes(&lock, false), [0, 15, 0]);
+        lock.saver = Saver::Clock;
+        assert_eq!(minutes(&lock, true), [10, 5, 20]);
     }
 }

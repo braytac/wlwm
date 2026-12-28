@@ -110,6 +110,17 @@ fn super_alone_opens_the_start_menu() {
 }
 
 #[test]
+fn an_order_counts_even_if_its_sender_leaves() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    let mut hurried = Shell::new(&server);
+    let order = encode(&Request::NotOpened("x".into())).unwrap();
+    hurried.stream.write_all(&order).unwrap();
+    drop(hurried);
+    assert_eq!(shell.next(), [Event::NotOpened("x".into())]);
+}
+
+#[test]
 fn a_bad_program_does_not_affect_the_others() {
     let server = Server::start();
     let mut good = Shell::subscribed(&server);

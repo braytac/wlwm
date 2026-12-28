@@ -47,6 +47,9 @@ pub enum Msg {
     PowerMenu,
     UserMenu,
     Power(Power),
+    Lock,
+    /// Respuesta si quedan ventanas al cerrar sesión: seguir igual o cancelar.
+    Leave(bool),
     RunDialog,
     RunAccept,
     CloseRun,
