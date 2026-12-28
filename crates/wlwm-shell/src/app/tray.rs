@@ -1,6 +1,7 @@
 //! Íconos de otros programas: clics, menús y dónde van.
 
 use smithay_client_toolkit::reexports::client::protocol::wl_output::WlOutput;
+use wlwm_ipc::{Relay, TrayIcon};
 
 use super::{
     App,
@@ -251,6 +252,34 @@ impl App {
             self.open_flyout(Kind::Hidden, Page::Main, output);
         }
         self.show_drag(icon, output);
+    }
+
+    /// Pedidos del panel de control.
+    pub fn relayed(&mut self, relay: Relay) {
+        match relay {
+            Relay::AskTray => {}
+            Relay::ShowTray { id, shown } => self.edit_store(|store| {
+                store.tray_shown.retain(|other| *other != id);
+                if shown {
+                    store.tray_shown.push(id);
+                }
+            }),
+            // Es lo que contesta la barra.
+            Relay::Tray(_) => return,
+        }
+        let shown = &self.model.store.tray_shown;
+        let mut icons: Vec<TrayIcon> = Vec::new();
+        for item in &self.model.system.tray {
+            if icons.iter().all(|icon| icon.id != item.id) {
+                icons.push(TrayIcon {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    shown: shown.contains(&item.id),
+                });
+            }
+        }
+        self.tell(&wlwm_ipc::Request::Relay(Relay::Tray(icons)));
+        self.redraw_bars();
     }
 
     /// Suelta un ícono en `at`, en la pantalla de `output`.

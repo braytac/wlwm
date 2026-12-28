@@ -15,7 +15,7 @@ use crate::{
     field::Field,
     images::Symbol,
     store::TileSize,
-    view::{Ctx, Msg, area, editable, fill, text},
+    view::{CONTROL_PANEL, Ctx, Msg, area, editable, fill, text},
 };
 
 pub const NAME: &str = "tiles";
@@ -793,6 +793,13 @@ fn rail_items(ctx: &Ctx) -> Vec<(Symbol, String, Msg)> {
         if let Some(folder) = folder {
             items.push((symbol, label.clone(), Msg::OpenFolder(folder.clone())));
         }
+    }
+    if let Some(entry) = ctx.catalog.apps.get(CONTROL_PANEL) {
+        let open = Msg::Launch {
+            app: CONTROL_PANEL.into(),
+            action: None,
+        };
+        items.push((Symbol::Gear, entry.name.clone(), open));
     }
     items.push((Symbol::Power, texts.power.clone(), Msg::PowerMenu));
     items

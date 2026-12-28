@@ -50,6 +50,8 @@ pub enum Request {
     EndTrial { keep: bool },
     /// Apagar las pantallas hasta que se use el teclado o el mouse.
     ScreensOff,
+    /// Un recado para la barra o de ella: les llega a todos los que escuchan.
+    Relay(Relay),
     /// Terminar wlwm.
     Quit,
 }
@@ -73,6 +75,7 @@ pub enum Event {
         active: usize,
     },
     Outputs(Vec<Output>),
+    Relay(Relay),
     /// No se pudo abrir algo.
     NotOpened(String),
     /// El pedido no se entendió.
@@ -99,6 +102,27 @@ pub enum Command {
     BrightnessDown,
     PowerButton,
     LidClosed,
+}
+
+/// Lo que la barra y el panel de control se dicen por medio del compositor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Relay {
+    /// Pide los íconos de sistema. Se contesta con `Tray`.
+    AskTray,
+    Tray(Vec<TrayIcon>),
+    /// Deja un ícono siempre a la vista, o lo manda con los ocultos.
+    ShowTray {
+        id: String,
+        shown: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrayIcon {
+    pub id: String,
+    pub title: String,
+    pub shown: bool,
 }
 
 /// Segundos que dura una prueba de monitores.

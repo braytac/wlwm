@@ -2,10 +2,12 @@
 //!
 //! El sonido va por el protocolo de PulseAudio y lo demás por D-Bus.
 
+pub mod account;
 pub mod audio;
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
+pub mod clock;
 pub mod network;
 pub mod power;
 

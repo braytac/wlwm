@@ -3254,6 +3254,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wlwm-control"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "serde",
+ "smithay-client-toolkit",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "wlwm-config",
+ "wlwm-ipc",
+ "wlwm-system",
+ "wlwm-theme",
+ "wlwm-ui",
+ "wlwm-xdg",
+ "zbus",
+ "zruntime",
+]
+
+[[package]]
 name = "wlwm-desktop"
 version = "0.1.0"
 dependencies = [

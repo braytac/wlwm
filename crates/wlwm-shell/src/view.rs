@@ -93,6 +93,9 @@ pub struct User {
     pub pictures: Option<PathBuf>,
 }
 
+/// Archivo `.desktop` del panel de control de wlwm.
+pub const CONTROL_PANEL: &str = "wlwm-control.desktop";
+
 /// Lo que necesita una parte de la interfaz para dibujarse.
 pub struct Ctx<'a> {
     pub skin: &'a Skin,

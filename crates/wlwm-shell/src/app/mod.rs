@@ -66,7 +66,7 @@ use crate::{
     system::{Keyboard, System},
     tasks::{self, Click, Task},
     toplevels::Toplevels,
-    view::{Ctx, Msg, User},
+    view::{CONTROL_PANEL, Ctx, Msg, User},
     worker::{self, Request, Response, Start, Worker},
 };
 
@@ -442,6 +442,7 @@ impl App {
                 return self.redraw_bars();
             }
             Event::Outputs(_) => return,
+            Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
@@ -905,6 +906,16 @@ impl App {
                 }
                 Some(items)
             }
+            Msg::Nothing if on_bar => {
+                let mut items = vec![Item::new(&*texts.desktop, Msg::ShowDesktop)];
+                let settings = Msg::Launch {
+                    app: CONTROL_PANEL.into(),
+                    action: Some("taskbar".into()),
+                };
+                let mut actions = self.action_items(CONTROL_PANEL).into_iter();
+                items.extend(actions.find(|item| item.msg == settings).map(Item::separated));
+                Some(items)
+            }
             Msg::TrayIcon(key) => return self.open_tray_menu(key),
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
@@ -982,6 +993,13 @@ impl App {
         let mut items = vec![Item::new(&*texts.menu.terminal, Msg::Terminal)];
         if let Some(home) = std::env::home_dir() {
             items.push(Item::new(&*texts.menu.files, Msg::OpenFolder(home)));
+        }
+        if let Some(entry) = self.model.catalog.apps.get(CONTROL_PANEL) {
+            let open = Msg::Launch {
+                app: CONTROL_PANEL.into(),
+                action: None,
+            };
+            items.push(Item::new(&*entry.name, open));
         }
         items.push(Item::new(&*texts.menu.search, Msg::Search).separated());
         items.push(Item::new(&*texts.menu.run, Msg::RunDialog));

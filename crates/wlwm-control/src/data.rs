@@ -1,0 +1,230 @@
+//! Lo que muestran los applets y no está en la configuración. Lo juntan otros hilos.
+
+use std::{ffi::OsString, path::PathBuf};
+
+use jiff::tz::TimeZone;
+use wlwm_ipc::{Output, TrayIcon};
+use wlwm_system::{account::Account, audio::Audio, battery::Battery, clock::Clock, network::Network};
+use wlwm_theme::{Installed, Skin};
+use wlwm_ui::Image;
+
+/// Algo que se pidió.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Found<T> {
+    #[default]
+    Unasked,
+    Waiting,
+    /// El servicio no está o no contestó a tiempo.
+    Missing,
+    Ready(T),
+}
+
+impl<T> Found<T> {
+    pub fn ready(&self) -> Option<&T> {
+        match self {
+            Self::Ready(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn from_option(value: Option<T>) -> Self {
+        value.map_or(Self::Missing, Self::Ready)
+    }
+}
+
+/// Lo que se pide la primera vez que hace falta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Need {
+    Audio,
+    Network,
+    Battery,
+    Clock,
+    Account,
+    Outputs,
+    Tray,
+    Skins,
+    Programs,
+    Wallpapers,
+    Layouts,
+    Machine,
+    Startup,
+    Zones,
+}
+
+/// Un programa instalado.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Program {
+    pub id: String,
+    pub name: String,
+    pub comment: String,
+    pub icon: String,
+    /// Aparece en el menú inicio.
+    pub shown: bool,
+    pub roles: Vec<Role>,
+    /// Comando que abre algo adentro, si es una terminal.
+    pub terminal: Vec<String>,
+}
+
+/// Para qué se puede elegir un programa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Role {
+    Browser,
+    Mail,
+    Files,
+    Text,
+    Pictures,
+    Music,
+    Video,
+    Terminal,
+}
+
+impl Role {
+    pub const ALL: [Self; 8] = [
+        Self::Browser,
+        Self::Mail,
+        Self::Files,
+        Self::Terminal,
+        Self::Text,
+        Self::Pictures,
+        Self::Music,
+        Self::Video,
+    ];
+
+    /// Tipos que le tocan. El primero es el que dice cuál está elegido.
+    pub fn mimes(self) -> &'static [&'static str] {
+        match self {
+            Self::Browser => &[
+                "x-scheme-handler/https",
+                "x-scheme-handler/http",
+                "text/html",
+                "application/xhtml+xml",
+            ],
+            Self::Mail => &["x-scheme-handler/mailto"],
+            Self::Files => &["inode/directory"],
+            Self::Text => &["text/plain"],
+            Self::Pictures => &[
+                "image/jpeg",
+                "image/png",
+                "image/gif",
+                "image/webp",
+                "image/bmp",
+                "image/tiff",
+            ],
+            Self::Music => &[
+                "audio/mpeg",
+                "audio/flac",
+                "audio/ogg",
+                "audio/x-vorbis+ogg",
+                "audio/x-wav",
+                "audio/mp4",
+            ],
+            Self::Video => &[
+                "video/mp4",
+                "video/x-matroska",
+                "video/webm",
+                "video/quicktime",
+                "video/x-msvideo",
+                "video/mpeg",
+            ],
+            Self::Terminal => &[],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Programs {
+    pub list: Vec<Program>,
+    /// El elegido para cada cosa, por su id.
+    pub chosen: Vec<(Role, String)>,
+    /// Gestor de software instalado.
+    pub store: Option<String>,
+}
+
+impl Programs {
+    pub fn chosen(&self, role: Role) -> Option<&str> {
+        let found = self.chosen.iter().find(|(other, _)| *other == role);
+        found.map(|(_, id)| id.as_str())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Startup {
+    pub id: OsString,
+    pub name: String,
+    pub comment: String,
+    pub icon: String,
+    pub enabled: bool,
+}
+
+/// Una distribución de teclado de xkb.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub layout: String,
+    pub variant: String,
+    pub name: String,
+}
+
+/// Una zona horaria.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Zone {
+    /// Nombre de la base de zonas.
+    pub id: String,
+    /// Con su diferencia con Greenwich adelante.
+    pub name: String,
+    pub zone: TimeZone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Machine {
+    pub system: String,
+    pub version: String,
+    pub kernel: String,
+    pub host: String,
+    pub processor: String,
+    pub cores: usize,
+    /// En kibibytes.
+    pub memory: u64,
+    pub graphics: Vec<String>,
+    /// Logotipo de la distribución, por su nombre de ícono.
+    pub logo: String,
+}
+
+/// Contenido de una carpeta, para elegir un archivo.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Folder {
+    pub path: PathBuf,
+    pub folders: Vec<String>,
+    pub files: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct Data {
+    pub audio: Found<Audio>,
+    pub network: Found<Network>,
+    pub battery: Found<Battery>,
+    pub clock: Found<Clock>,
+    pub account: Found<Account>,
+    pub outputs: Found<Vec<Output>>,
+    pub tray: Found<Vec<TrayIcon>>,
+    /// Con su aspecto, para la vista previa.
+    pub skins: Found<Vec<(Installed, Skin)>>,
+    pub programs: Found<Programs>,
+    pub wallpapers: Found<Vec<PathBuf>>,
+    pub layouts: Found<Vec<Layout>>,
+    pub machine: Found<Machine>,
+    pub startup: Found<Vec<Startup>>,
+    pub zones: Found<Vec<Zone>>,
+    /// Carpeta de imágenes del usuario.
+    pub pictures: PathBuf,
+    pub folder: Found<Folder>,
+    /// Última vista previa de una imagen: cuál es y cómo quedó.
+    pub preview: Option<(Preview, Option<Image>)>,
+}
+
+/// Una imagen acomodada en un tamaño.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preview {
+    pub path: PathBuf,
+    pub fit: wlwm_config::Fit,
+    pub pixels: (u32, u32),
+}

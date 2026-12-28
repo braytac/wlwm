@@ -376,6 +376,8 @@ impl App {
                         let popup = &self.popups[self.popup_at(surface)?];
                         Some((popup.output.clone(), popup.origin))
                     });
+                // Lo que está vacío en la barra también tiene menú.
+                let msg = msg.or(on_bar.then_some(Msg::Nothing));
                 if let (Some(msg), Some((output, origin))) = (msg, place) {
                     let at = (origin.0 + at.0 as i32, origin.1 + at.1 as i32);
                     self.context_menu(&msg, &output, at, on_bar);

@@ -180,6 +180,7 @@ impl Wlwm {
                 Request::ShowDesktop => self.toggle_show_desktop(),
                 Request::TaskView => self.toggle_task_view(),
                 Request::KeyboardLayout(index) => self.set_keyboard_layout(index),
+                Request::Relay(relay) => self.broadcast(&Event::Relay(relay)),
                 Request::NotOpened(name) => self.broadcast(&Event::NotOpened(name)),
                 Request::Outputs => {
                     let event = Event::Outputs(self.describe_outputs());

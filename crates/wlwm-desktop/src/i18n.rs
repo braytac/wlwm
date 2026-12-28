@@ -14,6 +14,8 @@ pub struct Texts {
     pub new_folder: String,
     pub open_folder: String,
     pub terminal: String,
+    pub display: String,
+    pub personalize: String,
 }
 
 impl Texts {

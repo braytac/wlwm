@@ -47,6 +47,7 @@ symbols! {
     Document = "document",
     Ethernet = "ethernet",
     Folder = "folder",
+    Gear = "gear",
     Lock = "lock",
     Menu = "menu",
     Moon = "moon",

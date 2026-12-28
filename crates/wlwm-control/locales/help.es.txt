@@ -1,0 +1,8 @@
+Uso: wlwm-control [--config ARCHIVO] [APPLET]
+
+Abre el panel de control, o directamente uno de sus applets: appearance, display,
+taskbar, mouse, keyboard, sound, network, clock, power, users, programs, defaults,
+startup, system.
+
+  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
+  -h, --help        muestra esta ayuda
