@@ -195,6 +195,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let store_path = store::default_path();
     let (store, suggest) = load_store(store_path.as_deref());
     let recent = wlwm_xdg::recent::file(&dirs);
+    let icon_themes = dirs.data.first().map(|data| data.join("icons"));
     let folders: Vec<PathBuf> = dirs.data.iter().map(|data| data.join("applications")).collect();
     let (responses, receiver) = channel::channel();
     let (bus_updates, bus_receiver) = channel::channel();
@@ -263,6 +264,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     app.take_buttons();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
+    let _icons_watcher = icon_themes.and_then(|folder| watch_icons(&handle, &folder));
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
     app.dress_programs();
     app.scan();
@@ -366,6 +368,26 @@ fn watch_apps(handle: &LoopHandle<'static, App>, folders: &[PathBuf]) -> Option<
     .inspect_err(|error| warn!(%error, "las aplicaciones nuevas van a pedir un reinicio"))
     .ok()?;
     receive(handle, receiver, |app, ()| app.scan()).ok()?;
+    Some(watcher)
+}
+
+/// El tema de íconos que faltaba puede aparecer con la sesión abierta: se activa solo.
+fn watch_icons(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watcher> {
+    let created = std::fs::create_dir_all(folder);
+    created
+        .inspect_err(|error| warn!(folder = %folder.display(), %error, "no se pudo crear"))
+        .ok()?;
+    let (sender, receiver) = channel::channel();
+    let watcher = wlwm_config::watch_folders(&[folder], QUIET, move || {
+        let _ = sender.send(());
+    })
+    .inspect_err(|error| warn!(%error, "los temas de íconos nuevos van a pedir un reinicio"))
+    .ok()?;
+    receive(handle, receiver, |app, ()| {
+        app.scan();
+        app.dress_programs();
+    })
+    .ok()?;
     Some(watcher)
 }
 

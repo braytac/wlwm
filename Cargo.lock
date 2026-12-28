@@ -3237,7 +3237,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wlwm-compositor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -3263,7 +3263,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "notify",
  "serde",
@@ -3275,13 +3275,14 @@ dependencies = [
 
 [[package]]
 name = "wlwm-control"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "image",
  "jiff",
  "serde",
  "smithay-client-toolkit",
+ "tempfile",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -3297,7 +3298,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-ctl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -3308,7 +3309,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -3326,7 +3327,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-ipc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3335,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-lock"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "jiff",
@@ -3355,7 +3356,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-protocols"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "wayland-backend",
  "wayland-client",
@@ -3366,7 +3367,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-screenshot"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "image",
@@ -3386,7 +3387,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-session"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3404,7 +3405,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-shell"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3430,7 +3431,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-system"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures-util",
  "pulseaudio",
@@ -3443,7 +3444,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-theme"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "tempfile",
@@ -3454,7 +3455,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cosmic-text",
  "image",
@@ -3468,7 +3469,7 @@ dependencies = [
 
 [[package]]
 name = "wlwm-xdg"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "roxmltree",

@@ -54,9 +54,10 @@ cd packaging/arch && makepkg -si          # to remove it: sudo pacman -Rns wlwm
 Then choose the "wlwm" session on the login screen. With greetd, the command is `wlwm-session`. It runs with
 systemd, or without it using elogind or seatd. Messages are logged to `~/.local/state/wlwm/session.log`.
 
-**Themes.** For the full resemblance you need the window, icon, cursor and font themes, which are downloaded from
-their own projects to your home folder: `wlwm-themes win10`, `win11` or `all`. This needs `git`, `curl` and `unzip`,
-plus `sassc` for Windows 11.
+**Themes.** The icons of each look are downloaded automatically, using `git`, the first time you apply it in Control
+Panel. For the full resemblance you also need the window, cursor and font themes, which are downloaded from their own
+projects to your home folder: `wlwm-themes win10`, `win11` or `all`. This also needs `curl` and `unzip`, plus `sassc` for
+Windows 11.
 
 Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, NetworkManager, UPower and BlueZ.
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and

@@ -166,6 +166,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let (responses, receiver) = channel::channel();
     let dirs = Dirs::from_env();
     let folder = dirs.desktop();
+    let icon_themes = dirs.data.first().map(|data| data.join("icons"));
     let config = config_path.as_deref().map_or_else(Config::default, |path| {
         Config::load(path).unwrap_or_else(|error| {
             error!(%error, "configuración inválida; se usan los valores por defecto");
@@ -212,7 +213,14 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let _folder_watcher = app
         .folder
         .clone()
-        .and_then(|folder| watch_folder(&handle, &folder));
+        .and_then(|folder| watch_folder(&handle, &folder, |app| app.scan()));
+    // El tema de íconos que faltaba puede aparecer con la sesión abierta.
+    let _icons_watcher = icon_themes.and_then(|folder| {
+        watch_folder(&handle, &folder, |app| {
+            app.icons.clear_images();
+            app.scan();
+        })
+    });
     app.scan();
     event_loop
         .run(None, &mut app, App::draw)
@@ -277,19 +285,23 @@ fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watc
     Some(watcher)
 }
 
-fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watcher> {
+fn watch_folder(
+    handle: &LoopHandle<'static, App>,
+    folder: &Path,
+    changed: impl Fn(&mut App) + 'static,
+) -> Option<Watcher> {
     // Sin la carpeta no se podría saber cuándo aparece un archivo.
     let created = std::fs::create_dir_all(folder);
     created
-        .inspect_err(|error| warn!(folder = %folder.display(), %error, "no se pudo crear el escritorio"))
+        .inspect_err(|error| warn!(folder = %folder.display(), %error, "no se pudo crear la carpeta"))
         .ok()?;
     let (sender, receiver) = channel::channel();
     let watcher = wlwm_config::watch_folders(&[folder], QUIET, move || {
         let _ = sender.send(());
     })
-    .inspect_err(|error| warn!(%error, "el escritorio no se va a actualizar solo"))
+    .inspect_err(|error| warn!(%error, "los cambios de una carpeta van a pedir un reinicio"))
     .ok()?;
-    receive(handle, receiver, |app, ()| app.scan()).ok()?;
+    receive(handle, receiver, move |app, ()| changed(app)).ok()?;
     Some(watcher)
 }
 

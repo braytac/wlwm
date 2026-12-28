@@ -54,9 +54,9 @@ cd packaging/arch && makepkg -si          # para quitarlo: sudo pacman -Rns wlwm
 Después, en la pantalla de ingreso elegí la sesión «wlwm». Con greetd, el comando es `wlwm-session`. Anda con
 systemd, y sin él con elogind o seatd. Los mensajes quedan en `~/.local/state/wlwm/session.log`.
 
-**Temas.** El parecido completo necesita los temas de ventanas, íconos, cursor y letra, que se bajan de sus
-proyectos a tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita `git`, `curl` y `unzip`, y
-`sassc` para Windows 11.
+**Temas.** Los íconos de cada apariencia se descargan solos, con `git`, la primera vez que la aplicás en el Panel de
+control. El parecido completo necesita también los temas de ventanas, cursor y letra, que se bajan de sus proyectos a
+tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita además `curl` y `unzip`, y `sassc` para Windows 11.
 
 Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
 El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.

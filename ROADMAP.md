@@ -20,7 +20,7 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Imagen del usuario en el menú inicio.
 - Reordenar los anclados del menú de Windows 7 y XP arrastrándolos, y submenús con los archivos recientes.
 - Paneles propios de Windows 7 y XP: volumen vertical, reloj de agujas y globos de aviso. Hoy usan los de Windows 10.
-- Temas de GTK y de íconos de Windows 7 y XP en `wlwm-themes`. Hoy usan los que ya tengas instalados.
+- Temas de GTK de Windows 7 y XP en `wlwm-themes`, y descargar los de GTK, el cursor y la letra desde el Panel de control.
 - Crear y borrar cuentas, y cambiar la contraseña.
 - Tema del cursor y velocidad de su parpadeo.
 - Programas predeterminados por tipo de archivo, y configurar IP y DNS.

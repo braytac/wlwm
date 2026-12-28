@@ -13,7 +13,7 @@ size = 11                               # 8 puntos
 
 [themes.light]                          # Adwaita si no hay ninguno instalado
 gtk = ["Windows-XP", "WindowsXP", "Windows-10", "Adwaita"]
-icons = ["wlwm-win10", "Windows-XP", "WindowsXP", "Windows-10-Icons", "Adwaita", "gnome"]
+icons = ["Windows-XP", "WindowsXP", "wlwm-win10", "Windows-10-Icons", "Adwaita", "gnome"]
 cursor = ["Windows-XP", "WindowsXP", "Windows-10-Icons", "Adwaita"]
 
 [radius]
