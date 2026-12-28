@@ -125,6 +125,8 @@ do_not_disturb = "No molestar"
 bad_config = "La configuración tiene un error"
 bad_config_body = "Se mantiene la anterior.\n{}"
 bad_skin = "No se pudo usar la apariencia elegida"
+captured = "Captura de pantalla guardada"
+captured_body = "Ya la podés pegar. Tocá acá para abrirla."
 not_opened = "No se pudo abrir «{}»"
 not_opened_body = "Fijate que el programa esté instalado."
 

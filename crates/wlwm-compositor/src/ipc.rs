@@ -186,6 +186,7 @@ impl Wlwm {
                 Request::KeyboardLayout(index) => self.set_keyboard_layout(index),
                 Request::Relay(relay) => self.broadcast(&Event::Relay(relay)),
                 Request::NotOpened(name) => self.broadcast(&Event::NotOpened(name)),
+                Request::Captured(path) => self.broadcast(&Event::Captured(path)),
                 Request::Outputs => {
                     let event = Event::Outputs(self.describe_outputs());
                     self.answer(id, &event);

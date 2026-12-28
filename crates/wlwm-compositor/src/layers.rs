@@ -6,7 +6,7 @@ use smithay::{
     output::Output,
     reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
     wayland::{
-        compositor::with_states,
+        compositor::{get_parent, with_states},
         shell::{
             wlr_layer::{
                 Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
@@ -116,6 +116,30 @@ impl Wlwm {
             self.focused_layer = None;
             self.refresh_keyboard_focus();
         }
+        if shown == Some(true) && self.is_newly_under_pointer(&output, &layer) {
+            self.refresh_pointer();
+        }
         true
+    }
+
+    /// El panel apareció o creció debajo de un puntero quieto, que sigue en otra cosa.
+    fn is_newly_under_pointer(&self, output: &Output, layer: &LayerSurface) -> bool {
+        let Some(pointer) = self.seat.get_pointer().filter(|pointer| !pointer.is_grabbed()) else {
+            return false;
+        };
+        let focus = pointer.current_focus();
+        let ours = |surface: &WlSurface| {
+            let root = std::iter::successors(Some(surface.clone()), get_parent).last();
+            root.as_ref() == Some(layer.wl_surface())
+        };
+        if focus.as_ref().is_some_and(ours) {
+            return false;
+        }
+        let origin = self.space.output_geometry(output).map(|area| area.loc);
+        let place = layer_map_for_output(output).layer_geometry(layer);
+        place.zip(origin).is_some_and(|(mut place, origin)| {
+            place.loc += origin;
+            place.to_f64().contains(pointer.current_location())
+        })
     }
 }

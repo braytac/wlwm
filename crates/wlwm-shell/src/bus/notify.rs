@@ -4,6 +4,7 @@
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Mutex, PoisonError},
     time::Duration,
 };
@@ -24,7 +25,7 @@ use super::{Update, Updates, bytes, fields, flag, number, short, text, tray::Ico
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 /// Lado en píxeles de la imagen que se guarda. Alcanza para una escala de 2.
-const PICTURE: u32 = 96;
+pub const PICTURE: u32 = 96;
 const MAX_ACTIONS: usize = 6;
 /// De acá para arriba son los avisos propios.
 pub const OWN: u32 = u32::MAX - 1000;
@@ -53,6 +54,8 @@ pub struct Notice {
     pub transient: bool,
     /// Cuánto pidió estar a la vista. Cero: hasta que se la cierre.
     pub timeout: Option<Duration>,
+    /// Archivo que abre wlwm al tocarla.
+    pub file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -134,6 +137,7 @@ impl Server {
             resident: false,
             transient: false,
             timeout: u64::try_from(expire_timeout).ok().map(Duration::from_millis),
+            file: None,
         };
         read_hints(&mut notice, &hints);
         for pair in actions.as_chunks::<2>().0 {

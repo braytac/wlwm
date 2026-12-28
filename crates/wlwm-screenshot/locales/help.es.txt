@@ -1,0 +1,9 @@
+Uso: wlwm-screenshot [OPCIONES]
+
+Guarda una captura en Imágenes, en «Capturas de pantalla», y la deja para pegar.
+Escribe la ruta del archivo y sigue abierto hasta que se copie otra cosa.
+
+  --region            Elegir una zona con el mouse
+  --choose-monitor    Elegir un monitor y escribir su nombre, sin capturar nada
+  --config ARCHIVO    Usar otro archivo de configuración
+  -h, --help          Mostrar esta ayuda

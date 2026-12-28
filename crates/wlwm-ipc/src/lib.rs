@@ -42,6 +42,8 @@ pub enum Request {
     KeyboardLayout(usize),
     /// Contarle a la barra que no se pudo abrir algo, para que lo avise.
     NotOpened(String),
+    /// Contarle a la barra que se guardó una captura de pantalla.
+    Captured(PathBuf),
     /// Los monitores conectados. Se contesta con [`Event::Outputs`].
     Outputs,
     /// Probar otros ajustes de monitores. Vuelven solos a los [`TRIAL`] segundos.
@@ -86,6 +88,8 @@ pub enum Event {
     Relay(Relay),
     /// No se pudo abrir algo.
     NotOpened(String),
+    /// Se guardó una captura de pantalla.
+    Captured(PathBuf),
     /// El pedido no se entendió.
     Error(String),
 }

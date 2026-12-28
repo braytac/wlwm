@@ -3364,6 +3364,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "wlwm-screenshot"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "image",
+ "jiff",
+ "serde",
+ "smithay-client-toolkit",
+ "tempfile",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "wlwm-config",
+ "wlwm-ipc",
+ "wlwm-theme",
+ "wlwm-ui",
+ "wlwm-xdg",
+]
+
+[[package]]
 name = "wlwm-session"
 version = "0.1.0"
 dependencies = [

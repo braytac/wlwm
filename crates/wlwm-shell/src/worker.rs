@@ -26,6 +26,7 @@ use wlwm_xdg::{
 };
 
 use crate::{
+    bus::notify::PICTURE,
     catalog::{Catalog, DESKTOP},
     images::IconKey,
     recent::Recent,
@@ -48,6 +49,8 @@ pub enum Request {
     Recent,
     /// Abre algo, con el comando de la terminal y el permiso para pasar al frente.
     Start(Start, How),
+    /// Lee una captura de pantalla que se acaba de guardar.
+    Captured(PathBuf),
     Save(Store),
 }
 
@@ -70,6 +73,8 @@ pub enum Response {
     Ran(String, bool),
     /// No se pudo abrir una aplicación o un archivo, por su nombre.
     NotOpened(String),
+    /// Una captura de pantalla, en chico.
+    Captured(PathBuf, Image),
 }
 
 pub struct Worker {
@@ -159,6 +164,10 @@ impl Reader {
                 }
                 return Some(Response::Ran(text, result.is_ok()));
             }
+            Request::Captured(path) => match image::load(&path, PICTURE, PICTURE, Fit::Fill) {
+                Ok(image) => return Some(Response::Captured(path, image)),
+                Err(error) => warn!(path = %path.display(), %error, "no se pudo leer la captura"),
+            },
             Request::Save(store) => {
                 if let Some(path) = &self.store
                     && let Err(error) = store::save(path, &store)

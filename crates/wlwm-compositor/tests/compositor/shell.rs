@@ -117,9 +117,12 @@ fn panels_can_take_the_keyboard() {
     client.open_window(true, 400, 300);
     client.wait(|events| events.has_keyboard);
 
+    server.motion(600, 750);
     let mut start = TestClient::new(&server);
     let (_surface, layer) = panel(&mut start, 100, KeyboardInteractivity::Exclusive);
     start.wait(|events| events.has_keyboard);
+    // Apareció debajo del puntero, que no se movió.
+    start.wait(|events| events.pointer_inside);
     client.wait(|events| !events.has_keyboard);
     drop(layer);
     drop(start);

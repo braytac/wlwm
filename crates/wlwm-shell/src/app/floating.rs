@@ -1,6 +1,9 @@
 //! Notificaciones en la esquina, volumen y brillo en pantalla, y avisos propios.
 
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use smithay_client_toolkit::{
     compositor::Region,
@@ -11,6 +14,7 @@ use smithay_client_toolkit::{
     shell::{WaylandSurface, wlr_layer::Layer},
 };
 use tracing::warn;
+use wlwm_ui::Image;
 use wlwm_xdg::matching;
 
 use super::{App, panels::Content, system::Waiting};
@@ -24,6 +28,7 @@ use crate::{
     i18n::filled,
     notices,
     system::Saved,
+    worker::Start,
 };
 
 /// Notificaciones a la vez en la esquina.
@@ -244,6 +249,10 @@ impl App {
         let Some(notice) = self.notice(id) else {
             return;
         };
+        if let Some(path) = notice.file.clone() {
+            self.forget_notices(&[id]);
+            return self.launch(Start::Path(path));
+        }
         if notice.clickable {
             return self.use_notice(id, DEFAULT.to_owned());
         }
@@ -269,8 +278,22 @@ impl App {
     /// Muestra un aviso de wlwm, en lugar del que tenga el mismo título.
     pub fn warn(&mut self, title: String, body: String) {
         self.unwarn(&title);
+        let notice = self.own_notice(title, body);
+        self.show_notice(notice);
+    }
+
+    /// Avisa que se guardó una captura de pantalla. Tocar el aviso la abre.
+    pub fn show_captured(&mut self, path: PathBuf, picture: Image) {
+        let texts = &self.model.texts.notices;
+        let mut notice = self.own_notice(texts.captured.clone(), texts.captured_body.clone());
+        notice.picture = Icon::Pixels(picture);
+        notice.file = Some(path);
+        self.show_notice(notice);
+    }
+
+    fn own_notice(&mut self, title: String, body: String) -> Notice {
         self.warnings = (self.warnings + 1) % (u32::MAX - OWN);
-        self.show_notice(Notice {
+        Notice {
             id: OWN + self.warnings,
             app: "wlwm".into(),
             entry: None,
@@ -284,7 +307,8 @@ impl App {
             resident: false,
             transient: false,
             timeout: Some(LONGEST / 2),
-        });
+            file: None,
+        }
     }
 
     fn unwarn(&mut self, title: &str) {

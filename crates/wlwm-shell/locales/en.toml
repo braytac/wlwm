@@ -125,6 +125,8 @@ do_not_disturb = "Do not disturb"
 bad_config = "The configuration has an error"
 bad_config_body = "The previous one is still in use.\n{}"
 bad_skin = "The chosen appearance could not be used"
+captured = "Screenshot saved"
+captured_body = "Ready to paste. Click here to open it."
 not_opened = "Could not open \"{}\""
 not_opened_body = "Check that the program is installed."
 

@@ -1,0 +1,9 @@
+Usage: wlwm-screenshot [OPTIONS]
+
+Saves a screenshot to Pictures, under "Screenshots", and leaves it ready to paste.
+Prints the path of the file and stays open until something else is copied.
+
+  --region            Select an area with the mouse
+  --choose-monitor    Pick a monitor and print its name, without capturing anything
+  --config FILE       Use another configuration file
+  -h, --help          Show this help

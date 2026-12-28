@@ -118,9 +118,9 @@ pub enum Action {
     BrightnessDown,
     /// Lo que diga `power.button`.
     PowerButton,
-    /// Termina wlwm.
-    /// Bloquear la pantalla.
+    /// Bloquea la pantalla.
     Lock,
+    /// Termina wlwm.
     Quit,
 }
 
@@ -218,12 +218,14 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
     for (index, key) in (0..).zip(["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
         bindings.insert(logo(key), Binding::Action(Action::TaskbarItem(index)));
     }
-    bindings.insert(
-        logo("e"),
-        Binding::Run {
-            run: vec!["pcmanfm".into()],
-        },
-    );
+    for (shortcut, run) in [
+        (logo("e"), &["pcmanfm"][..]),
+        (alone("print"), &["wlwm-screenshot"]),
+        (logo_shift("s"), &["wlwm-screenshot", "--region"]),
+    ] {
+        let run = run.iter().map(|part| (*part).to_owned()).collect();
+        bindings.insert(shortcut, Binding::Run { run });
+    }
     bindings
 }
 

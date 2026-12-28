@@ -1,0 +1,4 @@
+folder = "Screenshots"
+file = "Screenshot"
+region = "Drag to select an area. Enter: whole screen. Esc: cancel."
+monitor = "Click the screen you want to share. Esc: cancel."

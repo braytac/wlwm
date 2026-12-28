@@ -449,6 +449,7 @@ impl App {
             Event::Outputs(_) => return,
             Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
+            Event::Captured(path) => return self.worker.ask(Request::Captured(path)),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
         let output = output
@@ -629,6 +630,7 @@ impl App {
                 }
             }
             Response::NotOpened(name) => self.warn_not_opened(&name),
+            Response::Captured(path, picture) => self.show_captured(path, picture),
         }
     }
 
