@@ -410,10 +410,20 @@ impl Toolkit {
                     events.push((id, Value::Number(new.clamp(0, *most))));
                 }
             }
-            Kind::Canvas(_) => events.push((id, Value::Down(x, y))),
+            Kind::Canvas(_) | Kind::Handle => events.push((id, Value::Down(x, y))),
             Kind::Field { password, .. } => {
                 if let Some(field) = self.fields.get_mut(&id) {
-                    place_caret(field, *password, x - 4.0, rect.width - 8.0, fonts);
+                    let now = Instant::now();
+                    let twice = self
+                        .last_click
+                        .take()
+                        .is_some_and(|(last, _, when)| last == id && now - when <= self.double_click);
+                    if twice {
+                        field.select_all();
+                    } else {
+                        place_caret(field, *password, x - 4.0, rect.width - 8.0, fonts);
+                        self.last_click = Some((id, 0, now));
+                    }
                 }
             }
             Kind::Spin {
@@ -598,6 +608,9 @@ impl Toolkit {
             (Some(at), false) => at + 1,
         };
         self.focus = Some(ids[next]);
+        if let Some(field) = self.fields.get_mut(&ids[next]) {
+            field.select_all();
+        }
     }
 
     /// Lleva el foco al control parecido más cercano en una dirección.
@@ -858,6 +871,10 @@ impl Toolkit {
         let Some(field) = self.fields.get_mut(&id) else {
             return Vec::new();
         };
+        if modifiers.ctrl && matches!(key, Keysym::a | Keysym::A) {
+            field.select_all();
+            return Vec::new();
+        }
         let before = field.text();
         let edit = match key {
             Keysym::BackSpace => Some(Edit::Backspace),

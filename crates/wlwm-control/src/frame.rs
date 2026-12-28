@@ -1,6 +1,6 @@
 //! Marco Luna de las ventanas: título, bordes y botones.
 
-use wlwm_ui::{Color, Label, Node, Rect};
+use wlwm_ui::{Color, Label, Rect};
 
 use crate::{
     art::{self, Caption, color},
@@ -70,7 +70,7 @@ impl Frame {
         ui.label(Rect::new(x, 6.0, width - x - buttons, 19.0), label);
         // Lo que mueve la ventana.
         let handle = Rect::new(0.0, 0.0, width - buttons, top);
-        ui.add("window-move", handle, Kind::Canvas(Node::space(0.0, 0.0)));
+        ui.add("window-move", handle, Kind::Handle);
 
         let y = if self.main { 6.0 } else { 5.0 };
         let mut caption = |id: &'static str, x: f32, button: Caption| {

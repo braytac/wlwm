@@ -180,12 +180,16 @@ pub enum Kind {
     },
     /// Dibujo que atiende el puntero.
     Canvas(Element),
+    /// Lugar sin dibujo desde donde se mueve la ventana.
+    Handle,
 }
 
 impl Kind {
     pub fn takes_focus(&self) -> bool {
         match self {
-            Self::Text(_) | Self::Element(_) | Self::Caption { .. } | Self::Scroll { .. } => false,
+            Self::Text(_) | Self::Element(_) | Self::Handle | Self::Caption { .. } | Self::Scroll { .. } => {
+                false
+            }
             Self::Menu { face, .. } => !matches!(face, Face::Title(_)),
             Self::Tab { selected, .. } => *selected,
             _ => true,
@@ -569,6 +573,7 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
     match &control.kind {
         Kind::Text(label) => parts.push(place(whole, Node::label(label.clone()))),
         Kind::Element(element) => parts.push(place(whole, element.clone())),
+        Kind::Handle => {}
         Kind::Canvas(element) => {
             parts.push(place(whole, element.clone()));
             if state.outlined {
@@ -837,6 +842,12 @@ fn field_text(ui: &mut Ui, rect: Rect, field: &Field, ink: Color, focused: bool)
     let view = rect.width - 8.0;
     let shift = (caret + 1.0 - view).max(0.0);
     let mut parts = Vec::new();
+    let selected = focused && field.is_selected();
+    let ink = if selected { color::WHITE } else { ink };
+    if selected {
+        let area = Rect::new(-shift, 2.0, caret, rect.height - 6.0);
+        parts.push(fill(area, color::SELECTION));
+    }
     // Las etiquetas tienen un largo máximo: se dibuja lo que está cerca del cursor.
     let mut x = -shift;
     for text in chunks(before).into_iter().chain(chunks(after)) {
@@ -847,7 +858,7 @@ fn field_text(ui: &mut Ui, rect: Rect, field: &Field, ink: Color, focused: bool)
         }
         x += wide;
     }
-    if focused {
+    if focused && !selected {
         let area = Rect::new(caret - shift, 3.0, 1.0, rect.height - 8.0);
         parts.push(fill(area, color::BLACK));
     }
@@ -928,11 +939,7 @@ fn render_list(
             rows.push(place(Rect::new(x, y, 16.0, 16.0), Node::image(icon.clone())));
             x += 19.0;
         }
-        let ink = match (enabled, selected && state.focused) {
-            (false, _) => color::DISABLED,
-            (_, true) => color::WHITE,
-            _ => color::BLACK,
-        };
+        let ink = if enabled { color::BLACK } else { color::DISABLED };
         let mut start = 0.0;
         for (column, (text, width)) in row.cells.iter().zip(&columns).enumerate() {
             let last = column + 1 == columns.len();
@@ -948,6 +955,9 @@ fn render_list(
                 };
                 rows.push(fill(Rect::new(left, y, wide, ROW - 1.0), paper));
             }
+            // Solo se marca la primera columna.
+            let marked = column == 0 && selected && state.focused && enabled;
+            let ink = if marked { color::WHITE } else { ink };
             rows.push(place(area, Node::label(label(text, ink))));
             start += width;
         }

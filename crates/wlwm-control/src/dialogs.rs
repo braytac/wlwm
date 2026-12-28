@@ -411,6 +411,12 @@ impl View for Chooser {
             _ => {}
         }
     }
+
+    fn changed(&mut self, cx: &mut Cx) {
+        if let Some(folder) = cx.data.folder.ready() {
+            self.folder.clone_from(&folder.path);
+        }
+    }
 }
 
 /// Monitor con una vista previa adentro, centrado en la página. `screen` es de 173 por 121.

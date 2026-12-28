@@ -449,7 +449,9 @@ fn pictures(folder: &Path, depth: u8, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn folder(path: PathBuf) -> Folder {
+/// Lo que hay en `path`, o en la carpeta más cercana que la contenga si no existe.
+fn folder(mut path: PathBuf) -> Folder {
+    while !path.is_dir() && path.pop() {}
     let mut folder = Folder::default();
     for entry in fs::read_dir(&path)
         .into_iter()

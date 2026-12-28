@@ -7,6 +7,8 @@ const MAX: usize = 1024;
 pub struct Field {
     before: String,
     after: String,
+    /// Está todo seleccionado: lo que se escriba lo reemplaza.
+    selected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,16 +41,33 @@ impl Field {
         Self {
             before: dots(&self.before),
             after: dots(&self.after),
+            selected: self.selected,
         }
     }
 
+    pub fn select_all(&mut self) {
+        self.edit(Edit::End);
+        self.selected = !self.before.is_empty();
+    }
+
+    pub fn is_selected(&self) -> bool {
+        self.selected
+    }
+
     pub fn insert(&mut self, text: &str) {
+        if std::mem::take(&mut self.selected) {
+            self.before.clear();
+        }
         let room = MAX.saturating_sub(self.text().chars().count());
         self.before
             .extend(text.chars().filter(|c| !c.is_control()).take(room));
     }
 
     pub fn edit(&mut self, edit: Edit) {
+        if std::mem::take(&mut self.selected) && matches!(edit, Edit::Backspace | Edit::Delete) {
+            self.before.clear();
+            return;
+        }
         match edit {
             Edit::Backspace => {
                 self.before.pop();
@@ -102,6 +121,15 @@ mod tests {
         field.edit(Edit::Right);
         field.edit(Edit::End);
         assert_eq!(field.parts(), ("xó", ""));
+        field.select_all();
+        field.edit(Edit::Left);
+        assert_eq!(field.parts(), ("x", "ó"));
+        field.select_all();
+        field.insert("y");
+        assert_eq!(field.parts(), ("y", ""));
+        field.select_all();
+        field.edit(Edit::Delete);
+        assert!(field.is_empty());
         field.insert(&"a".repeat(MAX * 2));
         assert_eq!(field.text().chars().count(), MAX);
     }
