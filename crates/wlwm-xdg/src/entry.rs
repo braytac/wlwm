@@ -72,8 +72,6 @@ pub struct Entry {
     pub not_show_in: Vec<String>,
     /// Programa que tiene que existir para mostrarla.
     pub try_exec: Option<String>,
-    /// Se puede abrir por D-Bus. Mientras tanto se usa `Exec`.
-    pub dbus_activatable: bool,
 }
 
 impl Entry {
@@ -92,9 +90,16 @@ impl Entry {
         let list = |key| main.get(key).map(|value| ini::list(value)).unwrap_or_default();
 
         let hidden = flag("Hidden");
+        // `Exec` es optativo si se puede abrir por D-Bus. Cuando está, se usa: así el programa
+        // recibe el entorno de quien lo abre y su propio grupo de systemd.
+        let bus_name = flag("DBusActivatable").then(|| bus_name(file)).flatten();
         let kind = match main.get("Type").map(String::as_str) {
             Some("Application") => Kind::Application {
-                exec: Exec::parse(&text("Exec").ok_or(Error::Missing("Exec"))?)?,
+                exec: match (text("Exec"), bus_name) {
+                    (Some(exec), _) => Exec::parse(&exec)?,
+                    (None, Some(name)) => Exec::parse(&format!("wlwmctl activate {name} %U"))?,
+                    (None, None) => return Err(Error::Missing("Exec")),
+                },
                 path: text("Path").map(PathBuf::from),
                 terminal: flag("Terminal"),
             },
@@ -112,7 +117,13 @@ impl Entry {
                 Some(Action {
                     name: self::localized(group, "Name", locale)?,
                     icon: self::localized(group, "Icon", locale),
-                    exec: Exec::parse(&self::text(group, "Exec")?).ok()?,
+                    exec: match (self::text(group, "Exec"), bus_name) {
+                        (Some(exec), _) => Exec::parse(&exec).ok()?,
+                        (None, Some(name)) if is_plain(&id) => {
+                            Exec::parse(&format!("wlwmctl action {name} {id}")).ok()?
+                        }
+                        _ => return None,
+                    },
                     id,
                 })
             })
@@ -137,7 +148,6 @@ impl Entry {
             only_show_in: list("OnlyShowIn"),
             not_show_in: list("NotShowIn"),
             try_exec: text("TryExec"),
-            dbus_activatable: flag("DBusActivatable"),
         })
     }
 
@@ -149,6 +159,20 @@ impl Entry {
             && (self.only_show_in.is_empty() || named(&self.only_show_in))
             && !named(&self.not_show_in)
     }
+}
+
+/// Nombre de D-Bus de una aplicación: el de su archivo.
+fn bus_name(file: &Path) -> Option<&str> {
+    let name = file.file_stem()?.to_str()?;
+    (is_plain(name) && name.contains('.')).then_some(name)
+}
+
+/// Verdadero si `text` va igual en `Exec`, sin comillas ni escapes.
+fn is_plain(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 fn text(group: &Group, key: &str) -> Option<String> {
@@ -216,6 +240,21 @@ Exec=editor \"sin cerrar
         let entry = parse(EDITOR, "es").unwrap();
         let names: Vec<_> = entry.actions.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["Ventana nueva"]);
+    }
+
+    #[test]
+    fn bus_activation_needs_no_exec() {
+        let text = "[Desktop Entry]\nType=Application\nName=X\nDBusActivatable=true\nActions=new;\n\
+                    [Desktop Action new]\nName=New\n";
+        let parse = |path: &str| Entry::parse(Path::new(path), text, &Locale::default());
+        let entry = parse("/a/org.x.App.desktop").unwrap();
+        let expected = |line: &str| Exec::parse(line).unwrap();
+        assert!(matches!(&entry.kind, Kind::Application { exec, .. }
+            if *exec == expected("wlwmctl activate org.x.App %U")));
+        assert_eq!(entry.actions[0].exec, expected("wlwmctl action org.x.App new"));
+        // Sin un nombre de D-Bus válido no hay a quién pedírselo.
+        assert!(matches!(parse("/a/x.desktop"), Err(Error::Missing("Exec"))));
+        assert!(matches!(parse("/a/org.x y.desktop"), Err(Error::Missing("Exec"))));
     }
 
     #[test]

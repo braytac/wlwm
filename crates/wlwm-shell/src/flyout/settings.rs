@@ -15,7 +15,7 @@ use crate::{
     images::Symbol,
     notices,
     tray::{self, Glyph, battery_tip, wifi_symbol},
-    view::{Ctx, Msg, area, fill, text},
+    view::{CONTROL_PANEL, Ctx, Msg, area, fill, text},
 };
 
 pub fn volume(flyout: &Flyout, (width, height): (f32, f32), ctx: &mut Ctx) -> Children {
@@ -131,7 +131,31 @@ fn tiles(ctx: &Ctx) -> Vec<Tile> {
         msg: Msg::System(Do::Quiet),
         page: None,
     });
+    // Agrupados, la configuración va al pie del panel.
+    if let Some(msg) = all_settings(ctx).filter(|_| !grouped(ctx)) {
+        tiles.push(Tile {
+            symbol: Symbol::Gear,
+            label: ctx.texts.tray.all_settings.clone(),
+            on: false,
+            msg,
+            page: None,
+        });
+    }
     tiles
+}
+
+/// Abre el panel de control, si está instalado.
+fn all_settings(ctx: &Ctx) -> Option<Msg> {
+    ctx.catalog.apps.get(CONTROL_PANEL)?;
+    Some(Msg::Launch {
+        app: CONTROL_PANEL.into(),
+        action: None,
+    })
+}
+
+/// Verdadero si los ajustes rápidos llevan pie.
+fn has_footer(ctx: &Ctx) -> bool {
+    ctx.system.battery.is_some() || all_settings(ctx).is_some()
 }
 
 /// Símbolo, nombre y si está encendida.
@@ -198,7 +222,7 @@ pub fn quick_size(ctx: &Ctx) -> (i32, i32) {
     let sliders = sliders(ctx).len() as i32;
     let mut height = metrics.side + rows * metrics.button.pitch_y;
     height += sliders * metrics.slider_height + metrics.slider_margin;
-    if ctx.system.battery.is_some() {
+    if has_footer(ctx) {
         height += metrics.footer;
     }
     (metrics.width, height)
@@ -259,15 +283,20 @@ pub fn quick((width, height): (f32, f32), ctx: &mut Ctx) -> Children {
         children.push(((side, y), area(inner, row, parts)));
         y += row;
     }
-    if let Some(battery) = ctx.system.battery {
+    if has_footer(ctx) {
         let footer = metrics.footer as f32;
         let top = height - footer;
-        let icon = tray::glyph(Glyph::Battery(battery), 16, colors.panel_text, ctx);
-        let label = Label::new(battery_tip(ctx).unwrap_or_default(), colors.panel_text);
-        let parts = vec![
-            ((15.0, (footer - 16.0) / 2.0), icon),
-            ((40.0, 0.0), text(label, width - 56.0, footer)),
-        ];
+        let mut parts = Vec::new();
+        if let Some(battery) = ctx.system.battery {
+            let icon = tray::glyph(Glyph::Battery(battery), 16, colors.panel_text, ctx);
+            let label = Label::new(battery_tip(ctx).unwrap_or_default(), colors.panel_text);
+            parts.push(((15.0, (footer - 16.0) / 2.0), icon));
+            parts.push(((40.0, 0.0), text(label, width - 96.0, footer)));
+        }
+        if let Some(msg) = all_settings(ctx) {
+            let button = icon_button(Symbol::Gear, 32.0, msg, ctx);
+            parts.push(((width - 44.0, (footer - 32.0) / 2.0), button));
+        }
         // El borde del panel va por encima.
         let style = Style::fill(colors.panel_footer);
         let line = Node::space(width, 1.0).style(fill(colors.panel_line));

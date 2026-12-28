@@ -8,7 +8,7 @@ Icon=preferences-system
 Exec=wlwm-control
 Terminal=false
 StartupWMClass=wlwm-control
-Actions=appearance;display;taskbar;
+Actions=appearance;display;taskbar;sound;network;clock;power;keyboard;
 Categories=Settings;System;
 Keywords=settings;preferences;display;sound;mouse;keyboard;
 Keywords[es]=configuración;ajustes;preferencias;pantalla;sonido;mouse;teclado;
@@ -27,3 +27,28 @@ Exec=wlwm-control display
 Name=Taskbar settings
 Name[es]=Configuración de la barra de tareas
 Exec=wlwm-control taskbar
+
+[Desktop Action sound]
+Name=Sound settings
+Name[es]=Configuración de sonido
+Exec=wlwm-control sound
+
+[Desktop Action network]
+Name=Network settings
+Name[es]=Configuración de red
+Exec=wlwm-control network
+
+[Desktop Action clock]
+Name=Change date and time
+Name[es]=Cambiar fecha y hora
+Exec=wlwm-control clock
+
+[Desktop Action power]
+Name=Power settings
+Name[es]=Configuración de energía
+Exec=wlwm-control power
+
+[Desktop Action keyboard]
+Name=Keyboard settings
+Name[es]=Configuración del teclado
+Exec=wlwm-control keyboard

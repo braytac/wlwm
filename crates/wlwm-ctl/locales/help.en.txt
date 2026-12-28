@@ -11,5 +11,9 @@ Sends a command to the wlwm at $WAYLAND_DISPLAY.
   outputs         prints the connected monitors, as JSON
   events          prints what happens, one JSON object per line, until Ctrl+C
   quit            ends wlwm now, without asking about open windows
+  activate APP [URI…]
+                  opens an application over D-Bus, for example org.gnome.TextEditor
+  action APP ACTION
+                  asks an application for one of its actions, over D-Bus
 
   -h, --help      shows this help

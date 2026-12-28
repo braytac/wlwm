@@ -114,6 +114,7 @@ minutes = "{} min"
 keyboard = "Teclado: {}"
 outputs = "Salida de sonido"
 mixer = "Mezclador de volumen"
+all_settings = "Configuración"
 
 [notices]
 title = "Notificaciones"

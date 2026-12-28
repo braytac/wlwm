@@ -1,10 +1,14 @@
 //! Maneja wlwm desde una terminal o un script.
 
-use std::io::{Write, stdout};
+use std::{
+    collections::HashMap,
+    io::{Write, stdout},
+};
 
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow, bail};
 use wlwm_ipc::{Client, Event, Request};
 use wlwm_xdg::locale::Locale;
+use zbus::{Connection, Proxy, Variant};
 
 /// Ayuda en el idioma de la sesión.
 fn help() -> &'static str {
@@ -29,12 +33,43 @@ fn parse(args: &[&str]) -> Option<Request> {
     })
 }
 
+/// Le pide algo a una aplicación por D-Bus, que la abre si no lo estaba.
+async fn call_app(app: &str, uris: &[&str], action: Option<&str>) -> zbus::Result<()> {
+    // Permiso para pasar al frente.
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+    let platform: HashMap<&str, Variant> = ["activation-token", "desktop-startup-id"]
+        .into_iter()
+        .filter_map(|key| Some((key, Variant::from(token.as_deref()?))))
+        .collect();
+    let path = format!("/{}", app.replace('.', "/").replace('-', "_"));
+    let bus = Connection::session().await?;
+    let proxy = Proxy::new(&bus, app, path, "org.freedesktop.Application").await?;
+    match action {
+        Some(action) => {
+            let nothing = Vec::<Variant>::new();
+            proxy.call("ActivateAction", &(action, nothing, platform)).await
+        }
+        None if uris.is_empty() => proxy.call("Activate", &(platform,)).await,
+        None => proxy.call("Open", &(uris, platform)).await,
+    }
+}
+
+fn ask_app(app: &str, uris: &[&str], action: Option<&str>) -> anyhow::Result<()> {
+    // El error de zbus ya cuenta su causa.
+    zbus::block_on(call_app(app, uris, action)).map_err(|error| anyhow!("{error}"))
+}
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     if let ["-h" | "--help"] = args[..] {
         print!("{}", help());
         return Ok(());
+    }
+    match args[..] {
+        ["activate", app, ref uris @ ..] => return ask_app(app, uris, None),
+        ["action", app, action] => return ask_app(app, &[], Some(action)),
+        _ => {}
     }
     let Some(request) = parse(&args) else {
         bail!("{}\n\n{}", args.join(" "), help());

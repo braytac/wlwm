@@ -113,6 +113,7 @@ hours = "{0} hr {1} min"
 minutes = "{} min"
 keyboard = "Keyboard: {}"
 outputs = "Sound output"
+all_settings = "All settings"
 mixer = "Volume mixer"
 
 [notices]

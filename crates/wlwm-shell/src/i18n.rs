@@ -47,7 +47,7 @@ texts! {
     }
     ago: Ago { now, minutes, hours, yesterday, days }
     run: Run { title, help, label, ok, cancel, failed }
-    tray: Tray { hidden, volume, percent, muted, speakers, no_sound, network, wired, wifi, connected, connected_secure, connected_open, connecting, disconnected, limited, wifi_off, no_networks, connect, disconnect, password, next, cancel, rejected, enterprise, bluetooth, bluetooth_off, no_devices, device_on, device_off, device_battery, battery_left, charging, full, time_left, time_to_full, hours, minutes, keyboard, outputs, mixer }
+    tray: Tray { hidden, volume, percent, muted, speakers, no_sound, network, wired, wifi, connected, connected_secure, connected_open, connecting, disconnected, limited, wifi_off, no_networks, connect, disconnect, password, next, cancel, rejected, enterprise, bluetooth, bluetooth_off, no_devices, device_on, device_off, device_battery, battery_left, charging, full, time_left, time_to_full, hours, minutes, keyboard, outputs, mixer, all_settings }
     notices: Notices { title, center, none, clear, clear_long, do_not_disturb, bad_config, bad_config_body, bad_skin, captured, captured_body, not_opened, not_opened_body }
     calendar: Calendar { months, weekdays, short_weekdays, long, no_year, month }
 }

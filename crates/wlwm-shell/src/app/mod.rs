@@ -57,6 +57,7 @@ use crate::{
     audio,
     bus::{self, Bus, power::Power},
     catalog::Catalog,
+    flyout::Kind,
     gtk,
     i18n::Texts,
     images::{Images, Symbol},
@@ -917,14 +918,18 @@ impl App {
             }
             Msg::Nothing if on_bar => {
                 let mut items = vec![Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop)];
-                let settings = Msg::Launch {
-                    app: CONTROL_PANEL.into(),
-                    action: Some("taskbar".into()),
-                };
-                let mut actions = self.action_items(CONTROL_PANEL).into_iter();
-                items.extend(actions.find(|item| item.msg == settings).map(Item::separated));
+                items.extend(self.settings_items(&["taskbar"]).into_iter().map(Item::separated));
                 Some(items)
             }
+            Msg::Layouts => Some(self.settings_items(&["keyboard"])),
+            Msg::Flyout(kind, _) => Some(self.settings_items(match kind {
+                Kind::Volume => &["sound"],
+                Kind::Network => &["network"],
+                Kind::Battery => &["power", "display"],
+                Kind::Quick => &["network", "sound", "power"],
+                Kind::Calendar => &["clock", "taskbar"],
+                Kind::Hidden | Kind::Center | Kind::Notices | Kind::Bluetooth => &["taskbar"],
+            })),
             Msg::TrayIcon(key) => return self.open_tray_menu(key),
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
@@ -936,7 +941,7 @@ impl App {
             }
             _ => None,
         };
-        if let Some(items) = items {
+        if let Some(items) = items.filter(|items| !items.is_empty()) {
             self.open_menu(Menu::new(items), output, at, on_bar);
         }
     }
@@ -966,6 +971,17 @@ impl App {
                 )
             })
             .collect()
+    }
+
+    /// Partes del panel de control, si está instalado.
+    fn settings_items(&self, applets: &[&str]) -> Vec<Item> {
+        let items = self.action_items(CONTROL_PANEL);
+        let named = |applet: &&str| {
+            let mut items = items.iter();
+            let wanted = |item: &&Item| matches!(&item.msg, Msg::Launch { action, .. } if action.as_deref() == Some(applet));
+            items.find(wanted).cloned()
+        };
+        applets.iter().filter_map(named).collect()
     }
 
     fn task_items(&self, task: &Task) -> Vec<Item> {
