@@ -1,0 +1,46 @@
+# Paquete para Arch y derivadas, desde este mismo árbol:
+#
+#   cd packaging/arch && makepkg -si
+#
+# Compila acá, así que usa las bibliotecas de este sistema.
+# shellcheck shell=bash disable=SC2034,SC2154
+
+pkgname=wlwm
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
+arch=(x86_64 aarch64)
+url='https://github.com/braytac/wlwm'
+license=(GPL-3.0-or-later)
+depends=(dbus gcc-libs glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs)
+makedepends=(cargo pkgconf)
+optdepends=(
+    'foot: default terminal'
+    'inter-font: font of the interface'
+    'mate-polkit: ask for the password when a change needs permission'
+    'networkmanager: network panel'
+    'pipewire-pulse: volume panel'
+    'upower: battery indicator'
+    'bluez: Bluetooth panel'
+    'accountsservice: change the picture and the name of the user'
+    'xdg-desktop-portal-gtk: file chooser of sandboxed applications'
+    'xdg-desktop-portal-wlr: share the screen'
+    'xdg-user-dirs: folders of the user'
+    'pcmanfm-gtk3: file manager'
+    'git: download the Windows 10 and 11 themes with wlwm-themes'
+    'sassc: build the Windows 11 theme'
+)
+backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm)
+options=(!debug !lto)
+
+_root="$startdir/../.."
+
+build() {
+    cd "$_root"
+    CARGO_TARGET_DIR="$srcdir/target" cargo build --release --locked --workspace
+}
+
+package() {
+    "$_root/packaging/install.sh" "$pkgdir" arch "$srcdir/target/release"
+    install -Dm644 "$_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
