@@ -2,61 +2,50 @@
 
 Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
 
-**Estado: Fase 7, panel de control.** Tiene gestor de ventanas, escritorio, barra de tareas, menú inicio,
-paneles de volumen, red, Bluetooth y calendario, y notificaciones, con el aspecto de Windows 10 o de
-Windows 11, y un panel de control con el de Windows XP. Corre como sesión gráfica desde una terminal
-virtual, o dentro de una ventana de tu sesión actual. Todavía no trae bloqueo de sesión. Lo que falta está en la [hoja de ruta](ROADMAP.md).
+**Estado: Fase 8, sesión y paquetes.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
+inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10 o de
+Windows 11, y el panel de control, el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
+una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
-## Probarlo
+## Instalarlo
 
-Hace falta Rust 1.91 o posterior y estas bibliotecas (nombres de Debian y Ubuntu):
+Hace falta Rust 1.91 o posterior. No toca los escritorios que ya tengas.
+
+**Debian, Ubuntu y derivadas**
 
 ```sh
-sudo apt install pkg-config libxkbcommon-dev libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev
+sudo apt install pkg-config libxkbcommon-dev libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libpam0g-dev
+cargo build --release --workspace
+packaging/debian/build.sh
+sudo apt install ./target/wlwm_*.deb      # para quitarlo: sudo apt purge wlwm
 ```
 
-**Dentro de tu escritorio.** Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.
+**Arch y derivadas**
+
+```sh
+cd packaging/arch && makepkg -si          # para quitarlo: sudo pacman -Rns wlwm
+```
+
+Después, en la pantalla de ingreso elegí la sesión «wlwm». Con greetd, el comando es `wlwm-session`. Anda con
+systemd, y sin él con elogind o seatd. Los mensajes quedan en `~/.local/state/wlwm/session.log`.
+
+**Temas.** El parecido completo necesita los temas de ventanas, íconos, cursor y letra, que se bajan de sus
+proyectos a tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita `git`, `curl` y `unzip`, y
+`sassc` para Windows 11.
+
+Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
+El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
+
+## Probarlo sin instalar
+
+Dentro de tu escritorio. Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.
 
 ```sh
 cargo build --release --workspace --features wlwm-compositor/dev-winit
-target/release/wlwm -- sh -c "target/release/wlwm-desktop & exec target/release/wlwm-shell"
+PATH="$PWD/target/release:$PATH" wlwm-session
 ```
 
-**Como sesión.** Desde una terminal virtual (Ctrl+Alt+F3), con systemd-logind o seatd:
-
-```sh
-cargo build --release --workspace
-target/release/wlwm -- sh -c "target/release/wlwm-desktop & exec target/release/wlwm-shell"
-```
-
-Ctrl+Alt+F1 a F12 cambia de terminal y Ctrl+Alt+Retroceso cierra wlwm.
-
-Lo que sigue a `--` es lo que wlwm abre al arrancar: el escritorio y la barra. Si se cierra la
-barra, las ventanas siguen abiertas.
-
-Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
-`GDK_BACKEND=wayland dbus-run-session pcmanfm`, para que no abra la ventana allá.
-
-Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y
-BlueZ. El indicador de lo que no esté no aparece.
-
-**Íconos.** wlwm usa el pack que nombra cada skin, si está instalado. Con `Windows-10-Icons`, agregá los
-que le faltan:
-
-```sh
-mkdir -p ~/.local/share/icons && cp -r icons/wlwm-win10 ~/.local/share/icons/
-```
-
-**Panel de control.** Se abre con `target/release/wlwm-control`. Para que aparezca en el menú inicio y en
-los menús de la barra y del escritorio, instalá el programa y su `.desktop`:
-
-```sh
-install -Dm755 target/release/wlwm-control ~/.local/bin/wlwm-control
-install -Dm644 data/applications/wlwm-control.desktop -t ~/.local/share/applications/
-```
-
-`~/.local/bin` tiene que estar en el `PATH` de la sesión. Cambiar la hora o la cuenta usa timedate1 y
-AccountsService, y hace falta un agente de polkit para que pregunte la contraseña.
+El bloqueo necesita las reglas de PAM, que instala el paquete.
 
 ## Uso
 
@@ -86,9 +75,13 @@ AccountsService, y hace falta un agente de polkit para que pregunte la contrase�
 | Super+D | mostrar el escritorio |
 | Super+Ctrl+D, Super+Ctrl+F4 | crear y cerrar un escritorio virtual |
 | Super+Ctrl+← → | cambiar de escritorio virtual |
+| Super+L | bloquear |
+| Impr Pant, Super+Shift+S | capturar la pantalla o una zona |
 | Super+E | abrir pcmanfm |
 | Super+Espacio | cambiar la distribución de teclado |
 | teclas de volumen y brillo | cambiarlos, con un aviso en pantalla |
+
+`wlwmctl` maneja wlwm desde una terminal: `wlwmctl --help`.
 
 El aspecto, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
 control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se

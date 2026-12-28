@@ -94,7 +94,7 @@ impl Applet {
             Self::Keyboard => &["input-keyboard", "preferences-desktop-keyboard"],
             Self::Sound => &["audio-speakers", "multimedia-volume-control", "audio-card"],
             Self::Network => &["preferences-system-network", "network-workgroup"],
-            Self::Clock => &["preferences-system-time", "clock"],
+            Self::Clock => &["preferences-system-time", "clock", "x-office-calendar"],
             Self::Power => &["preferences-system-power", "battery"],
             Self::Users => &["system-users"],
             Self::Programs => &["system-software-install"],

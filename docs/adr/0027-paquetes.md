@@ -1,0 +1,14 @@
+# 0027. Paquetes
+
+**Estado:** aceptado (2026-12-28)
+
+**Decisión.**
+- `packaging/install.sh` es la única lista de archivos; la usan los dos paquetes.
+- Debian: un script con `dpkg-shlibdeps` y `dpkg-deb`, sin `debhelper`. Empaqueta lo ya compilado.
+- Arch: un `PKGBUILD` que compila el árbol en el que está.
+- Las reglas de PAM cambian según la distribución; el resto es igual.
+- Red, sonido, portales, agente de polkit y terminal son recomendados, no obligatorios: sin ellos
+  el indicador no aparece, y wlwm arranca igual.
+
+**Consecuencias.** El `.deb` pide las bibliotecas de la versión en que se armó: hecho en Ubuntu 24.04,
+sirve ahí y en posteriores.

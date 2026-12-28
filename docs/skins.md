@@ -56,7 +56,7 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 |---|---|---|
 | `fonts` | `family` | tipografías en orden de preferencia; gana la primera instalada |
 | | `size` | tamaño del texto |
-| `themes.light`, `themes.dark` | `gtk`, `icons`, `cursor` | temas en orden de preferencia; gana el primero instalado |
+| `themes.light`, `themes.dark` | `gtk`, `icons`, `cursor` | temas en orden de preferencia; gana el primero instalado. En `icons`, lo que le falta sale de los siguientes |
 | `radius` | `window` | esquinas de las ventanas flotantes; cero las deja rectas |
 | | `panel`, `menu`, `control` | esquinas de paneles, menús y botones |
 | `shadow` | `window`, `panel` | sombras: `size`, cuánto se extienden, y `offset`, hacia abajo |

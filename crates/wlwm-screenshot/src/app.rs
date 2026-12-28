@@ -398,7 +398,7 @@ impl App {
         let hint = match self.picking {
             Some(Pick::Monitor) => Some(self.texts.monitor.as_str()),
             // Mientras se arrastra taparía lo que se quiere capturar.
-            _ => Some(self.texts.region.as_str()).filter(|_| self.drag.is_none()),
+            _ => self.drag.is_none().then_some(self.texts.region.as_str()),
         };
         for monitor in &mut self.monitors {
             let Some(overlay) = &mut monitor.overlay else {

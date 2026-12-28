@@ -18,3 +18,8 @@ como referencia.
 Los botones de las ventanas, y el marco y los controles del panel de control, se dibujan por código. Los temas de íconos y GTK y las tipografías se
 toman del sistema: no se incluyen ni se redistribuyen
 ([ADR 0003](docs/adr/0003-temas-externos.md)).
+
+## Lo que baja `wlwm-themes`
+
+No viene en el repositorio ni en los paquetes. Las revisiones exactas están en
+[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en el [ADR 0026](docs/adr/0026-descarga-de-temas.md).
