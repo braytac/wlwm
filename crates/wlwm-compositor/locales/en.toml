@@ -2,6 +2,8 @@
 restore = "Restore"
 minimize = "Minimize"
 maximize = "Maximize"
+on_top = "Always on top"
+not_on_top = "Remove always on top"
 close = "Close"
 
 [overview]

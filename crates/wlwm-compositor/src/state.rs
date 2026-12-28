@@ -670,11 +670,15 @@ impl Wlwm {
     }
 
     /// La ventana de adelante en `output` está en pantalla completa: tapa la barra de tareas.
+    ///
+    /// Una que está siempre encima no la destapa.
     pub(crate) fn is_covered(&self, output: &Output) -> bool {
         self.space
             .elements_for_output(output)
-            .next_back()
-            .is_some_and(|w| window::data(w).layout.get() == Layout::Fullscreen)
+            .rev()
+            .map(window::data)
+            .find(|data| !data.on_top.get() || data.layout.get() == Layout::Fullscreen)
+            .is_some_and(|data| data.layout.get() == Layout::Fullscreen)
     }
 
     pub fn under(&self, point: Point<f64, Logical>) -> Under {

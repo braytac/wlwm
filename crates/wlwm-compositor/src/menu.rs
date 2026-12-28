@@ -24,6 +24,8 @@ pub enum Command {
     Restore,
     Minimize,
     Maximize,
+    /// Dejarla siempre encima, o que vuelva a ser común.
+    OnTop(bool),
     Close,
 }
 
@@ -52,6 +54,7 @@ pub struct SystemMenu {
 impl SystemMenu {
     fn new(window: Window, texts: &i18n::Menu, skin: &Skin) -> Self {
         let layout = window::data(&window).layout.get();
+        let on_top = window::data(&window).on_top.get();
         let shape = window::shape(&window, &skin.window);
         let item = |command, label: &str, enabled, separated| Item {
             command,
@@ -72,6 +75,12 @@ impl SystemMenu {
                 &texts.maximize,
                 shape.maximizable && layout != Layout::Maximized,
                 false,
+            ),
+            item(
+                Command::OnTop(!on_top),
+                if on_top { &texts.not_on_top } else { &texts.on_top },
+                true,
+                true,
             ),
             item(Command::Close, &texts.close, true, true),
         ];
@@ -216,6 +225,7 @@ impl Wlwm {
             Some(Command::Restore) => self.set_layout(&menu.window, Layout::Floating, None),
             Some(Command::Minimize) => self.minimize(&menu.window),
             Some(Command::Maximize) => self.set_layout(&menu.window, Layout::Maximized, None),
+            Some(Command::OnTop(on_top)) => self.set_on_top(&menu.window, on_top),
             Some(Command::Close) => {
                 if let Some(toplevel) = menu.window.toplevel() {
                     toplevel.send_close();

@@ -1,6 +1,7 @@
 //! Manejo de ventanas, sin pantalla: abrir, mover, redimensionar, enfocar y cerrar.
 
 use smithay::utils::{Logical, Point};
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 use wlwm_compositor::geometry::Rect;
 
 use crate::common::{Server, TestClient};
@@ -212,4 +213,36 @@ fn hidden_window_comes_back() {
     client.wait(|events| events.configures > before);
     client.draw(&window, 400, 300);
     assert_eq!(server.windows().len(), 1);
+}
+
+/// Abre una ventana de `app_id`, la tapa con otra y le hace pedir el foco sin un permiso válido.
+/// Devuelve si lo consiguió.
+fn raises_itself(app_id: &str) -> bool {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    let window = client.create_window(true);
+    window.toplevel.set_app_id(app_id.into());
+    window.surface.commit();
+    client.wait(|events| events.configures > 0);
+    client.draw(&window, 400, 300);
+    client.wait(|events| events.active);
+    let mut other = TestClient::new(&server);
+    other.open_window(true, 400, 300);
+    client.wait(|events| !events.active);
+
+    let activation: XdgActivationV1 = client.globals.bind(&client.handle, 1..=1, ()).unwrap();
+    let token = activation.get_activation_token(&client.handle, ());
+    token.set_surface(&window.surface);
+    token.commit();
+    client.wait(|events| events.token.is_some());
+    activation.activate(client.events.token.take().unwrap(), &window.surface);
+    client.sync();
+    client.sync();
+    client.events.active
+}
+
+#[test]
+fn only_the_file_manager_raises_itself() {
+    assert!(raises_itself("pcmanfm"));
+    assert!(!raises_itself("otro"));
 }
