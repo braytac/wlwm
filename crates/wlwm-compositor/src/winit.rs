@@ -49,7 +49,12 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .insert_source(events, move |event, _, state| match event {
             WinitEvent::Resized { size, .. } => state.resize_output(&output, size),
             WinitEvent::Input(event) => state.process_input(event),
-            WinitEvent::Redraw => state.queue_redraw(),
+            // El anfitrión ya mostró el cuadro anterior, o necesita que se repita.
+            WinitEvent::Redraw => {
+                if !state.frame_shown(&output) {
+                    state.queue_redraw();
+                }
+            }
             WinitEvent::CloseRequested => state.stop(),
             WinitEvent::Focus(_) => {}
         })
@@ -67,10 +72,14 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
 
 impl Backend for WinitBackend {
     fn render(&mut self, state: &mut Wlwm, output: &Output) -> Rendered {
-        if let Err(error) = self.try_render(state, output) {
-            error!(%error, "no se pudo dibujar el cuadro");
+        match self.try_render(state, output) {
+            Ok(true) => Rendered::Pending,
+            Ok(false) => Rendered::Done,
+            Err(error) => {
+                error!(%error, "no se pudo dibujar el cuadro");
+                Rendered::Done
+            }
         }
-        Rendered::Done
     }
 
     fn with_renderer(&mut self, state: &mut Wlwm, draw: Drawing) {
@@ -83,7 +92,8 @@ impl Backend for WinitBackend {
 }
 
 impl WinitBackend {
-    fn try_render(&mut self, state: &mut Wlwm, output: &Output) -> anyhow::Result<()> {
+    /// Falso si no hubo nada nuevo que mostrar.
+    fn try_render(&mut self, state: &mut Wlwm, output: &Output) -> anyhow::Result<bool> {
         self.update_cursor(state);
         let background = solid(state.skin().colors.desktop_background);
         let elements = render::elements(self.graphics.renderer(), state, output, Cursor::Client)?;
@@ -97,8 +107,11 @@ impl WinitBackend {
                 .damage
                 .cloned()
         };
-        if let Some(damage) = damage {
-            self.graphics.submit(Some(&damage))?;
+        if let Some(damage) = &damage {
+            self.graphics.submit(Some(damage))?;
+            // Con la ventana oculta, el anfitrión no pide cuadros y mandarle otro dejaría a wlwm
+            // esperando dentro de EGL, sin contestarle: el próximo va recién cuando lo pida.
+            self.graphics.window().request_redraw();
         }
         state.presentation_feedback(output).presented(
             self.clock.now(),
@@ -106,7 +119,7 @@ impl WinitBackend {
             0,
             PresentationKind::empty(),
         );
-        Ok(())
+        Ok(damage.is_some())
     }
 
     /// Los cursores con nombre los dibuja el escritorio anfitrión.
