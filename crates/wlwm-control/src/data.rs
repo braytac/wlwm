@@ -45,7 +45,6 @@ pub enum Need {
     Render,
     Tray,
     Skins,
-    Themes,
     Programs,
     Wallpapers,
     Layouts,

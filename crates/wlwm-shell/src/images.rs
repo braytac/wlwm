@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use wlwm_theme::Color;
+use wlwm_theme::{Color, StartLogo};
 use wlwm_ui::{
     Image,
     image::{Fit, decode},
@@ -82,6 +82,11 @@ symbols! {
     Wifi4 = "wifi_4",
 }
 
+/// Pide el logotipo del tema de íconos activo. No puede ser el nombre de un ícono: tiene una barra.
+pub const LOGO: &str = "tema/start-here";
+
+const WINDOWS_11: &[u8] = include_bytes!("../assets/windows_11.svg");
+
 /// Ícono de una aplicación, por su nombre en el tema o su ruta.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IconKey {
@@ -158,6 +163,26 @@ impl Images {
         Some(image)
     }
 
+    /// Un logotipo que viene con wlwm, con sus colores.
+    pub fn logo(&mut self, logo: StartLogo, size: i32) -> Option<Image> {
+        let (name, svg) = match logo {
+            StartLogo::Windows11 => ("wlwm/windows-11", WINDOWS_11),
+        };
+        let key = IconKey {
+            name: name.into(),
+            folder: None,
+            tint: None,
+            size: size.max(1) as u32,
+            pixels: self.pixels(size),
+        };
+        if let Some(image) = self.icons.get(&key) {
+            return Some(image.clone());
+        }
+        let image = decode(svg, key.pixels, key.pixels, Fit::Contain).ok()?;
+        self.insert(key, image.clone());
+        Some(image)
+    }
+
     /// Íconos que faltan pedir al hilo de E/S.
     pub fn take_wanted(&mut self) -> Vec<IconKey> {
         std::mem::take(&mut self.wanted)
@@ -199,6 +224,21 @@ mod tests {
                     .all(|p| p[0] == 0 && p[1] == 0 && p[2] == p[3])
             );
         }
+    }
+
+    #[test]
+    fn own_logos_keep_their_colors() {
+        let mut images = Images::default();
+        images.set_scale(1.5);
+        let image = images.logo(StartLogo::Windows11, 24).unwrap();
+        assert_eq!(image.size(), (36, 36));
+        // Celeste, en el centro del primer cuadro.
+        let at = 4 * (9 * 36 + 9);
+        let [blue, green, red, alpha] = image.data()[at..at + 4] else {
+            unreachable!()
+        };
+        assert!(blue > green && green > red && alpha == 255);
+        assert!(images.take_wanted().is_empty());
     }
 
     #[test]

@@ -22,7 +22,7 @@ use crate::{
     catalog::Catalog,
     flyout::{Flyout, Kind, Page},
     i18n::Texts,
-    images::{Images, Symbol},
+    images::{Images, LOGO, Symbol},
     menu::{Item, Menu},
     notices::{self, Display},
     recent::Recent,
@@ -116,6 +116,8 @@ struct Stage {
     user: User,
     recent: Vec<Recent>,
     system: System,
+    /// El tema de íconos trae logotipo.
+    logo: bool,
 }
 
 impl Stage {
@@ -199,6 +201,7 @@ impl Stage {
                 icon: "text-plain".into(),
                 used: 0,
             }],
+            logo: false,
             system: System::default(),
         }
     }
@@ -228,6 +231,9 @@ impl Stage {
         let mut fonts = Fonts::new(&self.skin.fonts);
         view(&mut self.ctx(), &mut fonts);
         for key in self.images.take_wanted() {
+            if key.name == LOGO && !self.logo {
+                continue;
+            }
             let count = (key.pixels * key.pixels) as usize;
             let square = [0xe0, 0x70, 0x20, 0xff].repeat(count);
             let image = Image::from_rgba(square, key.pixels, key.pixels).unwrap();
@@ -329,6 +335,26 @@ fn taskbar() {
                 bar::view(size.0, &state, ctx)
             });
         }
+    }
+}
+
+#[test]
+fn theme_logo() {
+    for (skin, mode, name) in LOOKS {
+        let state = bar::State {
+            tasks: &[],
+            clock: &Default::default(),
+            start_open: false,
+            open: None,
+            config: &Taskbar::default(),
+            dragged: None,
+        };
+        let mut stage = Stage::new(skin, mode);
+        stage.logo = true;
+        let size = (300, stage.skin.taskbar.height);
+        stage.check(&format!("logo-{name}"), size, |ctx, _| {
+            bar::view(size.0, &state, ctx)
+        });
     }
 }
 

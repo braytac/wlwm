@@ -427,7 +427,6 @@ impl App {
             Need::Skins => self
                 .worker
                 .ask(worker::Request::Skins(Look::from(&self.config.appearance))),
-            Need::Themes => self.worker.ask(worker::Request::Themes),
             Need::Programs => self.worker.ask(worker::Request::Programs),
             Need::Wallpapers => self.worker.ask(worker::Request::Wallpapers),
             Need::Layouts => self.worker.ask(worker::Request::Layouts),

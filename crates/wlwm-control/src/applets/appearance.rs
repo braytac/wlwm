@@ -35,6 +35,7 @@ impl Appearance {
     pub fn new(cx: &mut Cx) -> Self {
         let settings = cx.config.appearance.clone();
         cx.act(Action::Ask(Request::Skins(Look::from(&settings))));
+        cx.act(Action::Ask(Request::Themes));
         ask_wallpaper(cx);
         Self {
             custom: settings.accent.clone(),
@@ -306,7 +307,7 @@ impl Pages for Appearance {
     }
 
     fn needs(&self) -> &'static [Need] {
-        &[Need::Skins, Need::Themes]
+        &[Need::Skins]
     }
 
     fn tabs(&self, _: &Cx) -> Vec<&'static str> {
@@ -390,6 +391,16 @@ impl Pages for Appearance {
             ui.add("", Rect::new(248.0, 313.0, 21.0, 21.0), sample);
         } else if !self.custom.is_empty() {
             ui.text(248.0, 316.0, 118.0, "#rrggbb");
+        }
+    }
+
+    /// Pudo instalarse un tema con la ventana abierta. Hasta que llega la lista nueva se ve la anterior.
+    fn opened(&mut self, tab: &str, cx: &mut Cx) {
+        if matches!(tab, "look.icons" | "look.gtk_tab") {
+            cx.act(Action::Ask(Request::Themes));
+            // La muestra también puede salir del tema recién instalado.
+            self.asked.clear();
+            self.ask_samples(cx);
         }
     }
 
@@ -488,6 +499,22 @@ impl Pages for Appearance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{data::Data, i18n::Texts, stage::Stage};
+
+    #[test]
+    fn opening_a_theme_tab_looks_for_new_ones() {
+        let mut stage = Stage::applet(Applet::Appearance, Data::default(), Texts::new(false));
+        let mut asked_by = |tab| {
+            stage.actions.clear();
+            stage.click_on(Id("tab", tab));
+            let mut asked = stage.actions.iter();
+            asked.any(|action| matches!(action, Action::Ask(Request::Themes)))
+        };
+        assert_eq!(
+            [1, 2, 3, 0, 2].map(&mut asked_by),
+            [false, true, true, false, true]
+        );
+    }
 
     #[test]
     fn every_offered_accent_is_a_color() {

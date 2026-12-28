@@ -317,6 +317,15 @@ pub struct Taskbar {
     pub label_width: i32,
     /// Botón inicio con forma propia. Sin la sección es como los demás.
     pub start: Option<StartButton>,
+    /// Logotipo del botón inicio, en vez del que traiga el tema de íconos.
+    pub start_logo: Option<StartLogo>,
+}
+
+/// Logotipos que vienen con wlwm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum StartLogo {
+    #[serde(rename = "windows-11")]
+    Windows11,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
