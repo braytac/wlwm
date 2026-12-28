@@ -6,6 +6,8 @@ version = 1
 [appearance]
 skin = "win10"          # carpeta de una skin; ver docs/skins.md
 mode = "light"          # light o dark
+accent = ""             # color de énfasis, "#rrggbb"; vacío: el de la skin
+transparency = false    # deja ver lo que hay detrás de la barra y los paneles
 gtk = true              # viste igual a los programas GTK; false los devuelve a como estaban.
                         # Sin esta línea, los viste salvo que wlwm corra dentro de otro escritorio
 
@@ -20,6 +22,19 @@ autohide = false        # se esconde hasta llevar el puntero al borde
 search = true           # botones de búsqueda y de vista de tareas
 task_view = true
 alignment = "skin"      # skin (donde los pone la skin), left o center
+group = true            # un botón por programa; false: uno por ventana
+
+[clock]
+hours = "locale"        # locale (según el idioma), 12 o 24
+date = "locale"         # locale, dmy (31/12/2026), mdy (12/31/2026) o ymd (2026-12-31)
+
+[power]                 # minutos sin uso; 0: nunca
+screen_off = 15
+suspend = 0
+screen_off_battery = 5  # sin estar enchufado
+suspend_battery = 20
+button = "system"       # botón de encendido: system (lo que diga systemd-logind), nothing,
+lid = "system"          # suspend o shut-down. Lo mismo para la tapa
 
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
@@ -55,7 +70,7 @@ position = [1920, 0]
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
 # snap-layouts, previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
 # run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, next-layout, volume-up, volume-down, mute,
-# brightness-up, brightness-down, quit, none.
+# brightness-up, brightness-down, power-button, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

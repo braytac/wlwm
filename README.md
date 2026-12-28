@@ -2,10 +2,10 @@
 
 Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
 
-**Estado: Fase 6, íconos de sistema, paneles y notificaciones.** Tiene gestor de ventanas, escritorio,
-barra de tareas, menú inicio, paneles de volumen, red, Bluetooth y calendario, y notificaciones, con el
-aspecto de Windows 10 o de Windows 11. Corre como sesión gráfica desde una terminal virtual, o dentro
-de una ventana de tu sesión actual. Todavía no trae panel de control ni bloqueo de sesión. Lo que falta está en la [hoja de ruta](ROADMAP.md).
+**Estado: Fase 7, panel de control.** Tiene gestor de ventanas, escritorio, barra de tareas, menú inicio,
+paneles de volumen, red, Bluetooth y calendario, y notificaciones, con el aspecto de Windows 10 o de
+Windows 11, y un panel de control con el de Windows XP. Corre como sesión gráfica desde una terminal
+virtual, o dentro de una ventana de tu sesión actual. Todavía no trae bloqueo de sesión. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Probarlo
 
@@ -47,6 +47,17 @@ que le faltan:
 mkdir -p ~/.local/share/icons && cp -r icons/wlwm-win10 ~/.local/share/icons/
 ```
 
+**Panel de control.** Se abre con `target/release/wlwm-control`. Para que aparezca en el menú inicio y en
+los menús de la barra y del escritorio, instalá el programa y su `.desktop`:
+
+```sh
+install -Dm755 target/release/wlwm-control ~/.local/bin/wlwm-control
+install -Dm644 data/applications/wlwm-control.desktop -t ~/.local/share/applications/
+```
+
+`~/.local/bin` tiene que estar en el `PATH` de la sesión. Cambiar la hora o la cuenta usa timedate1 y
+AccountsService, y hace falta un agente de polkit para que pregunte la contraseña.
+
 ## Uso
 
 - Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
@@ -79,9 +90,9 @@ mkdir -p ~/.local/share/icons && cp -r icons/wlwm-win10 ~/.local/share/icons/
 | Super+Espacio | cambiar la distribución de teclado |
 | teclas de volumen y brillo | cambiarlos, con un aviso en pantalla |
 
-Para cambiar de aspecto sin cerrar nada, poné `skin = "win11"` y `mode = "dark"` en `[appearance]`.
-La skin, el fondo, los atajos, el teclado, el mouse y los monitores se configuran en
-`~/.config/wlwm/config.toml`. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
+El aspecto, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
+control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
+editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 
 ## Desarrollo
 
