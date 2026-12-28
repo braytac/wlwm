@@ -1,7 +1,9 @@
 #!/bin/sh
-# Copia lo ya compilado a una carpeta con la forma del sistema. Lo usan los dos paquetes.
+# Copia lo ya compilado a una carpeta con la forma del sistema. Lo usan todos los paquetes.
 #
 #   packaging/install.sh DESTINO debian|arch [BINARIOS]
+#
+# El segundo elige las reglas de PAM; las de Arch sirven también en Fedora.
 set -eu
 
 [ $# -ge 2 ] || {

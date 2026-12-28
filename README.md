@@ -22,6 +22,15 @@ packaging/debian/build.sh
 sudo apt install ./target/wlwm_*.deb      # to remove it: sudo apt purge wlwm
 ```
 
+**Fedora and derivatives**
+
+```sh
+sudo dnf install cargo gcc rpm-build libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel mesa-libgbm-devel pam-devel systemd-devel
+cargo build --release --workspace
+packaging/fedora/build.sh
+sudo dnf install ./target/wlwm-*.rpm # to remove it: sudo dnf remove wlwm
+```
+
 **Arch and derivatives**
 
 ```sh
@@ -104,8 +113,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-The tests run without a display and need `dbus-daemon` (package `dbus-daemon`). `dev-winit` pulls in X11 crates, so it
-is disabled by default.
+The tests run without a display and need `dbus-daemon` (package `dbus-daemon`). The ones that compare
+images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
+installed: button widths depend on the font. `dev-winit` pulls in X11 crates, so it is disabled by default.
 
 The documentation is in Spanish:
 
@@ -115,5 +125,9 @@ The documentation is in Spanish:
 - [Skins](docs/skins.md)
 - [Graphic assets](ASSETS.md)
 - [Decisions](docs/adr/)
+
+**Publishing a release.** With the version set in `Cargo.toml` and `packaging/arch/PKGBUILD`, create the `vX.Y.Z` tag
+on `main`. GitHub compiles, builds the `.deb` and `.rpm` packages for x86_64 and ARM64, tests them and creates the
+release.
 
 Licensed under GPL-3.0-or-later. Independent project, not affiliated with Microsoft.
