@@ -58,6 +58,10 @@ systemd, y sin él con elogind o seatd. Los mensajes quedan en `~/.local/state/w
 control. El parecido completo necesita también los temas de ventanas, cursor y letra, que se bajan de sus proyectos a
 tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita además `curl` y `unzip`, y `sassc` para Windows 11.
 
+**Fondos.** Cada apariencia tiene su fondo por defecto, que se descarga con `curl` la primera vez que hace falta. Para
+usar otros, copiá [`wallpapers.toml`](data/wallpapers.toml) a `~/.config/wlwm/` y cambiá las direcciones; se aplica al
+guardar. El fondo que elijas en Panel de control → Pantalla gana sobre esos.
+
 Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
 El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
 
@@ -127,7 +131,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). Las que comparan imágenes
+Las pruebas corren sin pantalla y necesitan `dbus-daemon` y `curl`. Las que comparan imágenes
 necesitan Inter y Noto Sans (paquetes `fonts-inter` y `fonts-noto-core`), y fallan con DejaVu Sans Condensed instalada:
 el ancho de los botones depende de la tipografía. `dev-winit` arrastra crates de X11, por eso viene desactivado.
 

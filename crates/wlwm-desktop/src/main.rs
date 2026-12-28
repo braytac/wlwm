@@ -1,6 +1,7 @@
 //! Fondo de pantalla e íconos del escritorio.
 
 mod app;
+mod download;
 mod folder;
 mod grid;
 mod i18n;

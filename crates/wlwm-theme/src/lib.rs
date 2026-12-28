@@ -4,6 +4,7 @@
 
 mod color;
 mod fill;
+mod wallpapers;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,6 +19,7 @@ use wlwm_config::{Appearance, ColorMode};
 
 pub use color::Color;
 pub use fill::{Fill, Gradient};
+pub use wallpapers::Wallpaper;
 
 /// Skin incluida en el programa. Es la que queda si las del disco fallan.
 pub const DEFAULT: &str = "win10";
@@ -30,7 +32,7 @@ const BUILTIN: &[(&str, &str)] = &[
 
 /// Una cadena de herencia más larga es un error.
 const MAX_DEPTH: usize = 8;
-/// Tamaño máximo de un `skin.toml`.
+/// Tamaño máximo de un `skin.toml` o un `wallpapers.toml`.
 const MAX_BYTES: u64 = 1 << 20;
 /// Medidas razonables, en píxeles lógicos. Evita que una skin rota pida memoria sin límite.
 const MAX_SIZE: i32 = 4096;
@@ -111,6 +113,8 @@ struct Opacity {
 pub struct Skin {
     pub id: String,
     pub name: String,
+    /// Clave de su fondo por defecto en `wallpapers.toml`; ver [`Wallpaper`]. Vacía: el que trae wlwm.
+    pub wallpaper: String,
     /// Los que tuvo esa versión de Windows.
     pub modes: Vec<Mode>,
     /// El elegido, o el que tiene si no existe en esta skin.
@@ -857,6 +861,7 @@ impl Skin {
         let mut skin = Self {
             id: field(&mut table, "id")?,
             name: field(&mut table, "name")?,
+            wallpaper: optional(&mut table, "wallpaper")?.unwrap_or_default(),
             modes,
             mode,
             fonts: field(&mut table, "fonts")?,
@@ -1251,6 +1256,12 @@ pub fn installed(folders: &[PathBuf]) -> Vec<Installed> {
 
 /// Carpetas donde se buscan skins: la del usuario y las del sistema.
 pub fn folders() -> Vec<PathBuf> {
+    let folders = data_folders().into_iter();
+    folders.map(|folder| folder.join("skins")).collect()
+}
+
+/// Carpetas de datos de wlwm: la del usuario y las del sistema.
+fn data_folders() -> Vec<PathBuf> {
     let absolute = |path: PathBuf| path.is_absolute().then_some(path);
     let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
     let user = var("XDG_DATA_HOME")
@@ -1260,7 +1271,7 @@ pub fn folders() -> Vec<PathBuf> {
     let system = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     user.into_iter()
         .chain(std::env::split_paths(&system).filter_map(absolute))
-        .map(|folder| folder.join("wlwm/skins"))
+        .map(|folder| folder.join("wlwm"))
         .collect()
 }
 

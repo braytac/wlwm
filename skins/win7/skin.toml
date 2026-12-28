@@ -5,6 +5,7 @@
 id = "win7"
 name = "Windows 7"
 version = "0.0.1"
+wallpaper = "wallpaper_w7"             # su dirección, en data/wallpapers.toml
 inherits = "win10"
 modes = ["light"]                       # Windows 7 no tuvo modo oscuro
 

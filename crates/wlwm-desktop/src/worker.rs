@@ -26,7 +26,10 @@ use wlwm_xdg::{
     mime::{Defaults, Types},
 };
 
-use crate::folder::{self, File, Generic, IconRef};
+use crate::{
+    download,
+    folder::{self, File, Generic, IconRef},
+};
 
 const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
 const FILE: &[u8] = include_bytes!("../assets/file.svg");
@@ -70,7 +73,7 @@ pub enum Request {
 
 /// Pedido de un fondo.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Wallpaper {
+pub struct Drawing {
     /// Vacía: el fondo propio.
     pub path: PathBuf,
     pub fit: Fit,
@@ -80,7 +83,9 @@ pub struct Wallpaper {
 /// Hilos que atienden los pedidos. Terminan cuando se suelta.
 pub struct Worker {
     pub files: mpsc::Sender<Request>,
-    pub wallpapers: mpsc::Sender<Wallpaper>,
+    pub wallpapers: mpsc::Sender<Drawing>,
+    /// Fondos por defecto que faltan.
+    pub downloads: mpsc::Sender<wlwm_theme::Wallpaper>,
 }
 
 pub enum Response {
@@ -91,6 +96,8 @@ pub enum Response {
         image: Image,
     },
     Wallpaper(Image),
+    /// Se descargó el fondo por defecto.
+    Downloaded,
 }
 
 pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
@@ -114,6 +121,11 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
     });
     // Un fondo grande tarda, y mientras tanto los íconos tienen que responder.
     let (wallpapers, requests) = mpsc::channel();
+    let sender = responses.clone();
+    let downloads = download::start(move || {
+        // Solo falla si el programa está cerrando.
+        let _ = sender.send(Response::Downloaded);
+    });
     thread::spawn(move || {
         while let Ok(first) = requests.recv() {
             let mut pending = vec![first];
@@ -127,7 +139,11 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
             }
         }
     });
-    Worker { files, wallpapers }
+    Worker {
+        files,
+        wallpapers,
+        downloads,
+    }
 }
 
 /// Le pide a la barra que avise que algo no se pudo abrir.
@@ -140,8 +156,8 @@ fn not_opened(name: &str) {
 }
 
 /// Deja el último pedido de cada tamaño: los anteriores ya no se van a ver.
-fn newest(requests: Vec<Wallpaper>) -> Vec<Wallpaper> {
-    let mut kept: Vec<Wallpaper> = Vec::new();
+fn newest(requests: Vec<Drawing>) -> Vec<Drawing> {
+    let mut kept: Vec<Drawing> = Vec::new();
     for request in requests {
         kept.retain(|other| other.pixels != request.pixels);
         kept.push(request);
@@ -258,7 +274,7 @@ fn new_folder(folder: &Path, name: &str) -> io::Result<()> {
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
+fn draw_wallpaper(request: &Drawing) -> Option<Image> {
     let fit = match request.fit {
         Fit::Fill => Placement::Fill,
         Fit::Contain => Placement::Contain,
@@ -274,8 +290,8 @@ fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
 mod tests {
     use super::*;
 
-    fn request(path: &str, side: u32) -> Wallpaper {
-        Wallpaper {
+    fn request(path: &str, side: u32) -> Drawing {
+        Drawing {
             path: path.into(),
             fit: Fit::Fill,
             pixels: (side, side),

@@ -233,7 +233,7 @@ pub fn run(config_path: Option<PathBuf>, applet: Option<Applet>) -> anyhow::Resu
         texts,
         fonts: Fonts::new(&fonts()),
         icons: Icons::default(),
-        worker: worker::start(dirs, responses),
+        worker: worker::start(dirs, config_path.clone(), responses),
         services: Services::new(updates),
         audio: None,
         ipc: None,

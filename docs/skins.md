@@ -45,6 +45,10 @@ un ciclo es un error que nombra las skins involucradas.
 `modes` lista los modos de color que tiene la skin: `["light", "dark"]`, que es lo normal, `["light"]` o `["dark"]`. Si la
 configuración pide uno que no está, se usa el que hay, y el panel de control no deja elegir.
 
+`wallpaper` es la clave de su fondo por defecto en [`wallpapers.toml`](../data/wallpapers.toml), donde va la dirección de
+la que se descarga. Una skin nueva puede inventar una clave y ponerla en `~/.config/wlwm/wallpapers.toml`. Vacía, usa el
+fondo que trae wlwm.
+
 Conviene heredar siempre. Una skin sin `inherits` tiene que declarar todas las claves, y una versión nueva de
 wlwm puede sumar alguna: deja de valer hasta que se la agregues.
 

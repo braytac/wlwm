@@ -93,7 +93,7 @@ pub struct Display {
     drag: Option<Drag>,
 }
 
-/// Fondos que se ofrecen: el propio, el elegido si está en otra carpeta y los que se encontraron.
+/// Fondos que se ofrecen: el de la apariencia, el elegido si está en otra carpeta y los que se encontraron.
 fn wallpapers(cx: &Cx, chosen: &Path) -> Vec<PathBuf> {
     let found = cx.data.wallpapers.ready().map_or(&[][..], Vec::as_slice);
     let mut all = vec![PathBuf::new()];
@@ -143,9 +143,10 @@ impl Display {
         display
     }
 
-    fn preview(&self) -> Preview {
+    fn preview(&self, cx: &Cx) -> Preview {
         Preview {
             path: self.desktop.value.wallpaper.clone(),
+            skin: cx.config.appearance.skin.clone(),
             fit: self.desktop.value.fit,
             // El doble, para que se vea bien en una pantalla de mucha densidad.
             pixels: (346, 242),
@@ -153,7 +154,7 @@ impl Display {
     }
 
     fn ask_preview(&self, cx: &mut Cx) {
-        cx.act(Action::Ask(Request::Preview(self.preview())));
+        cx.act(Action::Ask(Request::Preview(self.preview(cx))));
     }
 
     /// Los monitores conectados, si coinciden con lo que se está editando.
@@ -185,7 +186,7 @@ impl Display {
 
     fn desktop_page(&self, ui: &mut Ui, cx: &Cx) {
         let settings = &self.desktop.value;
-        let wanted = self.preview();
+        let wanted = self.preview(cx);
         let shown = cx.data.preview.as_ref().filter(|(preview, _)| *preview == wanted);
         let mut screen = vec![];
         if let Some(image) = shown.and_then(|(_, image)| image.clone()) {

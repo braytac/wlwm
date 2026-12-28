@@ -54,7 +54,7 @@ use smithay_client_toolkit::{
 };
 use tracing::{error, info, warn};
 use wlwm_config::{Config, Watcher};
-use wlwm_theme::{Look, Skin};
+use wlwm_theme::{Look, Skin, Wallpaper};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
 use wlwm_xdg::{
     dirs::Dirs,
@@ -66,7 +66,7 @@ use crate::{
     i18n::Texts,
     icons::{Icons, Modifiers},
     menu::{self, Action},
-    worker::{self, CONTROL, Request, Response, Wallpaper, Worker},
+    worker::{self, CONTROL, Drawing, Request, Response, Worker},
 };
 
 /// Al copiar o descomprimir llegan muchos cambios juntos.
@@ -129,6 +129,9 @@ struct App {
     modifiers: Modifiers,
 
     config: Config,
+    config_path: Option<PathBuf>,
+    /// El fondo por defecto de la skin.
+    default: Option<Wallpaper>,
     skin: Skin,
     fonts: Fonts,
     worker: Worker,
@@ -193,7 +196,9 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         keyboard: None,
         modifiers: Modifiers::default(),
         fonts: Fonts::new(&skin.fonts),
+        default: default_wallpaper(&skin, config_path.as_deref()),
         config,
+        config_path: config_path.clone(),
         skin,
         worker: worker::start(dirs, responses),
         folder,
@@ -221,6 +226,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             app.scan();
         })
     });
+    app.download();
     app.scan();
     event_loop
         .run(None, &mut app, App::draw)
@@ -305,6 +311,12 @@ fn watch_folder(
     Some(watcher)
 }
 
+fn default_wallpaper(skin: &Skin, config: Option<&Path>) -> Option<Wallpaper> {
+    Wallpaper::find(&skin.wallpaper, config, |error| {
+        error!(%error, "se usan los fondos por defecto de wlwm");
+    })
+}
+
 fn load_skin(config: &Config) -> Option<Skin> {
     Skin::load(
         &config.appearance.skin,
@@ -332,21 +344,26 @@ impl App {
     fn configure(&mut self, config: Config) {
         // Pudo cambiar el archivo de la skin y no este.
         let skin = load_skin(&config).filter(|skin| *skin != self.skin);
-        if config == self.config && skin.is_none() {
+        // O el de los fondos por defecto.
+        let default = default_wallpaper(skin.as_ref().unwrap_or(&self.skin), self.config_path.as_deref());
+        if config == self.config && skin.is_none() && default == self.default {
             return;
         }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
+        let redraw = old.desktop.wallpaper.as_os_str().is_empty() && default != self.default;
+        self.default = default;
         if let Some(skin) = skin {
             self.fonts.set_theme(&skin.fonts);
             self.skin = skin;
             self.icons.clear_images();
             self.scan();
         }
+        if redraw || old.desktop != self.config.desktop {
+            self.ask_wallpapers();
+            self.download();
+        }
         if old.desktop != self.config.desktop {
-            for screen in &self.screens {
-                self.ask_wallpaper(&screen.wallpaper.content);
-            }
             self.place_icons();
             self.scan();
         }
@@ -367,6 +384,7 @@ impl App {
                     self.dirty = true;
                 }
             }
+            Response::Downloaded => self.ask_wallpapers(),
             Response::Wallpaper(image) => {
                 for screen in &mut self.screens {
                     let content = &mut screen.wallpaper.content;
@@ -399,11 +417,39 @@ impl App {
         }
     }
 
+    /// Descarga el fondo por defecto si es el que hay que mostrar y falta.
+    fn download(&self) {
+        if !self.config.desktop.wallpaper.as_os_str().is_empty() {
+            return;
+        }
+        if let Some(default) = self.default.clone().filter(|default| !default.file.is_file())
+            && self.worker.downloads.send(default).is_err()
+        {
+            error!("el hilo que descarga el fondo terminó");
+        }
+    }
+
+    /// El elegido, o el de la skin si ya se descargó. Vacío: el que trae wlwm.
+    fn wallpaper(&self) -> PathBuf {
+        let chosen = &self.config.desktop.wallpaper;
+        if !chosen.as_os_str().is_empty() {
+            return chosen.clone();
+        }
+        let default = self.default.as_ref().map(|default| &default.file);
+        default.filter(|file| file.is_file()).cloned().unwrap_or_default()
+    }
+
+    fn ask_wallpapers(&self) {
+        for screen in &self.screens {
+            self.ask_wallpaper(&screen.wallpaper.content);
+        }
+    }
+
     fn ask_wallpaper(&self, content: &Surface<usize>) {
         let pixels = content.pixels();
         if pixels.0 > 0 && pixels.1 > 0 {
-            let sent = self.worker.wallpapers.send(Wallpaper {
-                path: self.config.desktop.wallpaper.clone(),
+            let sent = self.worker.wallpapers.send(Drawing {
+                path: self.wallpaper(),
                 fit: self.config.desktop.fit,
                 pixels,
             });

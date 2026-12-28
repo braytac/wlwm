@@ -59,6 +59,10 @@ Panel. For the full resemblance you also need the window, cursor and font themes
 projects to your home folder: `wlwm-themes win10`, `win11` or `all`. This also needs `curl` and `unzip`, plus `sassc` for
 Windows 11.
 
+**Wallpapers.** Each look has its own default wallpaper, downloaded with `curl` the first time it is needed. To use
+others, copy [`wallpapers.toml`](data/wallpapers.toml) to `~/.config/wlwm/` and change the addresses; it is applied when
+you save. The wallpaper you pick in Control Panel → Display wins over these.
+
 Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, NetworkManager, UPower and BlueZ.
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
 AccountsService.
@@ -132,7 +136,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-The tests run without a display and need `dbus-daemon` (package `dbus-daemon`). The ones that compare
+The tests run without a display and need `dbus-daemon` and `curl`. The ones that compare
 images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
 installed: button widths depend on the font. `dev-winit` pulls in X11 crates, so it is disabled by default.
 
