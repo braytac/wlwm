@@ -2,9 +2,9 @@
 
 use smithay::utils::{Logical, Point};
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
-use wlwm_compositor::geometry::Rect;
+use wlwm_compositor::geometry::{Layout, Rect};
 
-use crate::common::{Server, TestClient};
+use crate::common::{BTN_LEFT, BTN_RIGHT, Server, TestClient};
 
 /// Alto de la barra de título.
 const TITLEBAR: i32 = 34;
@@ -245,4 +245,124 @@ fn raises_itself(app_id: &str) -> bool {
 fn only_the_file_manager_raises_itself() {
     assert!(raises_itself("pcmanfm"));
     assert!(!raises_itself("otro"));
+}
+
+/// Arrastra con `button` y Alt apretado. Alt se suelta antes que el botón.
+fn alt_drag(server: &Server, button: u32, from: (i32, i32), to: (i32, i32)) {
+    server.key(KEY_LEFTALT, true);
+    server.motion(from.0, from.1);
+    server.press(button, true);
+    server.motion((from.0 + to.0) / 2, (from.1 + to.1) / 2);
+    server.key(KEY_LEFTALT, false);
+    server.motion(to.0, to.1);
+    server.press(button, false);
+}
+
+#[test]
+fn alt_and_left_button_move_from_the_content() {
+    for framed in [true, false] {
+        let server = Server::start();
+        let mut client = TestClient::new(&server);
+        client.open_window(framed, 400, 300);
+        let before = server.windows()[0];
+        let grab = (before.loc.x + 200, before.loc.y + 150);
+        alt_drag(&server, BTN_LEFT, grab, (grab.0 + 120, grab.1 + 60));
+        let after = server.windows()[0];
+        assert_eq!((after.loc, after.size), (moved(before, 120, 60), before.size));
+        client.sync();
+        assert_eq!(client.events.press_serial, 0, "el clic no debía llegar");
+
+        // Sin Alt, el clic sigue siendo del programa.
+        server.click(BTN_LEFT, (after.loc.x + 200, after.loc.y + 150));
+        client.wait(|events| events.press_serial != 0);
+        assert_eq!(server.windows()[0], after);
+    }
+}
+
+#[test]
+fn alt_and_right_button_resize_from_the_nearest_corner() {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    let window = client.open_window(true, 400, 300);
+    let start = server.windows()[0];
+    alt_drag(
+        &server,
+        BTN_LEFT,
+        (start.loc.x + 50, start.loc.y + 50),
+        (start.loc.x + 250, start.loc.y + 200),
+    );
+    for (dx, dy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        let before = server.windows()[0];
+        let from = (
+            before.loc.x + before.size.w / 2 + dx * 50,
+            before.loc.y + before.size.h / 2 + dy * 50,
+        );
+        alt_drag(&server, BTN_RIGHT, from, (from.0 + dx * 20, from.1 + dy * 10));
+        let expected = (before.size.w + 20, before.size.h + 10);
+        client.wait(|events| events.size == expected);
+        client.draw(&window, expected.0, expected.1);
+        let after = server.windows()[0];
+        assert_eq!((after.size.w, after.size.h), expected, "esquina {dx},{dy}");
+        assert_eq!(after.loc, moved(before, dx.min(0) * 20, dy.min(0) * 10));
+    }
+    client.sync();
+    assert_eq!(client.events.press_serial, 0, "el clic no debía llegar");
+}
+
+#[test]
+fn alt_drag_on_maximized_and_fullscreen_windows() {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    let window = client.open_window(true, 400, 300);
+
+    window.toplevel.set_fullscreen(None);
+    client.sync();
+    client.follow_size(&window);
+    let before = server.all()[0].clone();
+    alt_drag(&server, BTN_LEFT, (600, 600), (700, 650));
+    assert_eq!(server.all()[0], before);
+    client.wait(|events| events.press_serial != 0);
+    window.toplevel.unset_fullscreen();
+    client.sync();
+    client.follow_size(&window);
+
+    window.toplevel.set_maximized();
+    client.sync();
+    client.follow_size(&window);
+    client.events.press_serial = 0;
+    let before = server.all()[0].clone();
+    alt_drag(&server, BTN_RIGHT, (600, 600), (700, 650));
+    assert_eq!(server.all()[0], before);
+
+    alt_drag(&server, BTN_LEFT, (600, 600), (700, 650));
+    client.follow_size(&window);
+    let after = server.all()[0].clone();
+    assert_eq!(after.layout, Layout::Floating);
+    assert_eq!((after.content.size.w, after.content.size.h), (400, 300));
+    assert!(
+        after.content.contains((700, 650)),
+        "quedó lejos del puntero: {after:?}"
+    );
+    client.sync();
+    assert_eq!(client.events.press_serial, 0, "el clic no debía llegar");
+}
+
+#[test]
+fn alt_right_button_leaves_a_fixed_size_window_alone() {
+    let server = Server::start();
+    let mut client = TestClient::new(&server);
+    let window = client.create_window(true);
+    window.toplevel.set_min_size(400, 300);
+    window.toplevel.set_max_size(400, 300);
+    window.surface.commit();
+    client.wait(|events| events.configures > 0);
+    client.draw(&window, 400, 300);
+    let before = server.windows()[0];
+    let from = (before.loc.x + 300, before.loc.y + 200);
+    alt_drag(&server, BTN_RIGHT, from, (from.0 + 50, from.1 + 50));
+    client.sync();
+    assert_eq!(client.events.press_serial, 0, "el clic no debía llegar");
+    assert_eq!(server.windows()[0], before);
+    alt_drag(&server, BTN_LEFT, from, (from.0 + 50, from.1 + 50));
+    assert_eq!(server.windows()[0].loc, moved(before, 50, 50));
 }

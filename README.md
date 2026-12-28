@@ -97,6 +97,7 @@ The lock screen needs the PAM rules, which the package installs.
 | Alt+F4 | close |
 | Alt+Space | system menu |
 | Alt+Tab, Alt+Shift+Tab | switch windows, with thumbnails |
+| Alt+left-drag, Alt+right-drag | move and resize a window from any point |
 | Super+arrows | snap, maximize, restore, minimize |
 | Super+Z | snap layouts, with the Windows 11 skin |
 | Super+Shift+← → | move to another monitor |
