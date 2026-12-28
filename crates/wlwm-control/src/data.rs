@@ -185,8 +185,6 @@ pub struct Machine {
     /// En kibibytes.
     pub memory: u64,
     pub graphics: Vec<String>,
-    /// Logotipo de la distribución, por su nombre de ícono.
-    pub logo: String,
 }
 
 /// Contenido de una carpeta, para elegir un archivo.

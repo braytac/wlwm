@@ -127,8 +127,8 @@ impl Pages for Keyboard {
                 ui.slider(id, 125.0, y + 22.0, 190.0, value, most as i32 - 1);
                 ui.text(319.0, y + 22.0, 48.0, cx.t(ends[1]));
             }
-            ui.text(36.0, 189.0, 320.0, cx.t("keys.test"));
-            ui.field("test", 36.0, 206.0, 314.0, &self.test, false);
+            ui.paragraph(36.0, 181.0, 320.0, 2, cx.t("keys.test"));
+            ui.field("test", 36.0, 214.0, 314.0, &self.test, false);
             return;
         }
         let known = cx.data.layouts.ready().map_or(&[][..], Vec::as_slice);

@@ -89,6 +89,19 @@ impl Toolkit {
                 }
             }
         }
+        // Una lista aparece mostrando lo elegido.
+        let fresh: Vec<(Id, usize)> = self
+            .controls
+            .iter()
+            .filter(|control| !self.offsets.contains_key(&control.id))
+            .filter_map(|control| match &control.kind {
+                Kind::List(list) => Some((control.id, list.selected?)),
+                _ => None,
+            })
+            .collect();
+        for (id, row) in fresh {
+            self.reveal(id, row);
+        }
         let alive = |id: Id| {
             let found = self.controls.iter().find(|control| control.id == id);
             found.is_some_and(|control| control.enabled)
@@ -804,7 +817,7 @@ impl Toolkit {
     }
 
     fn step_tab(&mut self, step: i32) -> Vec<Event> {
-        let tabs: Vec<(Id, bool)> = self
+        let mut tabs: Vec<(Id, bool)> = self
             .controls
             .iter()
             .filter_map(|control| match control.kind {
@@ -812,6 +825,8 @@ impl Toolkit {
                 _ => None,
             })
             .collect();
+        // La elegida se agrega al final, para que tape a las demás.
+        tabs.sort_by_key(|(id, _)| id.1);
         let Some(at) = tabs.iter().position(|(_, selected)| *selected) else {
             return Vec::new();
         };

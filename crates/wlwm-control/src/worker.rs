@@ -584,7 +584,6 @@ fn machine() -> Machine {
         version: Some(value("VERSION"))
             .filter(|version| !version.is_empty())
             .unwrap_or_else(|| value("VERSION_ID")),
-        logo: value("LOGO"),
         kernel: format!(
             "{} {}",
             read("/proc/sys/kernel/ostype"),

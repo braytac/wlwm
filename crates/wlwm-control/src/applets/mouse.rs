@@ -53,7 +53,7 @@ fn drawing(left_handed: bool) -> String {
         ("#3a6fd0", "#fff")
     };
     format!(
-        r##"<rect width="98" height="86" fill="#ece9d8"/><path d="M49 6c0 8-14 4-14 12" fill="none" stroke="#555" stroke-width="2"/><path d="M30 38c0-12 8-20 18-20v24H30z" fill="{left}" stroke="#222"/><path d="M68 38c0-12-8-20-18-20v24h18z" fill="{right}" stroke="#222"/><path d="M30 43h38v14c0 13-8 23-19 23s-19-10-19-23z" fill="#fff" stroke="#222"/><rect x="46" y="24" width="6" height="12" rx="3" fill="#ccc" stroke="#222"/>"##
+        r##"<g transform="scale(.837)"><rect width="98" height="86" fill="#ece9d8"/><path d="M49 6c0 8-14 4-14 12" fill="none" stroke="#555" stroke-width="2"/><path d="M30 38c0-12 8-20 18-20v24H30z" fill="{left}" stroke="#222"/><path d="M68 38c0-12-8-20-18-20v24h18z" fill="{right}" stroke="#222"/><path d="M30 43h38v14c0 13-8 23-19 23s-19-10-19-23z" fill="#fff" stroke="#222"/><rect x="46" y="24" width="6" height="12" rx="3" fill="#ccc" stroke="#222"/></g>"##
     )
 }
 
@@ -71,18 +71,18 @@ impl Pages for Mouse {
         let slider = |ui: &mut Ui, id: &'static str, y: f32, value, most, ends: [&str; 2]| {
             ui.text(24.0, y + 2.0, 60.0, cx.t("mouse.speed"));
             ui.label(
-                Rect::new(62.0, y + 2.0, 40.0, 15.0),
+                Rect::new(84.0, y + 2.0, 40.0, 15.0),
                 crate::control::label(cx.t(ends[0]), color::BLACK).align(wlwm_ui::Align::End),
             );
-            ui.slider(id, 107.0, y, 100.0, value, most);
-            ui.text(214.0, y + 2.0, 50.0, cx.t(ends[1]));
+            ui.slider(id, 129.0, y, 100.0, value, most);
+            ui.text(236.0, y + 2.0, 50.0, cx.t(ends[1]));
         };
         match tab {
             "mouse.buttons" => {
                 ui.group(15.0, 12.0, 356.0, 114.0, cx.t("mouse.configuration"));
                 ui.check("swap", 24.0, 34.0, cx.t("mouse.swap"), mouse.left_handed);
                 ui.paragraph(24.0, 56.0, 230.0, 4, cx.t("mouse.swap_note"));
-                ui.draw(Rect::new(264.0, 24.0, 98.0, 86.0), drawing(mouse.left_handed));
+                ui.draw(Rect::new(280.0, 34.0, 82.0, 72.0), drawing(mouse.left_handed));
                 ui.group(15.0, 130.0, 356.0, 104.0, cx.t("mouse.double_click"));
                 ui.paragraph(24.0, 148.0, 240.0, 3, cx.t("mouse.double_click_note"));
                 let value = SLOW.saturating_sub(mouse.double_click) / STEP;

@@ -61,8 +61,6 @@ pub enum Look {
 pub enum Arrow {
     Up,
     Down,
-    Left,
-    Right,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -125,6 +123,25 @@ fn horizontal(id: &str, width: f32, from: &str, to: &str) -> String {
 
 fn rect((x, y, width, height): (f32, f32, f32, f32), radius: f32, paint: &str) -> String {
     format!(r#"<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="{radius}" {paint}/>"#)
+}
+
+/// Intensidad de una red inalámbrica: `bars` de 4 barras. Mide 16 de lado.
+pub fn signal(bars: u8) -> String {
+    let mut body = String::new();
+    for bar in 0..4_u8 {
+        let paint = if bar < bars.max(1) {
+            r##"fill="#35a035" stroke="#1d6b1d""##
+        } else {
+            r##"fill="#e4e4dc" stroke="#a1a192""##
+        };
+        let height = 3.0 + 3.0 * f32::from(bar);
+        body += &rect(
+            (1.5 + 3.5 * f32::from(bar), 14.5 - height, 2.5, height),
+            0.0,
+            paint,
+        );
+    }
+    body
 }
 
 /// Barra de título con las esquinas de arriba redondeadas. Una ventana agrandada no las tiene.
@@ -384,8 +401,6 @@ pub fn arrow(width: f32, height: f32, arrow: Arrow, look: Look) -> String {
     let path = match arrow {
         Arrow::Up => format!("M{} {}l{reach} -{reach}l{reach} {reach}", x - reach, y + half),
         Arrow::Down => format!("M{} {}l{reach} {reach}l{reach} -{reach}", x - reach, y - half),
-        Arrow::Left => format!("M{} {}l-{reach} {reach}l{reach} {reach}", x + half, y - reach),
-        Arrow::Right => format!("M{} {}l{reach} {reach}l-{reach} {reach}", x - half, y - reach),
     };
     vertical("a", (0.0, height), &[(0.0, top), (height, bottom)])
         + &rect(
@@ -635,7 +650,7 @@ mod tests {
                 pieces.push(check(on, look));
                 pieces.push(radio(on, look));
             }
-            for direction in [Arrow::Up, Arrow::Down, Arrow::Left, Arrow::Right] {
+            for direction in [Arrow::Up, Arrow::Down] {
                 pieces.push(arrow(17.0, 17.0, direction, look));
             }
             for button in [

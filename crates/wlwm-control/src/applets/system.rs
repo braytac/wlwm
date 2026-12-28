@@ -46,14 +46,8 @@ impl Pages for System {
             missing(ui, &cx.data.machine, text, text);
             return;
         };
-        let logos = [machine.logo.as_str(), "distributor-logo", "computer"];
-        let names = if machine.logo.is_empty() {
-            &logos[1..]
-        } else {
-            &logos[..]
-        };
-        let logo = ui.icons.find(names, None, 96, ui.scale);
-        ui.image(Rect::new(32.0, 40.0, 96.0, 96.0), logo);
+        let icon = ui.icons.find(Applet::System.icons(), None, 64, ui.scale);
+        ui.image(Rect::new(48.0, 40.0, 64.0, 64.0), icon);
         let mut y = 24.0;
         let mut section = |ui: &mut Ui, title: &str, lines: &[String]| {
             ui.text(160.0, y, 212.0, title);

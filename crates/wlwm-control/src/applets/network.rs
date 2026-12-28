@@ -5,6 +5,7 @@ use wlwm_ui::Rect;
 
 use crate::{
     applets::Applet,
+    art,
     control::{Id, List, Row, Ui, Value},
     data::Need,
     dialogs::{Pages, missing},
@@ -91,9 +92,7 @@ impl Pages for Network {
             return;
         };
         ui.group(15.0, 12.0, 356.0, 60.0, cx.t("network.wired"));
-        let icon = ui
-            .icons
-            .find(&["network-wired", "network-workgroup"], None, 32, ui.scale);
+        let icon = ui.icons.find(Applet::Network.icons(), None, 32, ui.scale);
         ui.image(Rect::new(27.0, 32.0, 32.0, 32.0), icon);
         let text = match state.wired {
             Some(Link::Up) if state.limited => "network.limited",
@@ -109,19 +108,15 @@ impl Pages for Network {
         ui.check("wifi", 27.0, 104.0, cx.t("network.enable"), wifi.enabled);
         let mut rows = Vec::new();
         for point in &wifi.points {
-            let icon = match bars(point.strength) {
-                0 | 1 => "network-wireless-signal-weak",
-                2 => "network-wireless-signal-ok",
-                3 => "network-wireless-signal-good",
-                _ => "network-wireless-signal-excellent",
-            };
             let state = match (point.link, point.security) {
                 (Link::Down, Security::Open) => "network.open",
                 (Link::Down, _) => "network.secure",
                 (link, _) => link_text(link),
             };
             rows.push(Row {
-                icon: ui.icons.find(&[icon, "network-wireless"], None, 16, ui.scale),
+                icon: ui
+                    .icons
+                    .drawing((16.0, 16.0), ui.scale, art::signal(bars(point.strength))),
                 check: None,
                 cells: vec![
                     point.name.clone(),
