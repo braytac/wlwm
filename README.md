@@ -54,10 +54,12 @@ cd packaging/arch && makepkg -si          # to remove it: sudo pacman -Rns wlwm
 Then choose the "wlwm" session on the login screen. With greetd, the command is `wlwm-session`. It runs with
 systemd, or without it using elogind or seatd. Messages are logged to `~/.local/state/wlwm/session.log`.
 
-**Themes.** The icons of each look are downloaded automatically, using `git`, the first time you apply it in Control
-Panel. For the full resemblance you also need the window, cursor and font themes, which are downloaded from their own
-projects to your home folder: `wlwm-themes win10`, `win11` or `all`. This also needs `curl` and `unzip`, plus `sassc` for
-Windows 11.
+**First sign-in.** wlwm starts as Windows 10 in dark mode. In the background it downloads the Windows 10 icons,
+window theme, cursor, font and wallpaper, from their own projects to your home folder, and then the icons and wallpapers
+of the other looks. What is done is noted in `[setup]` in `config.toml`; set a line back to 0 to download it again. If a
+package is missing, a dialog names it.
+
+**Themes.** The Windows 11 window theme is not downloaded by itself: run `wlwm-themes win11`, which needs `sassc`.
 
 **Wallpapers.** Each look has its own default wallpaper, downloaded with `curl` the first time it is needed. To use
 others, copy [`wallpapers.toml`](data/wallpapers.toml) to `~/.config/wlwm/` and change the addresses; it is applied when

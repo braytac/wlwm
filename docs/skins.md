@@ -277,6 +277,9 @@ El tema de GTK del modo oscuro tiene que ser oscuro por sí mismo y decir «dark
 abiertos cambian al momento. El último de la lista puede ser `wlwm-dark`, que viene con wlwm
 ([ADR 0041](adr/0041-oscuro-sin-preferencia.md)).
 
+El primer inicio de sesión descarga solo lo de las cuatro apariencias, empezando por Windows 10, y lo anota en la
+sección `[setup]` de `config.toml` ([ADR 0042](adr/0042-primer-inicio.md)).
+
 Los que elijas en las pestañas «Íconos» y «GTK» de «Apariencia del escritorio» van antes que los de la skin, hasta
 que vuelvas a poner «Según la apariencia». Son `icon_theme` y `gtk_theme` en `[appearance]`.
 

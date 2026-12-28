@@ -9,7 +9,7 @@ render = "auto"
 
 [appearance]
 skin = "win10"          # carpeta de una skin; ver docs/skins.md
-mode = "light"          # light o dark
+mode = "dark"           # light o dark
 accent = ""             # color de énfasis, "#rrggbb"; vacío: el de la skin
 transparency = false    # deja ver lo que hay detrás de la barra y los paneles
 blur = false            # con la transparencia, lo muestra borroso; pide más a la GPU
@@ -96,3 +96,17 @@ position = [1920, 0]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"
 "Super+F11" = "toggle-fullscreen"
+
+# Lo anota wlwm solo: 1, hecho; 0, pendiente. Poné 0 en una línea para que al próximo inicio de
+# sesión vuelva a descargar eso y pise lo que haya.
+[setup]
+dependencies_installed = 0
+icons_w10_downloaded = 0
+theme_w10_downloaded = 0
+wallpaper_w10_downloaded = 0
+icons_xp_downloaded = 0
+wallpaper_xp_downloaded = 0
+icons_w7_downloaded = 0
+wallpaper_w7_downloaded = 0
+icons_w11_downloaded = 0
+wallpaper_w11_downloaded = 0

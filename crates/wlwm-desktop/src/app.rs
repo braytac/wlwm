@@ -359,7 +359,8 @@ impl App {
             self.icons.clear_images();
             self.scan();
         }
-        if redraw || old.desktop != self.config.desktop {
+        // En el primer inicio otro programa descarga el fondo y lo anota: hay que mirar de nuevo.
+        if redraw || old.desktop != self.config.desktop || old.setup != self.config.setup {
             self.ask_wallpapers();
             self.download();
         }

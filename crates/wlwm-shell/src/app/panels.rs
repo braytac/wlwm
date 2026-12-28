@@ -22,7 +22,7 @@ use crate::{
     menu::Menu,
     preview::Hover,
     run::{self, Run},
-    tray,
+    setup, tray,
     view::{Msg, area},
     worker::Request,
 };
@@ -57,6 +57,8 @@ pub enum Content {
     Display(Slider, Instant),
     /// Quedan ventanas abiertas al cerrar sesión.
     Leaving(Power),
+    /// Programas que faltan instalar.
+    Missing(Vec<String>),
     /// Ícono que se está arrastrando.
     Drag(Icon),
 }
@@ -545,7 +547,11 @@ impl App {
                 Content::Menu(menu) => menu.view(menus, size, &mut ctx),
                 Content::Hover(hover) => hover.view(size, room.0, &mut ctx),
                 Content::Flyout(flyout) => flyout.view(size, &mut ctx, &mut self.fonts),
-                Content::Toast(..) | Content::Display(..) | Content::Leaving(_) | Content::Drag(_) => {
+                Content::Toast(..)
+                | Content::Display(..)
+                | Content::Leaving(_)
+                | Content::Missing(_)
+                | Content::Drag(_) => {
                     continue;
                 }
             };
@@ -588,6 +594,7 @@ impl App {
                     let display = self.display(*slider);
                     display.map(|display| display.view(&mut self.model.ctx()))
                 }
+                Content::Missing(names) => Some(setup::view(names, &mut self.model.ctx())),
                 Content::Leaving(power) => {
                     let titles = self.toplevels.titles();
                     Some(leave::view(*power, &titles, &mut self.model.ctx()))

@@ -549,6 +549,7 @@ impl App {
             | Content::Toast(..)
             | Content::Display(..)
             | Content::Leaving(_)
+            | Content::Missing(_)
             | Content::Drag(_) => {}
             Content::Flyout(_) => {
                 self.flyout_key(key, event.keysym == Keysym::ISO_Left_Tab, text);

@@ -12,18 +12,25 @@ URL:            https://github.com/braytac/wlwm
 
 # Las bibliotecas enlazadas las agrega rpm. EGL y OpenGL ES se cargan al arrancar.
 Requires:       dbus-daemon
+# La apariencia: tema de GTK, íconos, letra, lo que lleva los cambios a los programas y las descargas.
+Requires:       adwaita-icon-theme
+Requires:       adwaita-icon-theme-legacy
+Requires:       curl
+Requires:       dconf
+Requires:       git-core
+Requires:       glib2
+Requires:       gnome-themes-extra
+Requires:       gsettings-desktop-schemas
+Requires:       rsms-inter-fonts
+Requires:       unzip
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles
 Requires:       pam
-Recommends:     adwaita-icon-theme-legacy
-Recommends:     curl
 Recommends:     foot
-Recommends:     git
 Recommends:     mate-polkit
 Recommends:     mesa-dri-drivers
 Recommends:     NetworkManager
 Recommends:     pipewire-pulseaudio
-Recommends:     rsms-inter-fonts
 Recommends:     upower
 Recommends:     xdg-desktop-portal-gtk
 Recommends:     xdg-desktop-portal-wlr
@@ -33,7 +40,6 @@ Suggests:       bluez
 Suggests:       greetd
 Suggests:       pcmanfm
 Suggests:       sassc
-Suggests:       unzip
 
 %description
 wlwm is a Wayland compositor with its own taskbar, start menu, desktop,

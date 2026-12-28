@@ -54,6 +54,8 @@ pub enum Msg {
     RunDialog,
     RunAccept,
     CloseRun,
+    /// Cierra el cuadro de lo que falta instalar.
+    CloseMissing,
     /// Elemento de un menú: cuál de los abiertos y su número.
     MenuItem(usize, usize),
     /// Abre o cierra un panel de los que están junto al reloj.

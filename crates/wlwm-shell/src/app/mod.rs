@@ -193,8 +193,12 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     };
 
     let dirs = Dirs::from_env();
+    let (setup_dirs, setup_path) = (dirs.clone(), config_path.clone());
     let user = User::from_env(&dirs);
     let store_path = store::default_path();
+    let setup_log = store_path
+        .as_deref()
+        .map(|store| store.with_file_name("setup.log"));
     let (store, suggest) = load_store(store_path.as_deref());
     let recent = wlwm_xdg::recent::file(&dirs);
     let icon_themes = dirs.data.first().map(|data| data.join("icons"));
@@ -271,6 +275,15 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
     app.dress_programs();
     app.scan();
+    if let Some(path) = setup_path {
+        let (sender, events) = channel::channel();
+        receive(&handle, events, App::setup_event)?;
+        let log = setup_log.unwrap_or_else(|| path.with_file_name("setup.log"));
+        crate::setup::start(setup_dirs, path, log, move |event| {
+            // Solo falla si el programa ya está cerrando.
+            let _ = sender.send(event);
+        });
+    }
     app.warn_config(bad_config);
     app.warn_skin(bad_skin);
     event_loop
@@ -550,6 +563,16 @@ impl App {
         if config == self.config && loaded.is_none() {
             return;
         }
+        // Lo que anota el primer inicio no cambia nada de lo que se ve: que no cierre los menús.
+        if loaded.is_none()
+            && (Config {
+                setup: self.config.setup,
+                ..config.clone()
+            }) == self.config
+        {
+            self.config = config;
+            return;
+        }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
@@ -774,6 +797,10 @@ impl App {
                 }
             }
             Msg::CloseRun => self.close_popups(),
+            Msg::CloseMissing => {
+                self.floating
+                    .retain(|popup| !matches!(popup.content, Content::Missing(_)));
+            }
             Msg::MenuItem(level, index) => {
                 let item = self.menus().nth(level).and_then(|menu| menu.items.get(index));
                 let Some(item) = item.cloned() else { return };

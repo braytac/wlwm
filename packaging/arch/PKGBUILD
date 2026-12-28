@@ -6,7 +6,7 @@
 # shellcheck shell=bash disable=SC2034,SC2154
 
 pkgname=wlwm
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
 arch=(x86_64 aarch64)
@@ -16,6 +16,8 @@ depends=(
     curl dbus gcc-libs git glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs
     # La apariencia: tema de GTK, íconos de respaldo, letra, y lo que lleva los cambios a los programas.
     adwaita-icon-theme adwaita-icon-theme-legacy dconf glib2 gnome-themes-extra gsettings-desktop-schemas inter-font
+    # La letra de Windows 10 viene en un .zip.
+    unzip
 )
 makedepends=(cargo pkgconf)
 optdepends=(

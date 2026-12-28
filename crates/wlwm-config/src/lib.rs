@@ -51,6 +51,7 @@ pub struct Config {
     pub clock: Clock,
     pub power: Power,
     pub lock: Lock,
+    pub setup: Setup,
     pub outputs: Vec<Output>,
     /// Nadie los edita desde un programa, así que no se escriben.
     #[serde(skip_serializing)]
@@ -73,10 +74,29 @@ impl Default for Config {
             clock: Clock::default(),
             power: Power::default(),
             lock: Lock::default(),
+            setup: Setup::default(),
             outputs: Vec::new(),
             shortcuts: BTreeMap::new(),
         }
     }
+}
+
+/// Lo que ya se hizo en el primer inicio: 1, hecho; 0, pendiente. Lo anota la barra, y con 1 no
+/// vuelve a mirar si los archivos están.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Setup {
+    pub dependencies_installed: u8,
+    pub icons_w10_downloaded: u8,
+    /// Tema de GTK, cursor y letra de Windows 10.
+    pub theme_w10_downloaded: u8,
+    pub wallpaper_w10_downloaded: u8,
+    pub icons_xp_downloaded: u8,
+    pub wallpaper_xp_downloaded: u8,
+    pub icons_w7_downloaded: u8,
+    pub wallpaper_w7_downloaded: u8,
+    pub icons_w11_downloaded: u8,
+    pub wallpaper_w11_downloaded: u8,
 }
 
 /// Con qué arma la pantalla el compositor.
@@ -143,7 +163,7 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             skin: "win10".into(),
-            mode: ColorMode::Light,
+            mode: ColorMode::Dark,
             gtk: None,
             accent: String::new(),
             transparency: false,
