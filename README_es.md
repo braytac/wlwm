@@ -1,0 +1,127 @@
+# wlwm
+
+[English](README.md) | **Español**
+
+Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10, 11, 7 o XP.
+
+**Estado: las nueve fases terminadas.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
+inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10, 11, 7
+o XP, y el panel de control, siempre el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
+una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
+
+## Instalarlo
+
+Hace falta Rust 1.91 o posterior. No toca los escritorios que ya tengas.
+
+**Debian, Ubuntu y derivadas**
+
+```sh
+sudo apt install pkg-config libxkbcommon-dev libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libpam0g-dev
+cargo build --release --workspace
+packaging/debian/build.sh
+sudo apt install ./target/wlwm_*.deb      # para quitarlo: sudo apt purge wlwm
+```
+
+**Fedora y derivadas**
+
+```sh
+sudo dnf install cargo gcc rpm-build libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel mesa-libgbm-devel pam-devel systemd-devel
+cargo build --release --workspace
+packaging/fedora/build.sh
+sudo dnf install ./target/wlwm-*.rpm # para quitarlo: sudo dnf remove wlwm
+```
+
+**Arch y derivadas**
+
+```sh
+cd packaging/arch && makepkg -si          # para quitarlo: sudo pacman -Rns wlwm
+```
+
+Después, en la pantalla de ingreso elegí la sesión «wlwm». Con greetd, el comando es `wlwm-session`. Anda con
+systemd, y sin él con elogind o seatd. Los mensajes quedan en `~/.local/state/wlwm/session.log`.
+
+**Temas.** El parecido completo necesita los temas de ventanas, íconos, cursor y letra, que se bajan de sus
+proyectos a tu carpeta personal: `wlwm-themes win10`, `win11` o `all`. Necesita `git`, `curl` y `unzip`, y
+`sassc` para Windows 11.
+
+Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
+El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
+
+## Probarlo sin instalar
+
+Dentro de tu escritorio. Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.
+
+```sh
+cargo build --release --workspace --features wlwm-compositor/dev-winit
+PATH="$PWD/target/release:$PATH" wlwm-session
+```
+
+El bloqueo necesita las reglas de PAM, que instala el paquete.
+
+## Uso
+
+- Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
+- Doble clic en el título maximiza; clic derecho abre el menú de sistema.
+- En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
+  un grupo; arrastrar cambia el orden y clic derecho ancla.
+- Los íconos de otros programas empiezan en la flecha junto al reloj; arrastralos a la barra para dejarlos
+  a la vista.
+- Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
+- En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
+  un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
+
+| Atajo | Acción |
+|---|---|
+| Super | menú inicio |
+| Super+1 a 9 | abrir o alternar un programa de la barra |
+| Super+Tab | vista de tareas |
+| Super+R | Ejecutar |
+| Super+X | menú de administración |
+| Alt+F4 | cerrar |
+| Alt+Espacio | menú de sistema |
+| Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |
+| Super+flechas | acoplar, maximizar, restaurar, minimizar |
+| Super+Z | diseños de acople, con la skin de Windows 11 |
+| Super+Shift+← → | mover a otro monitor |
+| Super+D | mostrar el escritorio |
+| Super+Ctrl+D, Super+Ctrl+F4 | crear y cerrar un escritorio virtual |
+| Super+Ctrl+← → | cambiar de escritorio virtual |
+| Super+L | bloquear |
+| Impr Pant, Super+Shift+S | capturar la pantalla o una zona |
+| Super+E | abrir pcmanfm |
+| Super+Espacio | cambiar la distribución de teclado |
+| teclas de volumen y brillo | cambiarlos, con un aviso en pantalla |
+
+`wlwmctl` maneja wlwm desde una terminal: `wlwmctl --help`.
+
+El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
+control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
+editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
+
+La pantalla la dibuja la GPU si hay una; si no, el procesador. Para elegirlo está Pantalla → Aceleración en el
+panel de control, `render = "cpu"` en el archivo o `wlwm-session --render cpu`, que sirve si con la GPU no se ve
+nada. Es lo único que pide volver a iniciar sesión. `wlwmctl render` muestra quién está dibujando.
+
+## Desarrollo
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+```
+
+Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). Las que comparan imágenes
+necesitan Inter y Noto Sans (paquetes `fonts-inter` y `fonts-noto-core`), y fallan con DejaVu Sans Condensed instalada:
+el ancho de los botones depende de la tipografía. `dev-winit` arrastra crates de X11, por eso viene desactivado.
+
+- [Investigación](docs/research.md)
+- [Arquitectura](docs/architecture.md)
+- [Referencias visuales](docs/visual-reference.md)
+- [Skins](docs/skins.md)
+- [Recursos gráficos](ASSETS.md)
+- [Decisiones](docs/adr/)
+
+**Publicar una versión.** Con la versión puesta en `Cargo.toml` y en `packaging/arch/PKGBUILD`, crear la etiqueta
+`vX.Y.Z` en `main`. GitHub compila, arma los `.deb` y `.rpm` para x86_64 y ARM64, los prueba y crea la release.
+
+Licencia GPL-3.0-or-later. Proyecto independiente, sin relación con Microsoft.
