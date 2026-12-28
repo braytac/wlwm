@@ -48,6 +48,10 @@ pub fn load(path: &Path, width: u32, height: u32, fit: Fit) -> Result<Image, Err
         path: path.to_owned(),
         source,
     };
+    // Abrir una tubería se quedaría esperando: se mira antes.
+    if !fs::metadata(path).map_err(read)?.is_file() {
+        return Err(read(io::Error::other("no es un archivo")));
+    }
     let file = fs::File::open(path).map_err(read)?;
     if !file.metadata().map_err(read)?.is_file() {
         return Err(read(io::Error::other("no es un archivo")));
@@ -73,6 +77,19 @@ pub fn decode(data: &[u8], width: u32, height: u32, fit: Fit) -> Result<Image, E
     } else {
         svg(data, width, height, fit)
     }
+}
+
+/// Imagen de píxeles RGBA sueltos, achicada si un lado pasa de `most`.
+pub fn from_pixels(rgba: Vec<u8>, width: u32, height: u32, most: u32) -> Option<Image> {
+    let mut pixels = image::RgbaImage::from_raw(width, height, rgba)?;
+    premultiply(&mut pixels);
+    let longest = width.max(height);
+    if longest > most {
+        let side = |side: u32| (u64::from(side) * u64::from(most) / u64::from(longest)).max(1) as u32;
+        pixels = image::imageops::thumbnail(&pixels, side(width), side(height));
+    }
+    let (width, height) = pixels.dimensions();
+    Image::from_rgba(pixels.into_raw(), width, height)
 }
 
 /// Escala en cada sentido y desplazamiento para acomodar `size` en `target`.

@@ -38,6 +38,10 @@ pub enum Request {
     ShowDesktop,
     /// Abrir o cerrar la vista de tareas.
     TaskView,
+    /// Cambiar a la distribución de teclado `n`, desde 0.
+    KeyboardLayout(usize),
+    /// Contarle a la barra que no se pudo abrir algo, para que lo avise.
+    NotOpened(String),
     /// Terminar wlwm.
     Quit,
 }
@@ -54,6 +58,11 @@ pub enum Event {
     },
     /// Un panel tenía el teclado y se hizo clic en otro programa: los menús se cierran.
     ClickedOutside,
+    /// Distribuciones de teclado, con su nombre en inglés. Llega al suscribirse, si hay más de
+    /// una, y cuando cambia algo.
+    Keyboard { layouts: Vec<String>, active: usize },
+    /// No se pudo abrir algo.
+    NotOpened(String),
     /// El pedido no se entendió.
     Error(String),
 }
@@ -70,6 +79,12 @@ pub enum Command {
     AdminMenu,
     /// Abrir o alternar un elemento de la barra, desde 0.
     TaskbarItem(u8),
+    /// Teclas de sonido y de brillo.
+    VolumeUp,
+    VolumeDown,
+    Mute,
+    BrightnessUp,
+    BrightnessDown,
 }
 
 #[derive(Serialize, Deserialize)]

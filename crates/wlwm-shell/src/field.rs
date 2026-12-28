@@ -33,6 +33,15 @@ impl Field {
         (&self.before, &self.after)
     }
 
+    /// Lo mismo con un punto por letra, para una contraseña.
+    pub fn masked(&self) -> Self {
+        let dots = |text: &str| "•".repeat(text.chars().count());
+        Self {
+            before: dots(&self.before),
+            after: dots(&self.after),
+        }
+    }
+
     pub fn insert(&mut self, text: &str) {
         let room = MAX.saturating_sub(self.text().chars().count());
         self.before

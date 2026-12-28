@@ -1,26 +1,31 @@
 //! Barra de tareas y menú inicio.
 
 mod app;
+mod audio;
 mod bar;
+mod bus;
 mod catalog;
 mod field;
+mod flyout;
 mod gtk;
 mod i18n;
 mod images;
 mod menu;
+mod notices;
 #[cfg(test)]
 mod pictures;
-mod power;
 mod preview;
 mod recent;
 mod run;
 mod search;
 mod start;
 mod store;
+mod system;
 mod tasks;
 #[cfg(test)]
 mod testing;
 mod toplevels;
+mod tray;
 mod view;
 mod worker;
 

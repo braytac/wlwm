@@ -82,7 +82,7 @@ alguno.
 
 **Cambio en caliente.** Compositor, barra y escritorio vigilan el archivo de configuración y las
 carpetas de skins. Al cambiar algo, cada uno carga y valida la skin por su cuenta: si es inválida
-sigue la anterior y avisa en el registro; si es válida la aplica y suelta la otra. La barra lleva
+sigue la anterior y la barra muestra un aviso; si es válida la aplica y suelta la otra. La barra lleva
 además los temas a los programas GTK, en un hilo aparte ([ADR 0013](adr/0013-temas-gtk.md)).
 
 ## Configuración
@@ -96,7 +96,7 @@ válida y se avisa con archivo, línea y campo.
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: medidos 165 MB al arrancar y 196 MB después de muchos cambios de skin, en la Fase 5, a 1080p sin GPU; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
+| Memoria de 120 MB PSS: medidos 164 MB al arrancar y 176 MB después de usar los paneles, en la Fase 6, a 1080p sin GPU; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
@@ -177,3 +177,20 @@ Se acepta si:
 - El código no pregunta qué skin está activa, y una skin inválida deja la anterior.
 - La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
 - `fmt`, `clippy` y `test` pasan, con pruebas de imagen de la skin nueva.
+
+## Plan y criterios de la Fase 6
+
+Plan: íconos de otros programas y sus menús, indicadores propios, paneles de cada Windows,
+notificaciones, avisos de volumen y brillo, y avisos de wlwm.
+
+Se acepta si:
+
+- Un programa real muestra su ícono y su menú, y el ícono desaparece si el programa se cierra.
+- Los íconos se muestran u ocultan arrastrándolos, y se recuerda.
+- Cada indicador aparece solo si existen el servicio y el hardware, y refleja los cambios.
+- Volumen, red y Bluetooth se manejan desde los paneles de cada Windows.
+- Las notificaciones tienen acciones, urgencia, reemplazo, historial y «no molestar».
+- Una configuración inválida o un programa que no abre avisan en pantalla.
+- En reposo no se usa CPU.
+- La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
+- `fmt`, `clippy` y `test` pasan, con pruebas contra un bus de D-Bus de verdad.

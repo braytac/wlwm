@@ -522,21 +522,29 @@ impl Canvas {
         // El dibujante de letras no usa la transparencia: solo informa la cobertura.
         let opacity = color.a;
         let color = TextColor::rgb(color.b, color.g, color.r);
-        shaped.buffer.draw(
-            &mut fonts.system,
-            &mut fonts.glyphs,
-            color,
-            |x, y, width, height, color| {
-                for y in y..y + height as i32 {
-                    for x in x..x + width as i32 {
-                        let (x, y) = (x + left + offset.0, y + top + offset.1);
+        for run in shaped.buffer.layout_runs() {
+            // cosmic-text deja al principio de un renglón el espacio donde cortó.
+            let first = run.glyphs.first();
+            let space = first.filter(|glyph| run.text.get(glyph.start..glyph.end) == Some(" "));
+            let shift = match label.align {
+                Align::Start => space.map_or(0.0, |glyph| glyph.w),
+                Align::Center => space.map_or(0.0, |glyph| glyph.w / 2.0),
+                Align::End => 0.0,
+            };
+            for glyph in run.glyphs {
+                let glyph = glyph.physical((-shift, run.line_y), 1.0);
+                let key = glyph.cache_key;
+                fonts
+                    .glyphs
+                    .with_pixels(&mut fonts.system, key, color, |x, y, color| {
+                        let x = x + glyph.x + left + offset.0;
+                        let y = y + glyph.y + top + offset.1;
                         if x >= left.max(0) && x < columns.min(limit) && y >= 0 && y < rows {
                             blend(&mut pixels[(y * columns + x) as usize], color, opacity);
                         }
-                    }
-                }
-            },
-        );
+                    });
+            }
+        }
     }
 
     /// Columna del lienzo, al píxel entero más cercano.

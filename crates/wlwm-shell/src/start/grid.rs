@@ -1092,6 +1092,7 @@ mod tests {
         i18n::Texts,
         images::Images,
         store::{Group, Store},
+        system::System,
         testing::catalog,
         view::User,
     };
@@ -1106,6 +1107,7 @@ mod tests {
         images: Images,
         user: User,
         recent: Vec<Recent>,
+        system: System,
     }
 
     impl Fixture {
@@ -1134,6 +1136,7 @@ mod tests {
                 store,
                 images: Images::default(),
                 user: User::default(),
+                system: System::default(),
                 recent: vec![recent("/1"), recent("/2"), recent("/3")],
             }
         }
@@ -1146,6 +1149,7 @@ mod tests {
                 store: &self.store,
                 images: &mut self.images,
                 user: &self.user,
+                system: &self.system,
                 recent: &self.recent,
                 now: 0,
                 pointer: None,

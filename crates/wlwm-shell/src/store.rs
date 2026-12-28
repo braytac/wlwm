@@ -25,6 +25,10 @@ pub struct Store {
     pub usage: BTreeMap<String, u32>,
     /// Cuándo se vio por primera vez cada aplicación, en segundos desde 1970. Cero si ya estaba.
     pub seen: BTreeMap<String, i64>,
+    /// Íconos de sistema a la vista, en orden. Los demás van en el panel de ocultos.
+    pub tray_shown: Vec<String>,
+    /// Las notificaciones se guardan sin mostrarse.
+    pub do_not_disturb: bool,
     /// Mosaicos del menú inicio, por grupo.
     pub groups: Vec<Group>,
 }

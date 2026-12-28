@@ -1,8 +1,11 @@
 //! Estado de la barra y sus paneles, y qué hace cada pedido.
 
+mod floating;
 mod handlers;
 mod hover;
 mod panels;
+mod system;
+mod tray;
 
 use std::{
     collections::VecDeque,
@@ -43,18 +46,22 @@ use self::{
     handlers::{Input, Previews},
     hover::Hovering,
     panels::{Bar, Content, Popup},
+    system::Waiting,
+    tray::TrayMenu,
 };
 use crate::{
+    audio,
+    bus::{self, Bus, power::Power},
     catalog::Catalog,
     gtk,
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
-    power::Power,
     recent::Recent,
     run::Run,
     start::{self, Outcome, StartMenuLayout},
     store::{self, Store, TileSize},
+    system::{Keyboard, System},
     tasks::{self, Click, Task},
     toplevels::Toplevels,
     view::{Ctx, Msg, User},
@@ -73,6 +80,7 @@ struct Model {
     images: Images,
     user: User,
     recent: Vec<Recent>,
+    system: System,
 }
 
 impl Model {
@@ -85,6 +93,7 @@ impl Model {
             images: &mut self.images,
             user: &self.user,
             recent: &self.recent,
+            system: &self.system,
             now: Timestamp::now().as_second(),
             pointer: None,
         }
@@ -102,7 +111,7 @@ struct App {
     cursor_shapes: Option<CursorShapeManager>,
     activation: Option<ActivationState>,
     /// A la espera de su permiso.
-    starting: VecDeque<Start>,
+    waiting: VecDeque<Waiting>,
     previews: Option<WlwmPreviewManagerV1>,
     qh: QueueHandle<Self>,
     handle: LoopHandle<'static, Self>,
@@ -112,6 +121,8 @@ struct App {
     model: Model,
     fonts: Fonts,
     worker: Worker,
+    bus: Bus,
+    audio: Sender<audio::Command>,
     ipc: Option<wlwm_ipc::Client>,
     toplevels: Toplevels,
 
@@ -128,6 +139,14 @@ struct App {
     bars: Vec<Bar>,
     /// De atrás hacia adelante.
     popups: Vec<Popup>,
+    /// Lo que se ve sin tomar el teclado: avisos, volumen y el ícono que se arrastra.
+    floating: Vec<Popup>,
+    /// Lo elegido con el teclado en un panel de los que están junto al reloj.
+    focus: Option<Msg>,
+    /// Menú abierto de otro programa.
+    tray_menu: Option<TrayMenu>,
+    /// Avisos propios que se mostraron.
+    warnings: u32,
     start: Box<dyn StartMenuLayout>,
     /// Hilo que cambia el aspecto de los programas GTK.
     gtk: Option<Sender<gtk::Request>>,
@@ -146,15 +165,19 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         .map_err(|error| error.error)
         .context("no se pudo atender al compositor")?;
 
+    let mut bad_config = None;
     let config = config_path.as_deref().map_or_else(Config::default, |path| {
         Config::load(path).unwrap_or_else(|error| {
             error!(%error, "configuración inválida; se usan los valores por defecto");
+            bad_config = Some(error.to_string());
             Config::default()
         })
     });
+    let mut bad_skin = None;
     let (skin, start) = match load_skin(&config) {
-        Some(loaded) => loaded,
-        None => {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            bad_skin = Some(error);
             let skin = Skin::builtin(mode(&config));
             let start = start::layout(&skin.start_menu).map_err(anyhow::Error::msg)?;
             (skin, start)
@@ -168,6 +191,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let recent = wlwm_xdg::recent::file(&dirs);
     let folders: Vec<PathBuf> = dirs.data.iter().map(|data| data.join("applications")).collect();
     let (responses, receiver) = channel::channel();
+    let (bus_updates, bus_receiver) = channel::channel();
+    let (audio_updates, audio_receiver) = channel::channel();
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -178,7 +203,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         ui: Globals::bind(&globals, &qh),
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
         activation: ActivationState::bind(&globals, &qh).ok(),
-        starting: VecDeque::new(),
+        waiting: VecDeque::new(),
         // Sin miniaturas queda el título de cada ventana.
         previews: globals.bind(&qh, 1..=1, Previews).ok(),
         toplevels: Toplevels::bind::<App>(&globals, &qh),
@@ -194,12 +219,15 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             images: Images::default(),
             user,
             recent: Vec::new(),
+            system: System::default(),
         },
         config,
         gtk: store_path
             .as_deref()
             .map(|path| gtk::start(dirs.clone(), gtk::backup_path(path))),
         worker: worker::start(dirs, store_path, responses),
+        bus: bus::start(bus_updates),
+        audio: audio::start(move |state| audio_updates.send(state).is_ok()),
         ipc: None,
         suggest,
         tasks: Vec::new(),
@@ -209,10 +237,16 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         power: vec![Power::SignOut],
         bars: Vec::new(),
         popups: Vec::new(),
+        floating: Vec::new(),
+        focus: None,
+        tray_menu: None,
+        warnings: 0,
         start,
         hovering: Hovering::default(),
     };
     receive(&handle, receiver, |app, response| app.respond(response))?;
+    receive(&handle, bus_receiver, App::system_changed)?;
+    receive(&handle, audio_receiver, App::audio_changed)?;
     app.connect_ipc();
     app.start_clock();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
@@ -220,6 +254,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
     app.dress_programs();
     app.scan();
+    app.warn_config(bad_config);
+    app.warn_skin(bad_skin);
     event_loop
         .run(None, &mut app, App::draw)
         .context("se cortó la conexión con el compositor")
@@ -270,8 +306,14 @@ fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Option<Watc
     .inspect_err(|error| warn!(%error, "los cambios de configuración van a pedir un reinicio"))
     .ok()?;
     receive(handle, receiver, move |app, ()| match Config::load(&path) {
-        Ok(config) => app.configure(config),
-        Err(error) => error!(%error, "configuración inválida; sigue la anterior"),
+        Ok(config) => {
+            app.warn_config(None);
+            app.configure(config);
+        }
+        Err(error) => {
+            error!(%error, "configuración inválida; sigue la anterior");
+            app.warn_config(Some(error.to_string()));
+        }
     })
     .ok()?;
     Some(watcher)
@@ -334,10 +376,10 @@ fn mode(config: &Config) -> Mode {
     }
 }
 
-fn load_skin(config: &Config) -> Option<(Skin, Box<dyn StartMenuLayout>)> {
+fn load_skin(config: &Config) -> Result<(Skin, Box<dyn StartMenuLayout>), String> {
     let mut skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .ok()?;
+        .map_err(|error| error.to_string())?;
     skin.taskbar.alignment = match config.taskbar.alignment {
         wlwm_config::Alignment::Skin => skin.taskbar.alignment,
         wlwm_config::Alignment::Left => Alignment::Left,
@@ -345,8 +387,8 @@ fn load_skin(config: &Config) -> Option<(Skin, Box<dyn StartMenuLayout>)> {
     };
     let start = start::layout(&skin.start_menu)
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .ok()?;
-    Some((skin, start))
+        .map_err(|error| error.to_string())?;
+    Ok((skin, start))
 }
 
 impl App {
@@ -384,6 +426,11 @@ impl App {
         let (command, output) = match event {
             Event::Shell { command, output } => (command, output),
             Event::ClickedOutside => return self.close_popups(),
+            Event::Keyboard { layouts, active } => {
+                self.model.system.keyboard = Keyboard { layouts, active };
+                return self.redraw_bars();
+            }
+            Event::NotOpened(name) => return self.warn_not_opened(&name),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
         let output = output
@@ -397,6 +444,11 @@ impl App {
             Command::StartMenu => self.toggle_start(&output, false),
             Command::RunDialog => self.open_run(&output),
             Command::AdminMenu => self.open_admin_menu(&output),
+            Command::VolumeUp => self.step_volume(audio::STEP),
+            Command::VolumeDown => self.step_volume(-audio::STEP),
+            Command::Mute => self.toggle_mute(),
+            Command::BrightnessUp => self.step_brightness(true),
+            Command::BrightnessDown => self.step_brightness(false),
             Command::TaskbarItem(index) => {
                 if let Some(task) = self.tasks.get(usize::from(index)).cloned() {
                     self.close_popups();
@@ -450,7 +502,11 @@ impl App {
 
     fn configure(&mut self, config: Config) {
         // Pudo cambiar el archivo de la skin y no este.
-        let loaded = load_skin(&config).filter(|(skin, _)| *skin != self.model.skin);
+        let (loaded, error) = match load_skin(&config) {
+            Ok(loaded) => (Some(loaded).filter(|(skin, _)| *skin != self.model.skin), None),
+            Err(error) => (None, Some(error)),
+        };
+        self.warn_skin(error);
         if config == self.config && loaded.is_none() {
             return;
         }
@@ -529,18 +585,23 @@ impl App {
                     self.redraw_start();
                 }
             }
-            Response::Ran(true) => self
+            Response::Ran(_, true) => self
                 .popups
                 .retain(|popup| !matches!(popup.content, Content::Run(_))),
-            Response::Ran(false) => {
+            Response::Ran(text, false) => {
+                let mut told = false;
                 for popup in &mut self.popups {
                     if let Content::Run(run) = &mut popup.content {
-                        run.failed = Some(run.field.text().trim().to_owned());
+                        run.failed = Some(text.trim().to_owned());
                         popup.panel.dirty = true;
+                        told = true;
                     }
                 }
+                if !told {
+                    self.warn_not_opened(&text);
+                }
             }
-            Response::Power(power) => self.power = power,
+            Response::NotOpened(name) => self.warn_not_opened(&name),
         }
     }
 
@@ -636,7 +697,7 @@ impl App {
                 self.close_popups();
                 match power {
                     Power::SignOut => self.tell(&IpcRequest::Quit),
-                    power => self.worker.power(power),
+                    power => self.bus.ask(bus::Request::Power(power)),
                 }
             }
             Msg::RunDialog => {
@@ -654,13 +715,27 @@ impl App {
                 }
             }
             Msg::CloseRun => self.close_popups(),
-            Msg::MenuItem(index) => {
-                let item = self.menu().and_then(|menu| menu.items.get(index)).cloned();
-                self.close_menu();
-                if let Some(item) = item {
-                    self.act(item.msg);
+            Msg::MenuItem(level, index) => {
+                let item = self.menus().nth(level).and_then(|menu| menu.items.get(index));
+                let Some(item) = item.cloned() else { return };
+                if item.submenu.is_some() {
+                    return self.open_submenu(level, index, true);
+                }
+                // El programa tiene que recibir el clic antes de saber que se cerró su menú.
+                let other = matches!(item.msg, Msg::TrayMenu(_));
+                self.act(item.msg);
+                if other {
+                    self.close_popups();
+                } else {
+                    self.close_menu();
                 }
             }
+            Msg::Flyout(kind, page) => self.toggle_flyout(kind, page),
+            Msg::TrayIcon(key) => self.click_tray(&key, true),
+            Msg::TrayMenu(id) => self.click_tray_menu(id),
+            Msg::Layouts => self.open_layouts(),
+            Msg::Layout(index) => self.tell(&IpcRequest::KeyboardLayout(index)),
+            Msg::System(action) => self.change(action),
             Msg::Terminal => {
                 if let Some(program) = self.config.programs.terminal.first().cloned() {
                     self.launch(Start::Typed(program));
@@ -680,10 +755,15 @@ impl App {
     ///
     /// Va antes de cerrar los paneles: sin el teclado, el compositor no da el permiso.
     fn launch(&mut self, start: Start) {
+        self.with_permission(Waiting::Start(start));
+    }
+
+    /// Pide el permiso para pasar al frente, y después hace `waiting`.
+    fn with_permission(&mut self, waiting: Waiting) {
         let (Some(activation), Some(seat)) = (&self.activation, self.seats.seats().next()) else {
-            return self.start_program(start, None);
+            return self.permitted(waiting, None);
         };
-        self.starting.push_back(start);
+        self.waiting.push_back(waiting);
         let request = RequestData {
             app_id: None,
             seat_and_serial: Some((seat, self.input.press_serial)),
@@ -799,6 +879,7 @@ impl App {
                 }
                 Some(items)
             }
+            Msg::TrayIcon(key) => return self.open_tray_menu(key),
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
                 if let Some(folder) = path.parent() {

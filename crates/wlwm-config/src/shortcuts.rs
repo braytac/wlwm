@@ -109,6 +109,13 @@ pub enum Action {
     /// Elemento de la barra, desde 0. En el archivo, de `taskbar-1` a `taskbar-9`.
     #[serde(skip)]
     TaskbarItem(u8),
+    /// Pasa a la distribución de teclado siguiente.
+    NextLayout,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+    BrightnessUp,
+    BrightnessDown,
     /// Termina wlwm.
     Quit,
 }
@@ -169,6 +176,7 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
     let logo_ctrl = |key| shortcut(key, true, false, false, true);
     let logo_shift = |key| shortcut(key, false, false, true, true);
     let alt = |key| shortcut(key, false, true, false, false);
+    let alone = |key| shortcut(key, false, false, false, false);
 
     let mut bindings: BTreeMap<_, _> = [
         (alt("f4"), Action::Close),
@@ -190,6 +198,12 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
         (logo("r"), Action::RunDialog),
         (logo("x"), Action::AdminMenu),
         (logo("tab"), Action::TaskView),
+        (logo("space"), Action::NextLayout),
+        (alone("xf86audioraisevolume"), Action::VolumeUp),
+        (alone("xf86audiolowervolume"), Action::VolumeDown),
+        (alone("xf86audiomute"), Action::Mute),
+        (alone("xf86monbrightnessup"), Action::BrightnessUp),
+        (alone("xf86monbrightnessdown"), Action::BrightnessDown),
         (shortcut("backspace", true, true, false, false), Action::Quit),
     ]
     .into_iter()

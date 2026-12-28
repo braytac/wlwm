@@ -9,6 +9,29 @@ pub struct Row {
     pub label: String,
     /// Lleva una línea antes.
     pub separated: bool,
+    /// Si no, se ve apagada y no responde.
+    pub enabled: bool,
+    /// Abre otro menú.
+    pub submenu: bool,
+}
+
+impl Row {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            separated: false,
+            enabled: true,
+            submenu: false,
+        }
+    }
+}
+
+/// Dibujo de una fila, de [`ICON`] de lado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Icon,
+    /// Flecha de las filas que abren otro menú.
+    Submenu,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -28,13 +51,31 @@ impl Menu {
 
     pub fn step(&mut self, forward: bool) {
         let count = self.rows.len();
-        if count > 0 {
-            self.selected = Some(match self.selected {
+        let mut next = self.selected;
+        for _ in 0..count {
+            let index = match next {
                 Some(index) => (index + if forward { 1 } else { count - 1 }) % count,
                 None if forward => 0,
                 None => count - 1,
-            });
+            };
+            next = Some(index);
+            if self.rows[index].enabled {
+                self.selected = next;
+                return;
+            }
         }
+    }
+
+    /// Altura a la que empieza una fila.
+    pub fn top_of(&self, index: usize, metrics: &ContextMenu) -> i32 {
+        let before = &self.rows[..index.min(self.rows.len())];
+        let lines = self
+            .rows
+            .iter()
+            .take(index + 1)
+            .filter(|row| row.separated)
+            .count() as i32;
+        metrics.padding_y + metrics.row_height * before.len() as i32 + metrics.separator_height * lines
     }
 
     pub fn size(&self, metrics: &ContextMenu, fonts: &mut Fonts) -> (i32, i32) {
@@ -57,15 +98,15 @@ impl Menu {
         (width, rows + 2 * metrics.padding_y)
     }
 
-    /// `message` da lo que manda cada fila, `icon` su dibujo de [`ICON`] y `nothing` lo que
-    /// responde el resto del menú.
+    /// `message` da lo que manda cada fila, `glyph` sus dibujos y `nothing` lo que responde el
+    /// resto del menú.
     pub fn view<M>(
         &self,
         (width, height): (i32, i32),
         metrics: &ContextMenu,
         (colors, radius): (&Colors, &Radius),
         message: impl Fn(usize) -> M,
-        mut icon: impl FnMut(usize) -> Option<Node<M>>,
+        mut glyph: impl FnMut(usize, Glyph) -> Option<Node<M>>,
         nothing: M,
     ) -> Node<M> {
         let row_fill = |color| Style::fill(color).radius(radius.control);
@@ -86,18 +127,29 @@ impl Menu {
                 children.push(((start, y + (gap / 2.0).floor()), line));
                 y += gap;
             }
-            let label = Node::label(Label::new(row.label.as_str(), colors.menu_text).size(metrics.text_size));
+            let color = if row.enabled {
+                colors.menu_text
+            } else {
+                colors.menu_text_disabled
+            };
+            let label = Node::label(Label::new(row.label.as_str(), color).size(metrics.text_size));
             let mut parts = vec![(
                 (margin - inset.0, 0.0),
                 sized(label, inner.0 + inset.0 - margin, inner.1),
             )];
-            if let Some(icon) = icon(index) {
-                let place = (metrics.icon_margin as f32 - inset.0, (inner.1 - ICON) / 2.0);
-                parts.push((place, icon));
+            let middle = (inner.1 - ICON) / 2.0;
+            if let Some(icon) = glyph(index, Glyph::Icon) {
+                parts.push(((metrics.icon_margin as f32 - inset.0, middle), icon));
             }
-            let mut node = sized(Node::stack(parts), inner.0, inner.1)
-                .hover(row_fill(colors.menu_row_hover))
-                .on(message(index));
+            if row.submenu
+                && let Some(arrow) = glyph(index, Glyph::Submenu)
+            {
+                parts.push(((inner.0 - ICON - 4.0, middle), arrow));
+            }
+            let mut node = sized(Node::stack(parts), inner.0, inner.1);
+            if row.enabled {
+                node = node.hover(row_fill(colors.menu_row_hover)).on(message(index));
+            }
             if self.selected == Some(index) {
                 node = node.style(row_fill(colors.menu_row_hover));
             }
@@ -111,5 +163,28 @@ impl Menu {
                     .radius(radius.menu),
             )
             .on(nothing)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keyboard_skips_what_is_disabled() {
+        let off = |label: &str| Row {
+            enabled: false,
+            ..Row::new(label)
+        };
+        let mut menu = Menu::new(vec![off("a"), Row::new("b"), off("c"), Row::new("d")]);
+        let mut step = |forward| {
+            menu.step(forward);
+            menu.selected
+        };
+        assert_eq!([step(true), step(true), step(true)], [Some(1), Some(3), Some(1)]);
+        assert_eq!(step(false), Some(3));
+        let mut nothing = Menu::new(vec![off("a")]);
+        nothing.step(true);
+        assert_eq!(nothing.selected, None);
     }
 }

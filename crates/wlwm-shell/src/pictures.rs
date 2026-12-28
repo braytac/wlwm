@@ -6,22 +6,101 @@
 use std::path::Path;
 
 use wlwm_config::Taskbar;
-use wlwm_theme::{Color, Mode, Skin};
+use wlwm_theme::{Color, Mode, Skin, TrayLayout};
 use wlwm_ui::{Fonts, Image, Node, Region, Scene};
 
 use crate::{
+    audio::{Audio, Output, Stream},
     bar,
+    bus::{
+        battery::{self, Battery},
+        bluetooth::{Bluetooth, Device},
+        network::{Link, Network, Point, Security, Wifi},
+        tray::Icon,
+    },
     catalog::Catalog,
+    flyout::{Flyout, Kind, Page},
     i18n::Texts,
     images::{Images, Symbol},
     menu::{Item, Menu},
+    notices::{self, Display},
     recent::Recent,
     start,
     store::{Group, Store, Tile, TileSize},
+    system::{Keyboard, Saved, System},
     tasks::{Task, Window},
-    testing::catalog,
+    testing::{catalog, notice, tray_item},
     view::{Ctx, Msg, User},
 };
+
+/// Un equipo con todo, y con programas en la bandeja.
+fn full_system() -> System {
+    let point = |name: &str, strength, link| Point::sample(name, strength, Security::Password, link);
+    let device = |name: &str, connected| Device {
+        id: name.into(),
+        name: name.into(),
+        connected,
+        battery: connected.then_some(80),
+    };
+    let output = |name: &str, in_use| Output {
+        id: name.into(),
+        name: name.into(),
+        in_use,
+    };
+    let mut notices = vec![notice(3, "Con botones"), notice(2, "Con foto"), notice(1, "Sola")];
+    notices[0].actions = vec![("a".into(), "Sí".into()), ("b".into(), "No".into())];
+    notices[1].body = "Texto".into();
+    notices[1].picture = Icon::Name {
+        name: "foto".into(),
+        folder: None,
+    };
+    System {
+        audio: Some(Audio {
+            percent: 40,
+            muted: false,
+            outputs: vec![output("Parlantes", true), output("Monitor", false)],
+            streams: vec![Stream {
+                id: 1,
+                name: "Música".into(),
+                icon: None,
+                percent: 75,
+            }],
+        }),
+        network: Some(Network {
+            wired: None,
+            wifi: Some(Wifi {
+                enabled: true,
+                points: vec![
+                    point("Casa", 90, Link::Up),
+                    point("Bar", 50, Link::Down),
+                    point("Plaza", 20, Link::Down),
+                ],
+            }),
+            limited: false,
+        }),
+        bluetooth: Some(Bluetooth {
+            adapter: String::new(),
+            enabled: true,
+            devices: vec![device("Auriculares", true), device("Mouse", false)],
+        }),
+        battery: Some(Battery {
+            percent: 60,
+            state: battery::State::Discharging,
+            minutes: Some(90),
+        }),
+        brightness: Some(70),
+        keyboard: Keyboard {
+            layouts: vec!["Spanish".into(), "English".into()],
+            active: 0,
+        },
+        tray: ["uno", "dos", "tres"].map(tray_item).to_vec(),
+        notices: notices
+            .into_iter()
+            .map(|notice| Saved { notice, time: 0 })
+            .collect(),
+        unread: true,
+    }
+}
 
 /// Diferencia aceptada por canal: el redondeo de la CPU puede cambiar.
 const TOLERANCE: u8 = 2;
@@ -34,6 +113,7 @@ struct Stage {
     images: Images,
     user: User,
     recent: Vec<Recent>,
+    system: System,
 }
 
 impl Stage {
@@ -47,6 +127,8 @@ impl Stage {
             &mut skin.colors.panel_text_secondary,
             &mut skin.colors.tile_text,
             &mut skin.colors.menu_text,
+            &mut skin.colors.panel_link,
+            &mut skin.colors.accent_text,
         ] {
             *color = Color {
                 a: 0,
@@ -93,6 +175,8 @@ impl Stage {
         let mut texts = Texts::new("es", "es_AR");
         texts.start.all.clear();
         texts.start.more.clear();
+        texts.notices.clear.clear();
+        texts.notices.clear_long.clear();
         let mut images = Images::default();
         images.set_scale(1.0);
         Self {
@@ -107,6 +191,7 @@ impl Stage {
                 icon: "text-plain".into(),
                 used: 0,
             }],
+            system: System::default(),
         }
     }
 
@@ -119,6 +204,7 @@ impl Stage {
             images: &mut self.images,
             user: &self.user,
             recent: &self.recent,
+            system: &self.system,
             now: 0,
             pointer: None,
         }
@@ -218,10 +304,15 @@ fn taskbar() {
                 tasks: &tasks,
                 clock: &clock,
                 start_open,
+                open: None,
                 config: &Taskbar::default(),
                 dragged: None,
             };
             let mut stage = Stage::new(skin, mode);
+            if start_open {
+                stage.system = full_system();
+                stage.store.tray_shown = vec!["dos".into()];
+            }
             let size = (800, stage.skin.taskbar.height);
             stage.check(&format!("taskbar-{name}{suffix}"), size, |ctx, _| {
                 bar::view(size.0, &state, ctx)
@@ -259,6 +350,71 @@ fn context_menu() {
         let mut stage = Stage::new(skin, mode);
         let metrics = stage.skin.panel_menu;
         let size = menu.list.size(&metrics, &mut Fonts::new(&stage.skin.fonts));
-        stage.check(&format!("menu-{name}"), size, |ctx, _| menu.view(size, ctx));
+        stage.check(&format!("menu-{name}"), size, |ctx, _| menu.view(0, size, ctx));
+    }
+}
+
+#[test]
+fn flyouts() {
+    let now = "2026-01-15T15:04:00[UTC]".parse().unwrap();
+    for (skin, mode, name) in LOOKS {
+        let mut stage = Stage::new(skin, mode);
+        stage.system = full_system();
+        let main = |kind| (kind, Page::Main);
+        let shared = [main(Kind::Hidden), main(Kind::Calendar)];
+        let own: &[(Kind, Page)] = if stage.skin.tray.layout == TrayLayout::Separate {
+            &[
+                main(Kind::Volume),
+                (Kind::Volume, Page::Outputs),
+                main(Kind::Network),
+                main(Kind::Bluetooth),
+                main(Kind::Battery),
+                main(Kind::Center),
+            ]
+        } else {
+            &[
+                main(Kind::Quick),
+                (Kind::Quick, Page::Network),
+                (Kind::Quick, Page::Bluetooth),
+                (Kind::Quick, Page::Outputs),
+                main(Kind::Notices),
+            ]
+        };
+        for (kind, page) in shared.iter().chain(own) {
+            let mut flyout = Flyout::new(*kind, *page);
+            // La red elegida muestra sus botones.
+            flyout.network = Some("Casa".into());
+            let mut fonts = Fonts::new(&stage.skin.fonts);
+            let size = flyout.size((1280, 640), &stage.ctx(), &mut fonts);
+            let page = match page {
+                Page::Main => String::new(),
+                page => format!("-{page:?}"),
+            };
+            let name = format!("{kind:?}{page}-{name}").to_lowercase();
+            stage.check(&name, size, |ctx, fonts| flyout.view_at(&now, size, ctx, fonts));
+        }
+    }
+}
+
+#[test]
+fn toasts_and_displays() {
+    for (skin, mode, name) in LOOKS {
+        let mut stage = Stage::new(skin, mode);
+        let [with_buttons, with_picture, _] = full_system().notices.try_into().unwrap();
+        for (saved, kind) in [(with_buttons, "buttons"), (with_picture, "picture")] {
+            let mut fonts = Fonts::new(&stage.skin.fonts);
+            let (height, _) = notices::toast(&saved.notice, &mut stage.ctx(), &mut fonts);
+            let size = (stage.skin.notification.width, height);
+            stage.check(&format!("toast-{kind}-{name}"), size, |ctx, fonts| {
+                notices::toast(&saved.notice, ctx, fonts).1
+            });
+        }
+        let metrics = stage.skin.on_screen_display;
+        let display = Display {
+            symbol: Symbol::Volume2,
+            percent: 40,
+        };
+        let size = (metrics.width, metrics.height);
+        stage.check(&format!("display-{name}"), size, |ctx, _| display.view(ctx));
     }
 }

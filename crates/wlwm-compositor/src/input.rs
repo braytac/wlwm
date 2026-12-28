@@ -15,6 +15,7 @@ use smithay::{
             RelativeMotionEvent,
         },
     },
+    reexports::calloop::timer::{TimeoutAction, Timer},
     utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial},
     wayland::{
         pointer_constraints::{PointerConstraint, with_pointer_constraint},
@@ -84,6 +85,9 @@ impl Wlwm {
             return;
         };
         self.notify_activity();
+        if key_state == KeyState::Released {
+            self.stop_repeating(Some(code));
+        }
         let start_menu =
             key_state == KeyState::Released && self.logo_alone.take_if(|key| *key == code).is_some();
         let serial = SERIAL_COUNTER.next_serial();
@@ -94,7 +98,10 @@ impl Wlwm {
             self.finish_switch();
         }
         match intercepted {
-            Some(Intercepted::Run(binding)) => self.run_binding(binding),
+            Some(Intercepted::Run(binding)) => {
+                self.repeat_binding(code, &binding);
+                self.run_binding(binding);
+            }
             Some(Intercepted::Vt(vt)) => {
                 self.with_backend(|backend, _| backend.change_vt(vt));
             }
@@ -105,6 +112,41 @@ impl Wlwm {
         }
         if start_menu {
             self.shell_command(ShellCommand::StartMenu);
+        }
+        // Las opciones de xkb también pueden cambiarla, por ejemplo con Alt+Shift.
+        self.notice_keyboard_layout();
+    }
+
+    /// Las teclas de volumen y brillo se repiten mientras se mantienen apretadas.
+    fn repeat_binding(&mut self, code: Keycode, binding: &Binding) {
+        let step = match binding {
+            Binding::Action(
+                action @ (Command::VolumeUp
+                | Command::VolumeDown
+                | Command::BrightnessUp
+                | Command::BrightnessDown),
+            ) => *action,
+            _ => return,
+        };
+        self.stop_repeating(None);
+        let config = &self.config.keyboard;
+        if config.repeat_rate == 0 {
+            return;
+        }
+        let every = Duration::from_secs(1) / config.repeat_rate.into();
+        let timer = Timer::from_duration(Duration::from_millis(config.repeat_delay.into()));
+        let source = self.loop_handle.insert_source(timer, move |_, _, state| {
+            state.run_binding(Binding::Action(step));
+            TimeoutAction::ToDuration(every)
+        });
+        self.repeating = source.ok().map(|source| (code, source));
+    }
+
+    /// Deja de repetir `code`, o cualquier tecla.
+    pub(crate) fn stop_repeating(&mut self, code: Option<Keycode>) {
+        let stops = |(repeating, _): &mut (Keycode, _)| code.is_none_or(|code| code == *repeating);
+        if let Some((_, source)) = self.repeating.take_if(stops) {
+            self.loop_handle.remove(source);
         }
     }
 
@@ -182,6 +224,17 @@ impl Wlwm {
             Command::DesktopRight => self.show_desktop(self.desktop + 1),
             Command::DesktopNew => self.new_desktop(),
             Command::DesktopClose => self.close_desktop(),
+            Command::NextLayout => {
+                let (layouts, active) = &self.keyboard_layouts;
+                if layouts.len() > 1 {
+                    self.set_keyboard_layout((active + 1) % layouts.len());
+                }
+            }
+            Command::VolumeUp => self.shell_command(ShellCommand::VolumeUp),
+            Command::VolumeDown => self.shell_command(ShellCommand::VolumeDown),
+            Command::Mute => self.shell_command(ShellCommand::Mute),
+            Command::BrightnessUp => self.shell_command(ShellCommand::BrightnessUp),
+            Command::BrightnessDown => self.shell_command(ShellCommand::BrightnessDown),
             Command::Quit => self.stop(),
             Command::StartMenu => self.shell_command(ShellCommand::StartMenu),
             Command::RunDialog => self.shell_command(ShellCommand::RunDialog),

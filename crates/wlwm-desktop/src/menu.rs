@@ -30,8 +30,8 @@ pub fn build(selected: Option<Vec<PathBuf>>, folder: &Path, texts: &Texts) -> (M
     let mut actions = Vec::new();
     for (label, separated, action) in items {
         rows.push(Row {
-            label: label.clone(),
             separated,
+            ..Row::new(label.as_str())
         });
         actions.push(action);
     }

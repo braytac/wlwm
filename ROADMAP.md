@@ -10,22 +10,18 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 | 3 | `wlwm-ui`, `wlwm-theme`, `wlwm-xdg`, fondo e íconos de escritorio | terminada |
 | 4 | Barra y menú inicio de Windows 10 | terminada |
 | 5 | Skin de Windows 11 y cambio en caliente | terminada |
-| 6 | Systray, flyouts y notificaciones | siguiente |
-| 7 | Panel de control XP | |
+| 6 | Systray, flyouts y notificaciones | terminada |
+| 7 | Panel de control XP | siguiente |
 | 8 | Sesión, bloqueo, portales y paquetes | |
 | 9 | Optimización y prueba con una skin de Windows 7 | |
 
 ## Lo que las fases terminadas dejan para después
 
-**Fase 6**
-- Avisos en pantalla de configuración inválida o de un programa que no se pudo abrir. Hoy van al
-  registro.
-- Íconos de sistema, volumen, red, batería y calendario al tocar el reloj.
-
 **Fases 7 y 8**
 - Elegir la skin con vista previa, y restaurar los temas GTK con un botón. Hoy, desde el archivo.
 - Descargar los temas de GTK, íconos y cursor con revisión fija. Hoy se instalan a mano.
-- Panel de control y bloquear, en el menú inicio.
+- Panel de control y bloquear, en el menú inicio, y un acceso a la configuración en los paneles.
+- Elegir qué programas pueden notificar, y configurar redes empresariales (802.1X).
 - Cambiar los monitores desde otro programa (`wlr-output-management`). Hoy, desde el archivo.
 - Métodos de entrada (`text-input`, `input-method`), captura de pantalla y bloqueo de sesión.
 - Que la sesión abra `wlwm-desktop` y `wlwm-shell` sola y los reinicie si caen. Hoy se le
@@ -37,6 +33,9 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Barra y menú translúcidos con desenfoque, apagado por defecto. Hoy son de color sólido.
 
 **Sin fase asignada**
+- Modo avión, luz nocturna y VPN en los paneles, y plegar los botones del centro de Windows 10.
+- Volumen de cada programa en el panel de Windows 10. Está en el de Windows 11.
+- Nombres de las distribuciones de teclado en español: los de xkb vienen en inglés.
 - Animaciones al abrir paneles y ventanas, y carpetas de anclados en el menú de Windows 11.
 - Al acoplar una ventana, ofrecer las demás para los lugares libres.
 - Mover, renombrar y borrar íconos del escritorio, papelera, y desplazarse cuando no entran. Hoy los

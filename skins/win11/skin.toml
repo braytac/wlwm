@@ -1,4 +1,4 @@
-# Formato: docs/skins.md. Las secciones de fases futuras guardan medidas ya tomadas.
+# Formato: docs/skins.md.
 # Sin comentario: medido en una captura real de Windows 11 22H2 o 23H2 (docs/visual-reference.md).
 # "win11React": tomado de esa recreación, sin confirmar contra Windows (ADR 0004).
 # "propio": elegido para wlwm.
@@ -38,7 +38,7 @@ icon_size = 24
 symbol_size = 24
 alignment = "center"
 indicator = { open_width = 6, active_width = 16, height = 3, bottom = 5, rounded = true, split = false }
-clock_width = 84                        # propio
+clock_width = 68
 clock_align = "right"
 clock_lines = [15, 31]
 show_desktop_width = 12                 # propio
@@ -88,23 +88,77 @@ inset = [5, 2]
 text_size = 14
 full_separator = true
 
+[tray]
+layout = "grouped"                      # red, volumen y batería en un botón; avisos, junto al reloj
+cell = 24
+icon_size = 16
+chevron_width = 26
+language_width = 44
+padding = 3
+gap = 4
+notices_width = 20
+inset = 5
+hidden_cell = 40                        # captura a 125 %; win11React: 41
+hidden_columns = 3                      # propio
+
 [quick_settings]
 width = 358
-button = { width = 96, height = 48, pitch_y = 96 }
+side = 24
+button = { width = 96, height = 48, pitch_x = 108, pitch_y = 96 }
+slider_height = 54                      # win11React separa dos barras 51
+slider_margin = 14
+footer = 48
 
-[network_list]
+[network_flyout]                        # dentro de los ajustes rápidos
+width = 358
+height = 428
 row_height = 42                         # win11React, fila de "Todas las aplicaciones"
 
-[hidden_icons]
-cell = 41                               # win11React: panel de 82x82 con 2 columnas
+[calendar]
+width = 334
+height = 403
+header = 49
+time_size = 0
+month = 78
+weekdays = 128
+first_week = 171
+row = 42
+column = 47.2
+left = 25
+today = [40, 40]
+arrows = [270, 310]
+filled_arrows = true
 
 [notification_center]
 width = 334
+gap = 15
 
 [notification]
 width = 362
+right = 17
+bottom = 15
+side = 16
+header = 22
+content = 46                            # propio
+line = 19
+text_size = 14
+button_margin = 16                      # propio
+
+[on_screen_display]                     # propio; medidas de Windows 11 22H2 a ojo
+width = 192
+height = 48
+vertical = false
+margin = 60
 
 [colors.dark]
+accent_text = "#000000"                 # win11React
+quick_tile = "#363638"
+panel_link = "accent"
+panel_line = "#0000004d"                # propio
+slider_track = "#9a9a9a"                # propio
+notification_card = "#2c2c2c"           # captura reescalada: #292929
+notification_button = "control_background"
+notification_button_border = "control_border"
 accent = "#4cc2ff"                      # win11React
 shadow = "#00000080"                    # propio
 window_title_background = "#202020"     # propio; en la captura, mezclado: #0f1a24
@@ -146,6 +200,14 @@ rail_background = "#242424"
 search_card = "#2c2c2c"                 # propio
 
 [colors.light]
+accent_text = "#ffffff"
+quick_tile = "#fbfbfb"                  # win11React; en capturas, mezclado: #f6fcf5
+panel_link = "accent"
+panel_line = "#00000014"                # propio
+slider_track = "#868686"                # propio; en capturas, mezclado: #7d8b7e
+notification_card = "#fbfbfb"           # propio
+notification_button = "control_background"
+notification_button_border = "control_border"
 accent = "#0067c0"
 shadow = "#00000047"                    # propio
 window_title_background = "#f3f3f3"

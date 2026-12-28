@@ -35,29 +35,60 @@ macro_rules! symbols {
 symbols! {
     App = "app",
     Back = "back",
+    Battery = "battery",
+    Bell = "bell",
+    Bluetooth = "bluetooth",
+    Brightness = "brightness",
+    Charging = "charging",
+    Check = "check",
+    ChevronDown = "chevron_down",
+    ChevronUp = "chevron_up",
     Close = "close",
     Document = "document",
+    Ethernet = "ethernet",
     Folder = "folder",
+    Lock = "lock",
     Menu = "menu",
+    Moon = "moon",
     Next = "next",
+    Notices = "notices",
+    NoticesNew = "notices_new",
+    Offline = "offline",
     Open = "open",
     Pictures = "pictures",
     Pin = "pin",
     Power = "power",
+    Radio = "radio",
     Restart = "restart",
     Search = "search",
     SignOut = "sign_out",
     Start = "start",
     Suspend = "suspend",
     TaskView = "task_view",
+    TriangleDown = "triangle_down",
+    TriangleUp = "triangle_up",
     Unpin = "unpin",
     User = "user",
+    Volume0 = "volume_0",
+    Volume1 = "volume_1",
+    Volume2 = "volume_2",
+    Volume3 = "volume_3",
+    VolumeMute = "volume_mute",
+    Warning = "warning",
+    Wifi1 = "wifi_1",
+    Wifi2 = "wifi_2",
+    Wifi3 = "wifi_3",
+    Wifi4 = "wifi_4",
 }
 
 /// Ícono de una aplicación, por su nombre en el tema o su ruta.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IconKey {
     pub name: String,
+    /// Carpeta del programa donde buscar antes que en el tema.
+    pub folder: Option<String>,
+    /// Los símbolos de un color toman el del texto que tienen al lado.
+    pub tint: Option<Color>,
     /// Lado lógico y en píxeles.
     pub size: u32,
     pub pixels: u32,
@@ -84,8 +115,21 @@ impl Images {
 
     /// `None` si todavía no llegó; queda pedido.
     pub fn icon(&mut self, name: &str, size: i32) -> Option<Image> {
+        self.icon_in(name, None, size, None)
+    }
+
+    /// Como [`Images::icon`], con la carpeta y el color de los símbolos.
+    pub fn icon_in(
+        &mut self,
+        name: &str,
+        folder: Option<&str>,
+        size: i32,
+        color: Option<Color>,
+    ) -> Option<Image> {
         let key = IconKey {
             name: name.to_owned(),
+            folder: folder.map(str::to_owned),
+            tint: color.filter(|_| name.trim_end_matches(".svg").ends_with("-symbolic")),
             size: size.max(1) as u32,
             pixels: self.pixels(size),
         };

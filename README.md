@@ -2,10 +2,10 @@
 
 Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
 
-**Estado: Fase 5, Windows 11 y cambio de skin en caliente.** Tiene gestor de ventanas, escritorio,
-barra de tareas y menú inicio, con el aspecto de Windows 10 o de Windows 11. Corre como sesión gráfica desde una terminal virtual, o dentro
-de una ventana de tu sesión actual. Todavía no trae íconos de sistema, volumen, red ni
-notificaciones. Lo que falta está en la [hoja de ruta](ROADMAP.md).
+**Estado: Fase 6, íconos de sistema, paneles y notificaciones.** Tiene gestor de ventanas, escritorio,
+barra de tareas, menú inicio, paneles de volumen, red, Bluetooth y calendario, y notificaciones, con el
+aspecto de Windows 10 o de Windows 11. Corre como sesión gráfica desde una terminal virtual, o dentro
+de una ventana de tu sesión actual. Todavía no trae panel de control ni bloqueo de sesión. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Probarlo
 
@@ -37,12 +37,24 @@ barra, las ventanas siguen abiertas.
 Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
 `GDK_BACKEND=wayland dbus-run-session pcmanfm`, para que no abra la ventana allá.
 
+Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y
+BlueZ. El indicador de lo que no esté no aparece.
+
+**Íconos.** wlwm usa el pack que nombra cada skin, si está instalado. Con `Windows-10-Icons`, agregá los
+que le faltan:
+
+```sh
+mkdir -p ~/.local/share/icons && cp -r icons/wlwm-win10 ~/.local/share/icons/
+```
+
 ## Uso
 
 - Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
 - Doble clic en el título maximiza; clic derecho abre el menú de sistema.
 - En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
   un grupo; arrastrar cambia el orden y clic derecho ancla.
+- Los íconos de otros programas empiezan en la flecha junto al reloj; arrastralos a la barra para dejarlos
+  a la vista.
 - Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
@@ -64,6 +76,8 @@ Si pcmanfm ya está abierto en tu sesión, desde una terminal de wlwm usá
 | Super+Ctrl+D, Super+Ctrl+F4 | crear y cerrar un escritorio virtual |
 | Super+Ctrl+← → | cambiar de escritorio virtual |
 | Super+E | abrir pcmanfm |
+| Super+Espacio | cambiar la distribución de teclado |
+| teclas de volumen y brillo | cambiarlos, con un aviso en pantalla |
 
 Para cambiar de aspecto sin cerrar nada, poné `skin = "win11"` y `mode = "dark"` en `[appearance]`.
 La skin, el fondo, los atajos, el teclado, el mouse y los monitores se configuran en
@@ -77,7 +91,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-Las pruebas corren sin pantalla. `dev-winit` arrastra crates de X11, por eso viene desactivado.
+Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). `dev-winit` arrastra crates de X11, por eso viene desactivado.
 
 - [Investigación](docs/research.md)
 - [Arquitectura](docs/architecture.md)

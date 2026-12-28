@@ -1,7 +1,15 @@
 //! Apagar, reiniciar y suspender, por logind. polkit decide si se puede.
 
 use tracing::warn;
-use zbus::{Connection, Proxy, block_on};
+use zbus::Connection;
+
+use super::call;
+
+const LOGIND: (&str, &str, &str) = (
+    "org.freedesktop.login1",
+    "/org/freedesktop/login1",
+    "org.freedesktop.login1.Manager",
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Power {
@@ -25,45 +33,33 @@ impl Power {
     }
 }
 
-async fn manager() -> zbus::Result<Proxy<'static>> {
-    Proxy::new_owned(
-        Connection::system().await?,
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
-    )
-    .await
-}
-
 /// Lo que permite este equipo. Sin logind, solo cerrar sesión.
-pub fn available() -> Vec<Power> {
+pub async fn available(connection: &Connection) -> Vec<Power> {
     let mut available = vec![Power::SignOut];
-    let asked = block_on(async {
-        let manager = manager().await?;
-        for power in Power::SYSTEM {
-            let Some(method) = power.method() else {
-                continue;
-            };
-            let answer: zbus::Result<String> = manager.call(format!("Can{method}"), &()).await;
+    for power in Power::SYSTEM {
+        let Some(method) = power.method() else {
+            continue;
+        };
+        let answer: zbus::Result<String> = call(connection, LOGIND, &format!("Can{method}"), &()).await;
+        match answer.as_deref() {
             // `challenge`: se puede, con contraseña.
-            if matches!(answer.as_deref(), Ok("yes" | "challenge")) {
-                available.push(power);
+            Ok("yes" | "challenge") => available.push(power),
+            Ok(_) => {}
+            Err(error) => {
+                warn!(%error, "sin logind no se puede apagar ni suspender");
+                break;
             }
         }
-        zbus::Result::Ok(())
-    });
-    if let Err(error) = asked {
-        warn!(%error, "sin logind no se puede apagar ni suspender");
     }
     available
 }
 
-pub fn run(power: Power) {
+pub async fn run(connection: &Connection, power: Power) {
     let Some(method) = power.method() else {
         return;
     };
     // `true`: polkit puede pedir la contraseña.
-    let result = block_on(async { manager().await?.call::<_, _, ()>(method, &(true,)).await });
+    let result: zbus::Result<()> = call(connection, LOGIND, method, &(true,)).await;
     if let Err(error) = result {
         warn!(%error, ?power, "logind rechazó el pedido");
     }
