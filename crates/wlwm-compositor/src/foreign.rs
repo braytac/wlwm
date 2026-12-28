@@ -282,11 +282,7 @@ impl Dispatch2<Handle, Wlwm> for HandleData {
             handle::Request::SetMinimized => state.minimize(&window),
             handle::Request::UnsetMinimized if data(&window).minimized.get() => state.activate(&window),
             handle::Request::Activate { .. } => state.activate(&window),
-            handle::Request::Close => {
-                if let Some(toplevel) = window.toplevel() {
-                    toplevel.send_close();
-                }
-            }
+            handle::Request::Close => window::close(&window),
             handle::Request::SetFullscreen { output } => {
                 let output = output.as_ref().and_then(Output::from_resource);
                 state.set_fullscreen(&window, true, output);

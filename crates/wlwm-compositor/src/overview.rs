@@ -396,8 +396,8 @@ impl Wlwm {
             Keysym::Up => overview.step_row(false),
             Keysym::Delete => {
                 let selected = overview.windows.get(overview.selected);
-                if let Some(toplevel) = selected.and_then(Window::toplevel) {
-                    toplevel.send_close();
+                if let Some(window) = selected {
+                    window::close(window);
                 }
             }
             _ => {}
@@ -421,8 +421,8 @@ impl Wlwm {
                 self.choose_window();
             }
             Some(Target::Close(index)) => {
-                if let Some(toplevel) = overview.windows.get(index).and_then(Window::toplevel) {
-                    toplevel.send_close();
+                if let Some(window) = overview.windows.get(index) {
+                    window::close(window);
                 }
             }
             Some(Target::Desktop(index)) => {

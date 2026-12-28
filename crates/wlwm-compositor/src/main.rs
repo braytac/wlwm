@@ -89,9 +89,14 @@ fn run(options: Options) -> anyhow::Result<()> {
     init_backend(&event_loop, &mut state)?;
     let _watcher = path.and_then(|path| watch(&event_loop, path));
     let socket = state.listen(options.socket.as_deref())?;
+    state.start_xwayland();
     if options.print_socket {
-        writeln!(std::io::stdout(), "{}", socket.to_string_lossy())
-            .context("no se pudo contar el nombre del socket")?;
+        // El socket y, si hay Xwayland, lo que va en DISPLAY.
+        let mut line = socket.to_string_lossy().into_owned();
+        if let Some(display) = state.x11_display() {
+            line = format!("{line}\t{display}");
+        }
+        writeln!(std::io::stdout(), "{line}").context("no se pudo contar el nombre del socket")?;
     }
     state.spawn(&options.command);
     state.run(&mut event_loop)

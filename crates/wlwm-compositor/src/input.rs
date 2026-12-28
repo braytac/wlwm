@@ -31,6 +31,7 @@ use crate::{
     geometry::{Button, Direction, Edges, FramePart, Layout, nearest, nearest_corner},
     grab::{Action, WindowGrab},
     state::Under,
+    window,
     window::{Resize, data},
 };
 
@@ -294,9 +295,7 @@ impl Wlwm {
     fn run_on_window(&mut self, window: &Window, action: Command) {
         match action {
             Command::Close => {
-                if let Some(toplevel) = window.toplevel() {
-                    toplevel.send_close();
-                }
+                window::close(window);
             }
             Command::Minimize => self.minimize(window),
             Command::ToggleMaximize => self.toggle_maximized(window),

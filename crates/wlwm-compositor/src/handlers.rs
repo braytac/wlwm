@@ -2,6 +2,8 @@
 //!
 //! Todo lo que llega acá lo controla un cliente: los datos que no cierran se ignoran.
 
+use std::os::fd::OwnedFd;
+
 use smithay::{
     backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state},
     desktop::{
@@ -36,7 +38,7 @@ use smithay::{
         input_method::InputMethodSeat,
         output::OutputHandler,
         selection::{
-            SelectionHandler,
+            SelectionHandler, SelectionSource, SelectionTarget,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
             primary_selection::set_primary_focus,
         },
@@ -49,11 +51,13 @@ use smithay::{
         },
         shm::{ShmHandler, ShmState},
     },
+    xwayland::XWaylandClientData,
 };
 use tracing::debug;
 
 use crate::{
     Wlwm,
+    focus::KeyboardFocus,
     geometry::{Edges, Layout, anchored},
     grab::Action,
     protocols::client_of,
@@ -70,6 +74,10 @@ impl CompositorHandler for Wlwm {
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         // Los clientes entran solo por `Wlwm::connect`, que siempre les asigna estos datos.
+        // Xwayland trae sus propios datos.
+        if let Some(xwayland) = client.get_data::<XWaylandClientData>() {
+            return &xwayland.compositor_state;
+        }
         &client
             .get_data::<ClientState>()
             .expect("cliente sin ClientState")
@@ -343,6 +351,7 @@ impl XdgShellHandler for Wlwm {
         else {
             return;
         };
+        let root = KeyboardFocus::Wayland(root);
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
             return;
         };
@@ -468,7 +477,7 @@ impl KdeDecorationHandler for Wlwm {
 }
 
 impl SeatHandler for Wlwm {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = KeyboardFocus;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -485,8 +494,8 @@ impl SeatHandler for Wlwm {
         self.with_backend(|backend, _| backend.update_leds(leds));
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
-        let client = client_of(&self.display, focused);
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&KeyboardFocus>) {
+        let client = client_of(&self.display, focused.map(KeyboardFocus::surface));
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
     }
@@ -494,6 +503,31 @@ impl SeatHandler for Wlwm {
 
 impl SelectionHandler for Wlwm {
     type SelectionUserData = ();
+
+    /// Lo copiado en Wayland se ofrece a X11.
+    fn new_selection(&mut self, target: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
+        if let Some(wm) = &mut self.x11.wm
+            && let Err(error) = wm.new_selection(target, source.map(|source| source.mime_types()))
+        {
+            debug!(%error, "X11 no se enteró de lo copiado");
+        }
+    }
+
+    /// Pegar en Wayland algo copiado en X11.
+    fn send_selection(
+        &mut self,
+        target: SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        _data: &(),
+    ) {
+        if let Some(wm) = &mut self.x11.wm
+            && let Err(error) = wm.send_selection(target, mime_type, fd)
+        {
+            debug!(%error, "no se pudo pasar lo copiado en X11");
+        }
+    }
 }
 
 impl DataDeviceHandler for Wlwm {

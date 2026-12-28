@@ -68,6 +68,10 @@ guardar. El fondo que elijas en Panel de control → Pantalla gana sobre esos.
 Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
 El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
 
+Los programas que solo hablan X11, como VirtualBox, necesitan Xwayland (`xwayland`, `xorg-x11-server-Xwayland` u
+`xorg-xwayland`, según la distribución). Si está instalado, wlwm lo arranca; si no, todo lo demás anda igual. En
+monitores con escala esos programas se ven agrandados.
+
 ## Probarlo sin instalar
 
 Dentro de tu escritorio. Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.

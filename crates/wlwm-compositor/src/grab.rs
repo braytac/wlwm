@@ -17,7 +17,7 @@ use smithay::{
 
 use crate::{
     Wlwm,
-    geometry::{Edges, Layout, Rect, keep_reachable, resized, snap_at, torn_off},
+    geometry::{Edges, Layout, Rect, anchored, keep_reachable, resized, snap_at, torn_off},
     window::{self, Resize},
 };
 
@@ -78,11 +78,15 @@ impl WindowGrab {
                 state.snap = self.snap_target(state, pointer);
             }
             Action::Resize(edges) => {
-                let Some(toplevel) = self.window.toplevel() else {
-                    return;
-                };
                 let (min, max) = window::size_limits(&self.window);
                 let size = resized(self.initial.size, edges, delta, min, max);
+                let Some(toplevel) = self.window.toplevel() else {
+                    // X11 no confirma tamaños: se ubica con el que se pide.
+                    state.configure(&self.window, Some(size));
+                    state.place(&self.window, anchored(self.initial, edges, size));
+                    state.queue_redraw();
+                    return;
+                };
                 toplevel.with_pending_state(|pending| {
                     pending.states.set(xdg_toplevel::State::Resizing);
                     pending.size = Some(size);

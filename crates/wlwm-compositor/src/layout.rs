@@ -35,6 +35,7 @@ impl Wlwm {
     pub(crate) fn place(&mut self, window: &Window, loc: Point<i32, Logical>) {
         data(window).loc.set(loc);
         self.space.relocate_element(window, loc);
+        self.configure_x11(window, Some(loc), None);
         self.queue_redraw();
     }
 
@@ -108,10 +109,20 @@ impl Wlwm {
 
     /// Manda al cliente su tamaño y su estado; `None` lo deja elegir el tamaño.
     pub(crate) fn configure(&mut self, window: &Window, size: Option<Size<i32, Logical>>) {
+        let layout = data(window).layout.get();
+        if let Some(x11) = window.x11_surface() {
+            let states = x11
+                .set_maximized(layout == Layout::Maximized)
+                .and_then(|()| x11.set_fullscreen(layout == Layout::Fullscreen));
+            if let Err(error) = states {
+                tracing::debug!(%error, "no se pudo avisar el estado a una ventana de X11");
+            }
+            self.configure_x11(window, None, size);
+            return;
+        }
         let Some(toplevel) = window.toplevel() else {
             return;
         };
-        let layout = data(window).layout.get();
         // Un estado acoplado hace que el cliente ocupe justo el tamaño pedido.
         let tiled = match layout {
             Layout::Snapped(zone) => zone.edges(),
@@ -179,6 +190,7 @@ impl Wlwm {
             saved.restore.set(None);
             self.arrange(&window);
         }
+        self.configure_x11(&window, Some(data(&window).loc.get()), None);
         self.sync_visibility(&window);
         self.focus(Some(&window));
         self.refresh_pointer();
@@ -253,6 +265,10 @@ impl Wlwm {
 
     /// Enfoca una ventana y la trae al frente con sus diálogos; `None` quita el foco.
     pub(crate) fn focus(&mut self, window: Option<&Window>) {
+        // Un clic en un menú de X11 no cambia la ventana que se usa.
+        if window.is_some_and(window::is_popup) {
+            return;
+        }
         self.focused_layer = None;
         self.active = window.cloned();
         if let Some(window) = window {
@@ -270,6 +286,7 @@ impl Wlwm {
                 toplevel.send_pending_configure();
             }
         }
+        self.stack_x11();
         self.refresh_keyboard_focus();
         self.queue_redraw();
     }
@@ -335,6 +352,7 @@ impl Wlwm {
             // Subirla vuelve a ordenar todas. Al soltarla queda primera entre las comunes.
             self.space.raise_element(&window, false);
         }
+        self.stack_x11();
         self.queue_redraw();
         self.refresh_pointer();
     }
@@ -422,7 +440,12 @@ impl Wlwm {
     pub(crate) fn toggle_show_desktop(&mut self) {
         let cleared = std::mem::take(&mut self.cleared);
         if cleared.is_empty() {
-            let shown: Vec<_> = self.space.elements().cloned().collect();
+            let shown: Vec<_> = self
+                .space
+                .elements()
+                .filter(|window| !window::is_popup(window))
+                .cloned()
+                .collect();
             for window in &shown {
                 data(window).minimized.set(true);
                 self.sync_visibility(window);

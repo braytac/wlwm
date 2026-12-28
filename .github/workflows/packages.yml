@@ -57,6 +57,7 @@ jobs:
             build-essential ca-certificates curl dbus-daemon dpkg-dev git pkg-config rustup \
             fonts-dejavu-core fonts-inter fonts-noto-core \
             libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
+            xwayland \
             >/dev/null
           rustup toolchain install 1.100.1 --profile minimal --no-self-update
           rustup default 1.100.1
@@ -66,7 +67,7 @@ jobs:
           dnf -y -q install
           cargo dbus-daemon dejavu-sans-fonts gcc git pkgconf-pkg-config rpm-build rust
           libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel mesa-libgbm-devel
-          pam-devel systemd-devel
+          pam-devel systemd-devel xorg-x11-server-Xwayland
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

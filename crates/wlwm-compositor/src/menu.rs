@@ -227,9 +227,7 @@ impl Wlwm {
             Some(Command::Maximize) => self.set_layout(&menu.window, Layout::Maximized, None),
             Some(Command::OnTop(on_top)) => self.set_on_top(&menu.window, on_top),
             Some(Command::Close) => {
-                if let Some(toplevel) = menu.window.toplevel() {
-                    toplevel.send_close();
-                }
+                window::close(&menu.window);
             }
             None => {}
         }

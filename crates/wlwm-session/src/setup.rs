@@ -21,8 +21,9 @@ const OWN_FOLDER: &str = "WLWM_RUNTIME_DIR";
 const OWN_BUS: &str = "WLWM_DBUS_PID";
 
 /// Lo que también tienen que conocer los servicios de D-Bus y de systemd.
-pub const EXPORTED: [&str; 8] = [
+pub const EXPORTED: [&str; 9] = [
     "WAYLAND_DISPLAY",
+    "DISPLAY",
     "XDG_CURRENT_DESKTOP",
     "XDG_SESSION_DESKTOP",
     "XDG_SESSION_TYPE",
@@ -62,7 +63,7 @@ fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Comm
         ("XDG_SESSION_TYPE", "wayland".into()),
     ];
     if !is_set("ELECTRON_OZONE_PLATFORM_HINT") {
-        // Sin esto, las versiones viejas de Electron buscan X11, que acá no hay.
+        // Sin esto, las versiones viejas de Electron van por X11 aunque puedan ir por Wayland.
         variables.push(("ELECTRON_OZONE_PLATFORM_HINT", "auto".into()));
     }
     let mut has_bus = is_set("DBUS_SESSION_BUS_ADDRESS");

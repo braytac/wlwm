@@ -34,6 +34,7 @@ Recommends:     upower
 Recommends:     xdg-desktop-portal-gtk
 Recommends:     xdg-desktop-portal-wlr
 Recommends:     xdg-user-dirs
+Recommends:     xorg-x11-server-Xwayland
 Suggests:       accountsservice
 Suggests:       bluez
 Suggests:       greetd
