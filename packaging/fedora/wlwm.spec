@@ -1,0 +1,64 @@
+# Empaqueta lo ya compilado: se usa desde build.sh, que define wlwm_root, wlwm_bin y wlwm_version.
+
+# Los programas ya vienen sin símbolos de depuración.
+%global debug_package %{nil}
+
+Name:           wlwm
+Version:        %{wlwm_version}
+Release:        1%{?dist}
+Summary:        Lightweight Wayland desktop that looks like Windows 10 and 11
+License:        GPL-3.0-or-later
+URL:            https://github.com/braytac/wlwm
+
+# Las bibliotecas enlazadas las agrega rpm. EGL y OpenGL ES se cargan al arrancar.
+Requires:       dbus-daemon
+Requires:       libglvnd-egl
+Requires:       libglvnd-gles
+Requires:       pam
+Recommends:     adwaita-icon-theme-legacy
+Recommends:     foot
+Recommends:     mate-polkit
+Recommends:     mesa-dri-drivers
+Recommends:     NetworkManager
+Recommends:     pipewire-pulseaudio
+Recommends:     rsms-inter-fonts
+Recommends:     upower
+Recommends:     xdg-desktop-portal-gtk
+Recommends:     xdg-desktop-portal-wlr
+Recommends:     xdg-user-dirs
+Suggests:       accountsservice
+Suggests:       bluez
+Suggests:       curl
+Suggests:       git
+Suggests:       greetd
+Suggests:       pcmanfm
+Suggests:       sassc
+Suggests:       unzip
+
+%description
+wlwm is a Wayland compositor with its own taskbar, start menu, desktop,
+notifications, screen locker, screenshot tool and control panel. Choose
+"wlwm" on the login screen to start it. It does not change the desktops
+that are already installed.
+
+%install
+# Las reglas de PAM de Arch usan system-auth, que en Fedora se llama igual.
+%{wlwm_root}/packaging/install.sh %{buildroot} arch %{wlwm_bin}
+install -Dm644 %{wlwm_root}/LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
+
+%files
+%license %{_licensedir}/%{name}
+%doc %{_docdir}/%{name}
+%config(noreplace) %{_sysconfdir}/pam.d/wlwm-lock
+%dir %{_sysconfdir}/xdg/xdg-desktop-portal-wlr
+%config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/wlwm
+%{_bindir}/wlwm
+%{_bindir}/wlwm-*
+%{_bindir}/wlwmctl
+%{_datadir}/applications/wlwm-control.desktop
+%{_datadir}/icons/wlwm-win10
+%{_datadir}/wayland-sessions/wlwm.desktop
+%{_datadir}/wlwm
+%dir %{_datadir}/xdg-desktop-portal
+%{_datadir}/xdg-desktop-portal/wlwm-portals.conf
+%{_prefix}/lib/systemd/user/wlwm-session.target
