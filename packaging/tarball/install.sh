@@ -47,12 +47,20 @@ esac
         "wlwm ya está instalado de otra forma. Quitalo primero."
 
 # Todo lo que puede fallar se mira antes de copiar.
-missing="$(for program in "$here"/usr/bin/*; do ldd "$program" 2>&1 || true; done |
-    grep -E 'not found' | sed 's/^[[:space:]]*//' | sort -u)"
-[ -z "$missing" ] || {
-    echo "$missing" >&2
-    fail "Install the packages that provide these libraries and try again." \
-        "Instalá los paquetes que traen esas bibliotecas y probá de nuevo."
+# Con esta variable el cargador de glibc lista las bibliotecas y no ejecuta el programa: es lo que hace
+# ldd, que no está en todas las distribuciones. wlwm-themes es un script.
+problems="$(for program in "$here"/usr/bin/*; do
+    [ "${program##*/}" != wlwm-themes ] || continue
+    if output="$(LD_TRACE_LOADED_OBJECTS=1 "$program" 2>&1)"; then
+        echo "$output" | grep 'not found' || true
+    else
+        echo "$output"
+    fi
+done | sed 's/^[[:space:]]*//' | sort -u)"
+[ -z "$problems" ] || {
+    echo "$problems" >&2
+    fail "wlwm cannot run here. Install the missing libraries, or download the file for $(uname -m)." \
+        "wlwm no puede arrancar acá. Instalá las bibliotecas que faltan, o bajá el archivo para $(uname -m)."
 }
 login=
 for name in system-auth common-auth; do
@@ -63,7 +71,7 @@ done
 [ -n "$login" ] || fail "No PAM rules found (system-auth or common-auth): the screen could not be unlocked." \
     "No hay reglas de PAM (system-auth ni common-auth): no se podría desbloquear la pantalla."
 
-files="$(cd "$here" && find usr etc ! -type d | sed 's|^|/|' | sort)
+files="$(cat "$here/files")
 /usr/share/wlwm/install.sh
 $list"
 # Al actualizar, lo que la versión nueva ya no trae.
@@ -75,7 +83,8 @@ if [ -f "$list" ]; then
 fi
 
 umask 022
-(cd "$here" && find usr etc ! -type d) | while IFS= read -r path; do
+while IFS= read -r path; do
+    path="${path#/}"
     # La configuración que ya está puede tener cambios.
     case "$path" in etc/*) [ ! -e "/$path" ] || continue ;; esac
     mkdir -p "/$(dirname "$path")"
@@ -87,7 +96,7 @@ umask 022
     etc/pam.d/*) sed "s/system-auth/$login/" "$here/$path" >"/$path" && chmod 644 "/$path" ;;
     *) chmod 644 "/$path" ;;
     esac
-done
+done <"$here/files"
 cp "$here/install.sh" /usr/share/wlwm/install.sh
 chmod 755 /usr/share/wlwm/install.sh
 echo "$files" >"$list"

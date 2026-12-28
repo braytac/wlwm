@@ -25,6 +25,7 @@ install -m644 "$root/data/pam.d/wlwm-lock.arch" "$tree/etc/pam.d/wlwm-lock"
 rm "$tree/usr/share/doc/wlwm/copyright"
 install -m644 "$root/LICENSE" "$tree/usr/share/doc/wlwm/LICENSE"
 install -m755 "$root/packaging/tarball/install.sh" "$tree/install.sh"
+(cd "$tree" && find usr etc ! -type d | sed 's|^|/|' | sort) >"$tree/files"
 
 mkdir -p "$out"
 tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner -c "$name" | zstd -q -19 -T0 -f -o "$out/$name.tar.zst"

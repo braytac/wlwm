@@ -43,7 +43,7 @@ elif command -v pacman >/dev/null; then
     remove() { pacman -Rns --noconfirm wlwm-bin; }
 else
     if command -v zypper >/dev/null; then
-        zypper -q -n install --no-recommends tar zstd glibc-utils pam dbus-1-daemon \
+        zypper -q -n install --no-recommends tar zstd pam dbus-1-daemon \
             libgbm1 libinput10 libseat1 libudev1 libxkbcommon0 >/dev/null
     else
         xbps-install -Syu xbps >/dev/null
