@@ -257,7 +257,8 @@ fn missing(dirs: &Dirs, path: Option<&OsStr>) -> Vec<String> {
     if !data("icons/AdwaitaLegacy") && !data("icons/gnome") {
         names.push("adwaita-icon-theme-legacy");
     }
-    if !data("themes/Adwaita-dark") {
+    // `wlwm-dark`, que viene con wlwm, alcanza donde no existe ese paquete, como en Fedora.
+    if !data("themes/Adwaita-dark") && !data("themes/wlwm-dark") {
         names.push("gnome-themes-extra");
     }
     // Sin `fc-list` no se puede saber.

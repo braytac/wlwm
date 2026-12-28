@@ -14,6 +14,6 @@ control: la primera sesión se veía mal. Fuera del `.deb`, el `.rpm` y AUR pued
   otra vez en el próximo inicio.
 - Con `dependencies_installed = 0` mira qué falta y lo muestra en un cuadro. Cuando no falta nada, anota 1.
 
-**Consecuencias.** La primera sesión baja de GitHub temas de otros proyectos sin preguntar. Reemplaza en esto al
+**Consecuencias.** Fedora 44 ya no tiene `gnome-themes-extra`: ahí no se pide, y alcanza `wlwm-dark`. La primera sesión baja de GitHub temas de otros proyectos sin preguntar. Reemplaza en esto al
 [ADR 0026](0026-descarga-de-temas.md). Quien venía de 0.1 no tiene marcas: se descarga todo una vez y se pisan esos temas
 en `~/.local/share`. `dependencies_installed` no vuelve a mirarse aunque después se quite un paquete.

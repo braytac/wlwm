@@ -19,7 +19,6 @@ Requires:       curl
 Requires:       dconf
 Requires:       git-core
 Requires:       glib2
-Requires:       gnome-themes-extra
 Requires:       gsettings-desktop-schemas
 Requires:       rsms-inter-fonts
 Requires:       unzip
