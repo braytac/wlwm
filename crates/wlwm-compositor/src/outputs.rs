@@ -121,6 +121,7 @@ impl Wlwm {
         }
         self.arrange_all();
         self.refresh_pointer();
+        self.notice_outputs();
     }
 
     /// Reacomoda paneles y ventanas después de un cambio de monitores o de área útil.

@@ -49,7 +49,8 @@ use smithay::{
 use tracing::debug;
 
 use crate::{
-    Wlwm, capture::CaptureState, foreign::ForeignState, lock::LockState, preview::PreviewState, state::Under,
+    Wlwm, capture::CaptureState, foreign::ForeignState, lock::LockState, output_management::ManagementState,
+    preview::PreviewState, state::Under,
 };
 
 /// Validez de un permiso de activación.
@@ -63,6 +64,7 @@ pub struct Protocols {
     pub foreign: ForeignState,
     pub previews: PreviewState,
     pub capture: CaptureState,
+    pub management: ManagementState,
     pub shm: ShmState,
     pub dmabuf: DmabufState,
     pub seat: SeatState<Wlwm>,
@@ -107,6 +109,7 @@ impl Protocols {
             foreign: ForeignState::new(display),
             previews: PreviewState::new(display),
             capture: CaptureState::new(display),
+            management: ManagementState::new(display),
             shm: ShmState::new::<Wlwm>(display, vec![]),
             dmabuf: DmabufState::new(),
             seat,

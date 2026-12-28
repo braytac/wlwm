@@ -10,6 +10,7 @@ mod input_method;
 mod ipc;
 mod lock;
 mod monitors;
+mod output_management;
 mod shell;
 mod snapping;
 mod windows;

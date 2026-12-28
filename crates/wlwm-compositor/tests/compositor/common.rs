@@ -219,6 +219,7 @@ pub struct Events {
     pub lock: crate::lock::LockEvents,
     pub capture: crate::capture::CaptureEvents,
     pub method: crate::input_method::MethodEvents,
+    pub monitors: crate::output_management::OutputEvents,
 }
 
 pub struct TestClient {

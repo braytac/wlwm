@@ -19,6 +19,7 @@ mod layers;
 mod layout;
 mod lock;
 mod menu;
+mod output_management;
 mod outputs;
 mod overview;
 mod paint;
