@@ -52,7 +52,7 @@ use smithay_client_toolkit::{
 };
 use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Mode, Skin};
+use wlwm_theme::{Look, Mode, Skin};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
 use wlwm_xdg::{dirs::Dirs, launch::How};
 
@@ -147,7 +147,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             Config::default()
         })
     });
-    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(mode(&config)));
+    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(look(&config)));
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -263,15 +263,20 @@ fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watc
     Some(watcher)
 }
 
-fn mode(config: &Config) -> Mode {
-    match config.appearance.mode {
-        ColorMode::Light => Mode::Light,
-        ColorMode::Dark => Mode::Dark,
+/// Lo elegido en la configuración sobre la skin.
+fn look(config: &Config) -> Look {
+    Look {
+        mode: match config.appearance.mode {
+            ColorMode::Light => Mode::Light,
+            ColorMode::Dark => Mode::Dark,
+        },
+        accent: config.appearance.accent.parse().ok(),
+        translucent: config.appearance.transparency,
     }
 }
 
 fn load_skin(config: &Config) -> Option<Skin> {
-    Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()
 }

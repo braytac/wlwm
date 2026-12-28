@@ -24,6 +24,32 @@ impl Color {
     }
 }
 
+impl Color {
+    /// El mismo, con la opacidad multiplicada por `opacity`.
+    #[must_use]
+    pub fn faded(self, opacity: f32) -> Self {
+        let a = (f32::from(self.a) * opacity).round() as u8;
+        Self { a, ..self }
+    }
+
+    /// Blanco o negro, el que mejor se lee encima.
+    #[must_use]
+    pub fn readable(self) -> Self {
+        let [r, g, b] = [self.r, self.g, self.b].map(u32::from);
+        if r * 299 + g * 587 + b * 114 > 140_000 {
+            Self::rgb(0, 0, 0)
+        } else {
+            Self::rgb(255, 255, 255)
+        }
+    }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a)
+    }
+}
+
 /// `#rrggbb` o `#rrggbbaa`.
 impl FromStr for Color {
     type Err = ();
@@ -45,7 +71,7 @@ impl FromStr for Color {
 
 impl fmt::Debug for Color {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a)
+        write!(f, "{self}")
     }
 }
 

@@ -5,7 +5,7 @@
 mod color;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     str::FromStr,
@@ -47,6 +47,40 @@ pub enum Mode {
     #[default]
     Light,
     Dark,
+}
+
+/// Lo que elige la persona sobre una skin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Look {
+    pub mode: Mode,
+    /// Reemplaza al color de énfasis de la skin.
+    pub accent: Option<Color>,
+    /// Aplica la opacidad que declara la skin; si no, todo va sólido.
+    pub translucent: bool,
+}
+
+impl From<Mode> for Look {
+    fn from(mode: Mode) -> Self {
+        Self {
+            mode,
+            ..Self::default()
+        }
+    }
+}
+
+/// Una skin que se puede elegir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed {
+    pub id: String,
+    pub name: String,
+}
+
+/// Opacidad con la transparencia activada, de 0 a 1.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opacity {
+    taskbar: f32,
+    panel: f32,
 }
 
 /// Skin lista para usar, con la herencia resuelta y un solo modo de color.
@@ -553,7 +587,7 @@ fn resolve(section: &str, values: &BTreeMap<String, String>, name: &str) -> Resu
 
 impl Skin {
     /// Carga la skin `id` de la primera carpeta de `folders` que la tenga, o la incluida.
-    pub fn load(id: &str, mode: Mode, folders: &[PathBuf]) -> Result<Self, Error> {
+    pub fn load(id: &str, look: impl Into<Look>, folders: &[PathBuf]) -> Result<Self, Error> {
         let mut chain: Vec<String> = Vec::new();
         let mut merged = Table::new();
         let mut path = PathBuf::new();
@@ -590,24 +624,24 @@ impl Skin {
             }
             merge(&mut merged, table);
         }
-        Self::build(merged, mode).map_err(|message| Error::Invalid { path, message })
+        Self::build(merged, look.into()).map_err(|message| Error::Invalid { path, message })
     }
 
     /// La skin incluida.
-    pub fn builtin(mode: Mode) -> Self {
+    pub fn builtin(look: impl Into<Look>) -> Self {
         #[expect(
             clippy::expect_used,
             reason = "el archivo está en el binario y tiene una prueba"
         )]
-        Self::load(DEFAULT, mode, &[]).expect("la skin incluida es válida")
+        Self::load(DEFAULT, look, &[]).expect("la skin incluida es válida")
     }
 
-    fn build(mut table: Table, mode: Mode) -> Result<Self, String> {
-        let section = match mode {
+    fn build(mut table: Table, look: Look) -> Result<Self, String> {
+        let section = match look.mode {
             Mode::Light => "light",
             Mode::Dark => "dark",
         };
-        let skin = Self {
+        let mut skin = Self {
             id: field(&mut table, "id")?,
             name: field(&mut table, "name")?,
             fonts: field(&mut table, "fonts")?,
@@ -636,15 +670,31 @@ impl Skin {
             start_menu: field(&mut table, "start_menu")?,
             colors: {
                 let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
-                let values = both
+                let mut values = both
                     .remove(section)
                     .ok_or_else(|| format!("falta colors.{section}"))?;
+                if let Some(accent) = look.accent {
+                    values.insert("accent".into(), accent.to_string());
+                    values.insert("accent_text".into(), accent.readable().to_string());
+                }
                 Colors::new(&format!("colors.{section}"), &values)?
             },
         };
+        let opacity: Opacity = field(&mut table, "opacity")?;
+        for (name, value) in [("taskbar", opacity.taskbar), ("panel", opacity.panel)] {
+            if !(0.0..=1.0).contains(&value) {
+                return Err(format!("opacity.{name} = {value}: tiene que estar entre 0 y 1"));
+            }
+        }
         let _version: String = field(&mut table, "version")?;
         if let Some(key) = table.keys().next() {
             return Err(format!("{key}: sección desconocida"));
+        }
+        if look.translucent {
+            let colors = &mut skin.colors;
+            colors.taskbar_background = colors.taskbar_background.faded(opacity.taskbar);
+            colors.panel_background = colors.panel_background.faded(opacity.panel);
+            colors.panel_footer = colors.panel_footer.faded(opacity.panel);
         }
         skin.validate()?;
         Ok(skin)
@@ -916,6 +966,27 @@ fn parse(path: PathBuf, text: &str) -> Result<(PathBuf, Table), Error> {
             message: error.to_string(),
         }),
     }
+}
+
+/// Las skins que hay en `folders` y las incluidas, por nombre. Las que no se pueden leer no figuran.
+pub fn installed(folders: &[PathBuf]) -> Vec<Installed> {
+    let found = folders
+        .iter()
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flatten()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok());
+    let ids: BTreeSet<String> = found
+        .chain(BUILTIN.iter().map(|(id, _)| (*id).to_owned()))
+        .collect();
+    let mut all: Vec<Installed> = ids
+        .into_iter()
+        .filter_map(|id| {
+            let name = Skin::load(&id, Mode::Light, folders).ok()?.name;
+            Some(Installed { id, name })
+        })
+        .collect();
+    all.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    all
 }
 
 /// Carpetas donde se buscan skins: la del usuario y las del sistema.

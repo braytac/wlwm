@@ -38,7 +38,7 @@ use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
-use wlwm_theme::{Alignment, Mode, Skin};
+use wlwm_theme::{Alignment, Look, Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
 use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
@@ -178,7 +178,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         Ok(loaded) => loaded,
         Err(error) => {
             bad_skin = Some(error);
-            let skin = Skin::builtin(mode(&config));
+            let skin = Skin::builtin(look(&config));
             let start = start::layout(&skin.start_menu).map_err(anyhow::Error::msg)?;
             (skin, start)
         }
@@ -369,15 +369,20 @@ fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watche
     Some(watcher)
 }
 
-fn mode(config: &Config) -> Mode {
-    match config.appearance.mode {
-        ColorMode::Light => Mode::Light,
-        ColorMode::Dark => Mode::Dark,
+/// Lo elegido en la configuración sobre la skin.
+fn look(config: &Config) -> Look {
+    Look {
+        mode: match config.appearance.mode {
+            ColorMode::Light => Mode::Light,
+            ColorMode::Dark => Mode::Dark,
+        },
+        accent: config.appearance.accent.parse().ok(),
+        translucent: config.appearance.transparency,
     }
 }
 
 fn load_skin(config: &Config) -> Result<(Skin, Box<dyn StartMenuLayout>), String> {
-    let mut skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    let mut skin = Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .map_err(|error| error.to_string())?;
     skin.taskbar.alignment = match config.taskbar.alignment {

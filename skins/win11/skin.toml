@@ -17,6 +17,10 @@ gtk = ["Fluent-Dark", "Adwaita-dark"]
 icons = ["Win11-dark", "Adwaita"]
 cursor = ["Fluent-dark-cursors", "Adwaita"]
 
+[opacity]                               # propio; solo con la transparencia activada
+taskbar = 0.85
+panel = 0.9
+
 [radius]
 window = 8                              # guía de Microsoft
 panel = 8
