@@ -23,6 +23,11 @@ recommended = "Recommended"
 more = "More"
 new = "Recently added"
 no_recommended = "Files you use and apps you install will show up here."
+button = "Start"
+all_programs = "All programs"
+home = "Home folder"
+music = "Music"
+computer = "Computer"
 
 [power]
 lock = "Lock"

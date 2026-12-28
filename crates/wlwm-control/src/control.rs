@@ -3,7 +3,7 @@
 //! Van en posiciones fijas, como en los diálogos de Windows XP. Quien arma una ventana los agrega
 //! con [`Ui`] en cada cuadro; lo que recuerdan entre cuadros está en [`crate::toolkit`].
 
-use wlwm_ui::{Align, Color, Fonts, Image, Label, Length, Node, Rect, Style, field::Field};
+use wlwm_ui::{Align, Color, Fill, Fonts, Image, Label, Length, Node, Rect, Style, field::Field};
 
 use crate::{
     art::{self, Arrow, Caption, Look, color},
@@ -258,8 +258,8 @@ pub fn place(rect: Rect, child: Element) -> ((f32, f32), Element) {
     ((rect.x, rect.y), sized)
 }
 
-pub fn fill(rect: Rect, color: Color) -> ((f32, f32), Element) {
-    place(rect, Node::space(0.0, 0.0).style(Style::fill(color)))
+pub fn fill(rect: Rect, fill: impl Into<Fill>) -> ((f32, f32), Element) {
+    place(rect, Node::space(0.0, 0.0).style(Style::fill(fill)))
 }
 
 fn stack(children: Vec<((f32, f32), Element)>) -> Element {
@@ -644,7 +644,7 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
         }
         Kind::Slider { value, most } => {
             for (color, y) in [("#9d9c99", 7.0), ("#f2f1e9", 8.0), ("#ffffff", 9.0)] {
-                if let Ok(color) = color.parse() {
+                if let Ok(color) = color.parse::<Color>() {
                     parts.push(fill(Rect::new(5.0, y, width - 10.0, 1.0), color));
                 }
             }

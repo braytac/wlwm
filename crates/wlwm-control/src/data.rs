@@ -5,8 +5,9 @@ use std::{ffi::OsString, path::PathBuf};
 use jiff::tz::TimeZone;
 use wlwm_ipc::{Output, TrayIcon};
 use wlwm_system::{account::Account, audio::Audio, battery::Battery, clock::Clock, network::Network};
-use wlwm_theme::{Installed, Skin};
+use wlwm_theme::{Color, Installed, Skin};
 use wlwm_ui::Image;
+use wlwm_xdg::themes::Theme;
 
 /// Algo que se pidió.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -43,6 +44,7 @@ pub enum Need {
     Outputs,
     Tray,
     Skins,
+    Themes,
     Programs,
     Wallpapers,
     Layouts,
@@ -206,6 +208,9 @@ pub struct Data {
     pub tray: Found<Vec<TrayIcon>>,
     /// Con su aspecto, para la vista previa.
     pub skins: Found<Vec<(Installed, Skin)>>,
+    pub themes: Found<Themes>,
+    /// Íconos de muestra: de qué temas, y los que se encontraron.
+    pub samples: Option<(Vec<String>, Vec<Option<Image>>)>,
     pub programs: Found<Programs>,
     pub wallpapers: Found<Vec<PathBuf>>,
     pub layouts: Found<Vec<Layout>>,
@@ -217,6 +222,23 @@ pub struct Data {
     pub folder: Found<Folder>,
     /// Última vista previa de una imagen: cuál es y cómo quedó.
     pub preview: Option<(Preview, Option<Image>)>,
+}
+
+/// Temas instalados.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Themes {
+    pub icons: Vec<Theme>,
+    /// Con sus colores, si se pudieron leer.
+    pub gtk: Vec<(Theme, Option<Palette>)>,
+}
+
+/// Colores principales de un tema de GTK.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    pub background: Color,
+    pub text: Color,
+    pub field: Color,
+    pub selection: Color,
 }
 
 /// Una imagen acomodada en un tamaño.

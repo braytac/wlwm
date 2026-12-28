@@ -15,7 +15,7 @@ use smithay::{
 
 use crate::{
     frame::Frame,
-    geometry::{Edges, Layout, Rect, Shape, Trim},
+    geometry::{Caption, Edges, Layout, Rect, Shape, Trim},
 };
 
 /// Redimensionado en curso o a la espera de que el cliente confirme el último tamaño.
@@ -94,7 +94,7 @@ pub fn shape(window: &Window, metrics: &wlwm_theme::Window) -> Shape {
     let resizable = is_resizable(window);
     Shape {
         trim,
-        button_width: metrics.caption_button_width,
+        caption: Caption::new(metrics),
         minimizable: !dialog,
         maximizable: !dialog && resizable,
         resizable: resizable && matches!(layout, Layout::Floating | Layout::Snapped(_)),

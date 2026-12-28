@@ -63,11 +63,46 @@ impl Trim {
     pub const NONE: Self = Self { title: 0, border: 0 };
 }
 
+/// Medidas de los botones del título.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Caption {
+    pub width: i32,
+    pub close_width: i32,
+    pub height: i32,
+    /// Desde el borde de arriba del marco.
+    pub top: i32,
+    /// Hasta el borde derecho del contenido.
+    pub right: i32,
+    pub gap: i32,
+}
+
+impl Caption {
+    pub fn new(metrics: &wlwm_theme::Window) -> Self {
+        let width = metrics.caption_button_width;
+        match metrics.caption {
+            Some(own) => Self {
+                width,
+                close_width: own.close_width,
+                height: own.height.min(metrics.titlebar_height - own.top).max(1),
+                top: own.top,
+                right: own.right,
+                gap: own.gap,
+            },
+            None => Self {
+                width,
+                close_width: width,
+                height: metrics.titlebar_height,
+                ..Self::default()
+            },
+        }
+    }
+}
+
 /// Todo lo que define el marco de una ventana, además de su tamaño.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Shape {
     pub trim: Trim,
-    pub button_width: i32,
+    pub caption: Caption,
     pub minimizable: bool,
     pub maximizable: bool,
     /// Se puede arrastrar de los bordes.
@@ -120,13 +155,23 @@ pub fn title_rect(content: Rect, trim: Trim) -> Rect {
 }
 
 pub fn button_rect(content: Rect, shape: Shape, button: Button) -> Option<Rect> {
-    let (width, height) = (shape.button_width, shape.trim.title);
-    let index = shape.buttons().position(|b| b == button)? as i32;
-    let right = content.loc.x + content.size.w;
-    Some(Rect::new(
-        (right - width * (index + 1), content.loc.y - height).into(),
-        (width, height).into(),
-    ))
+    let caption = shape.caption;
+    let mut right = content.loc.x + content.size.w - caption.right;
+    for other in shape.buttons() {
+        let width = match other {
+            Button::Close => caption.close_width,
+            _ => caption.width,
+        };
+        if other == button {
+            let top = content.loc.y - shape.trim.title + caption.top;
+            return Some(Rect::new(
+                (right - width, top).into(),
+                (width, caption.height).into(),
+            ));
+        }
+        right -= width + caption.gap;
+    }
+    None
 }
 
 /// Qué parte del marco hay en `point`. `None` si está fuera o sobre el contenido.
@@ -468,7 +513,14 @@ mod tests {
 
     const FULL: Shape = Shape {
         trim: BOTH,
-        button_width: 46,
+        caption: Caption {
+            width: 46,
+            close_width: 46,
+            height: 31,
+            top: 0,
+            right: 0,
+            gap: 0,
+        },
         minimizable: true,
         maximizable: true,
         resizable: true,
@@ -523,7 +575,12 @@ mod tests {
     fn fixed_size_has_no_edges() {
         let shape = Shape {
             trim: BOTH,
-            button_width: 46,
+            caption: Caption {
+                width: 46,
+                close_width: 46,
+                height: 31,
+                ..Caption::default()
+            },
             ..Shape::default()
         };
         let part = |x: f64, y: f64| frame_part(content(), shape, (x, y).into());

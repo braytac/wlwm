@@ -1,6 +1,6 @@
 //! Descripción de una interfaz y ubicación de sus partes.
 
-use wlwm_theme::Color;
+use wlwm_theme::{Color, Fill};
 
 use crate::{Canvas, Fonts, Image, Label, Region};
 
@@ -82,23 +82,30 @@ pub struct Border {
 /// Fondo de un nodo.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Style {
-    pub fill: Option<Color>,
+    pub fill: Option<Fill>,
     /// Se dibuja encima del contenido.
     pub border: Option<Border>,
     /// Radio de las esquinas. El del nodo principal recorta toda la superficie.
     pub radius: f32,
+    /// Reemplaza al color de los textos de adentro.
+    pub text: Option<Color>,
 }
 
 impl Style {
-    pub fn fill(color: Color) -> Self {
+    pub fn fill(fill: impl Into<Fill>) -> Self {
         Self {
-            fill: Some(color),
+            fill: Some(fill.into()),
             ..Self::default()
         }
     }
 
-    pub fn filled(mut self, color: Color) -> Self {
-        self.fill = Some(color);
+    pub fn filled(mut self, fill: impl Into<Fill>) -> Self {
+        self.fill = Some(fill.into());
+        self
+    }
+
+    pub fn text(mut self, color: Color) -> Self {
+        self.text = Some(color);
         self
     }
 
@@ -304,8 +311,8 @@ struct Item {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Kind {
-    /// Color y radio.
-    Fill(Color, f32),
+    /// Relleno y radio.
+    Fill(Fill, f32),
     Border(Border, f32),
     Label(Label),
     Image(Image),
@@ -371,6 +378,7 @@ impl<M> Scene<M> {
     pub fn new(root: Node<M>, size: (f32, f32), fonts: &mut Fonts, pointer: Option<(f64, f64)>) -> Self {
         let mut placer = Placer {
             clip: None,
+            ink: None,
             fonts,
             pointer,
             scene: Self::default(),
@@ -540,6 +548,8 @@ pub(crate) fn merge(regions: &mut Vec<Region>, mut region: Region) {
 
 struct Placer<'a, M> {
     clip: Option<Rect>,
+    /// Color que pide para sus textos lo que contiene al nodo.
+    ink: Option<Color>,
     fonts: &'a mut Fonts,
     pointer: Option<(f64, f64)>,
     scene: Scene<M>,
@@ -558,8 +568,10 @@ impl<M> Placer<'_, M> {
         let visible = self.clip.map_or(rect, |clip| rect.intersection(clip));
         let hovered = self.pointer.is_some_and(|point| visible.contains(point));
         let style = node.hover.filter(|_| hovered).unwrap_or(node.style);
-        if let Some(color) = style.fill {
-            self.item(rect, Kind::Fill(color, style.radius));
+        let ink = self.ink;
+        self.ink = style.text.or(ink);
+        if let Some(fill) = style.fill {
+            self.item(rect, Kind::Fill(fill, style.radius));
         }
         if let Some(message) = node.message {
             self.scene.targets.push(Target {
@@ -576,7 +588,10 @@ impl<M> Placer<'_, M> {
             (rect.height - 2.0 * padding).max(0.0),
         );
         match node.content {
-            Content::Label(label) => self.item(inner, Kind::Label(label)),
+            Content::Label(mut label) => {
+                label.color = self.ink.unwrap_or(label.color);
+                self.item(inner, Kind::Label(label));
+            }
             Content::Image(image) => self.item(inner, Kind::Image(image)),
             Content::Stack(children) => {
                 for ((x, y), child) in children {
@@ -608,6 +623,7 @@ impl<M> Placer<'_, M> {
         if let Some(border) = style.border {
             self.item(rect, Kind::Border(border, style.radius));
         }
+        self.ink = ink;
     }
 
     /// Ubica una fila, o una columna si no es `horizontal`.

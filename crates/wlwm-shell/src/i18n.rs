@@ -37,7 +37,7 @@ texts! {
     bar: Bar { start, search, task_view, show_desktop }
     start: Start {
         title, recent, best, apps, app, nothing, hint, documents, pictures, power, group_name,
-        pinned, all, back, recommended, more, new, no_recommended,
+        pinned, all, back, recommended, more, new, no_recommended, button, all_programs, home, music, computer,
     }
     power: Power { lock, sign_out, suspend, shut_down, restart }
     leave: Leave { open, more, sign_out, restart, shut_down, cancel }

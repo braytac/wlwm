@@ -850,7 +850,7 @@ impl Grid {
     fn view_footer(&self, shape: &Shape, ctx: &mut Ctx) -> Vec<((f32, f32), Node<Msg>)> {
         let colors = ctx.skin.colors;
         let height = self.options.footer_height as f32;
-        let back = Node::space(shape.width, height).style(fill(colors.panel_footer));
+        let back = Node::space(shape.width, height).style(fill(ctx.skin.fills.panel_footer));
         let line = Node::space(shape.width, 1.0).style(fill(colors.panel_border));
         let mut children = vec![((0.0, shape.body), back), ((0.0, shape.body), line)];
 

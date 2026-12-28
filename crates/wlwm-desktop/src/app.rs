@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context;
 use smithay_client_toolkit::{
     activation::{ActivationHandler, ActivationState, RequestData},
-    compositor::{CompositorHandler, CompositorState},
+    compositor::{CompositorHandler, CompositorState, Region},
     delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
     reexports::{
@@ -26,6 +26,7 @@ use smithay_client_toolkit::{
                 wl_output::{Transform, WlOutput},
                 wl_pointer::WlPointer,
                 wl_seat::WlSeat,
+                wl_subsurface::WlSubsurface,
                 wl_surface::WlSurface,
             },
         },
@@ -49,10 +50,11 @@ use smithay_client_toolkit::{
         },
     },
     shm::{Shm, ShmHandler},
+    subcompositor::SubcompositorState,
 };
 use tracing::{error, info, warn};
-use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Look, Mode, Skin};
+use wlwm_config::{Config, Watcher};
+use wlwm_theme::{Look, Skin};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
 use wlwm_xdg::{
     dirs::Dirs,
@@ -77,6 +79,23 @@ struct Panel {
     layer: LayerSurface,
 }
 
+/// Los íconos del escritorio.
+struct IconsPanel {
+    /// Recibe el puntero y el teclado en todo el monitor. No tiene nada dibujado.
+    panel: Panel,
+    /// Va encima y solo ocupa las columnas con íconos: una imagen de todo el monitor, casi toda
+    /// transparente, gastaría tanta memoria como el fondo.
+    drawing: Surface<usize>,
+    place: WlSubsurface,
+}
+
+impl Drop for IconsPanel {
+    fn drop(&mut self) {
+        self.place.destroy();
+        self.drawing.wl_surface().destroy();
+    }
+}
+
 struct Screen {
     output: WlOutput,
     wallpaper: Panel,
@@ -98,6 +117,7 @@ struct App {
     outputs: OutputState,
     seats: SeatState,
     compositor: CompositorState,
+    subcompositor: SubcompositorState,
     layer_shell: LayerShell,
     shm: Shm,
     ui: Globals,
@@ -125,7 +145,7 @@ struct App {
 
     screens: Vec<Screen>,
     /// Los íconos van en un solo monitor, como en Windows.
-    icons_panel: Option<(WlOutput, Panel)>,
+    icons_panel: Option<(WlOutput, IconsPanel)>,
     icons: Icons,
     /// Hay algo sin dibujar en el panel de íconos.
     dirty: bool,
@@ -152,12 +172,16 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             Config::default()
         })
     });
-    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(look(&config)));
+    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(Look::from(&config.appearance)));
+    let compositor = CompositorState::bind(&globals, &qh).context("falta wl_compositor")?;
+    let subcompositor = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)
+        .context("falta wl_subcompositor")?;
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
         seats: SeatState::new(&globals, &qh),
-        compositor: CompositorState::bind(&globals, &qh).context("falta wl_compositor")?,
+        compositor,
+        subcompositor,
         layer_shell: LayerShell::bind(&globals, &qh).context("el compositor no soporta wlr-layer-shell")?,
         shm: Shm::bind(&globals, &qh).context("falta wl_shm")?,
         ui: Globals::bind(&globals, &qh),
@@ -269,22 +293,14 @@ fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watc
     Some(watcher)
 }
 
-/// Lo elegido en la configuración sobre la skin.
-fn look(config: &Config) -> Look {
-    Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    }
-}
-
 fn load_skin(config: &Config) -> Option<Skin> {
-    Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
-        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .ok()
+    Skin::load(
+        &config.appearance.skin,
+        Look::from(&config.appearance),
+        &wlwm_theme::folders(),
+    )
+    .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+    .ok()
 }
 
 impl App {
@@ -348,14 +364,16 @@ impl App {
                         warn!(%error, "no se pudo mostrar el fondo");
                     }
                 }
+                drop(image);
+                wlwm_ui::memory::trim();
             }
         }
     }
 
     /// Lado de un ícono en píxeles. `None` si no hay dónde mostrarlo.
     fn icon_pixels(&self) -> Option<u32> {
-        let (_, panel) = self.icons_panel.as_ref()?;
-        let side = f64::from(self.skin.desktop.icon_size) * panel.content.scale();
+        let (_, icons) = self.icons_panel.as_ref()?;
+        let side = f64::from(self.skin.desktop.icon_size) * icons.drawing.scale();
         Some(side.round() as u32)
     }
 
@@ -430,10 +448,28 @@ impl App {
                 .layer
                 .set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
             panel.layer.commit();
-            (output, panel)
+            let icons = self.icons_on(panel);
+            (output, icons)
         });
         self.icons.clear_images();
         self.dirty = true;
+    }
+
+    /// El dibujo de los íconos sobre `panel`, que es el que recibe el puntero.
+    fn icons_on(&self, panel: Panel) -> IconsPanel {
+        let parent = panel.content.wl_surface().clone();
+        let (place, surface) = self.subcompositor.create_subsurface(parent, &self.qh);
+        // Se muestra apenas se dibuja, sin esperar a `panel`.
+        place.set_desync();
+        match Region::new(&self.compositor) {
+            Ok(nowhere) => surface.set_input_region(Some(nowhere.wl_region())),
+            Err(error) => warn!(%error, "los íconos del escritorio no van a responder"),
+        }
+        IconsPanel {
+            panel,
+            drawing: Surface::new(surface, &self.ui, &self.qh),
+            place,
+        }
     }
 
     fn grid(&self, content: &Surface<usize>) -> Grid {
@@ -444,15 +480,20 @@ impl App {
     /// Dibuja los íconos si cambió algo y el compositor está listo.
     fn draw(&mut self) {
         self.draw_menu();
-        let Some((_, panel)) = &mut self.icons_panel else {
+        let Some((_, icons)) = &mut self.icons_panel else {
             return;
         };
-        if !self.dirty || !panel.content.ready() {
+        let size = icons.panel.content.size();
+        if !self.dirty || size.0 == 0 || size.1 == 0 {
+            return;
+        }
+        icons.drawing.resize(self.icons.extent(size, &self.skin));
+        if !icons.drawing.ready() {
             return;
         }
         self.dirty = false;
-        let scene = self.icons.view(panel.content.size(), &self.skin, &mut self.fonts);
-        if let Err(error) = panel.content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
+        let scene = self.icons.view(size, &self.skin, &mut self.fonts);
+        if let Err(error) = icons.drawing.show(scene, &mut self.fonts, &self.shm, &self.qh) {
             warn!(%error, "no se pudieron dibujar los íconos");
         }
     }
@@ -466,17 +507,29 @@ impl App {
             open.dirty = true;
             return;
         }
-        if let Some((_, panel)) = &mut self.icons_panel
-            && panel.content.wl_surface() == surface
-        {
-            let old = panel.content.pixels();
-            change(&mut panel.content);
-            if old != panel.content.pixels() {
-                self.icons.clear_images();
-                self.ask_icons();
+        if let Some((_, icons)) = &mut self.icons_panel {
+            let content = &mut icons.panel.content;
+            if content.wl_surface() == surface {
+                let old = content.size();
+                change(content);
+                if old != content.size()
+                    && let Err(error) = content.show_nothing(&self.shm, &self.qh)
+                {
+                    warn!(%error, "los íconos del escritorio no van a responder");
+                }
                 self.dirty = true;
+                return;
             }
-            return;
+            if icons.drawing.wl_surface() == surface {
+                let old = icons.drawing.scale();
+                change(&mut icons.drawing);
+                if old != icons.drawing.scale() {
+                    self.icons.clear_images();
+                    self.ask_icons();
+                    self.dirty = true;
+                }
+                return;
+            }
         }
         let found = self
             .screens
@@ -527,7 +580,7 @@ impl App {
         };
         let (menu, actions) = menu::build(selected, folder, self.control, &self.texts);
         let (width, height) = menu.size(&self.skin.context_menu, &mut self.fonts);
-        let room = icons.content.size();
+        let room = icons.panel.content.size();
         let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
         let (left, top) = (place(at.0, width, room.0), place(at.1, height, room.1));
         let panel = self.panel(output, Layer::Top, "wlwm-menu");
@@ -649,10 +702,10 @@ impl App {
         if self.menu.is_some() {
             return self.menu_key(key);
         }
-        let Some((_, panel)) = &self.icons_panel else {
+        let Some((_, icons)) = &self.icons_panel else {
             return;
         };
-        let grid = self.grid(&panel.content);
+        let grid = self.grid(&icons.panel.content);
         let direction = match key {
             Keysym::Left => Direction::Left,
             Keysym::Right => Direction::Right,
@@ -690,12 +743,18 @@ impl CompositorHandler for App {
     fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: Transform) {}
 
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
-        let icons = self.icons_panel.iter_mut().map(|(_, panel)| panel);
-        let wallpapers = self.screens.iter_mut().map(|screen| &mut screen.wallpaper);
-        let menu = self.menu.iter_mut().map(|open| &mut open.panel);
-        for panel in icons.chain(wallpapers).chain(menu) {
-            if panel.content.wl_surface() == surface {
-                panel.content.frame_done();
+        let icons = self
+            .icons_panel
+            .iter_mut()
+            .flat_map(|(_, icons)| [&mut icons.panel.content, &mut icons.drawing]);
+        let wallpapers = self
+            .screens
+            .iter_mut()
+            .map(|screen| &mut screen.wallpaper.content);
+        let menu = self.menu.iter_mut().map(|open| &mut open.panel.content);
+        for content in icons.chain(wallpapers).chain(menu) {
+            if content.wl_surface() == surface {
+                content.frame_done();
             }
         }
     }
@@ -738,7 +797,7 @@ impl LayerShellHandler for App {
         if self
             .icons_panel
             .as_ref()
-            .is_some_and(|(_, panel)| panel.layer == *layer)
+            .is_some_and(|(_, icons)| icons.panel.layer == *layer)
         {
             self.icons_panel = None;
         }
@@ -840,13 +899,13 @@ impl PointerHandler for App {
             if self.menu_pointer(event) {
                 continue;
             }
-            let Some((_, panel)) = &self.icons_panel else {
+            let Some((_, icons)) = &self.icons_panel else {
                 continue;
             };
-            if panel.content.wl_surface() != &event.surface {
+            if icons.panel.content.wl_surface() != &event.surface {
                 continue;
             }
-            let (scene, at) = (panel.content.scene(), event.position);
+            let (scene, at) = (icons.drawing.scene(), event.position);
             match event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.dirty |= self.icons.motion(Some(at), scene);

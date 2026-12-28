@@ -168,7 +168,9 @@ impl SystemMenu {
                 let row = Area::new(x, top + y, width - 2.0 * x, row - 2.0 * y);
                 canvas.fill_rounded(row, skin.radius.control as f32, colors.menu_row_hover);
             }
-            let color = if item.enabled {
+            let color = if self.hovered == Some(index) {
+                colors.menu_text_hover
+            } else if item.enabled {
                 colors.menu_text
             } else {
                 colors.menu_text_disabled

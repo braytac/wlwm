@@ -109,7 +109,9 @@ impl Menu {
         mut glyph: impl FnMut(usize, Glyph) -> Option<Node<M>>,
         nothing: M,
     ) -> Node<M> {
-        let row_fill = |color| Style::fill(color).radius(radius.control);
+        let lit = Style::fill(colors.menu_row_hover)
+            .radius(radius.control)
+            .text(colors.menu_text_hover);
         let sized = |node: Node<M>, width: f32, height: f32| {
             node.width(Length::Fixed(width)).height(Length::Fixed(height))
         };
@@ -148,10 +150,10 @@ impl Menu {
             }
             let mut node = sized(Node::stack(parts), inner.0, inner.1);
             if row.enabled {
-                node = node.hover(row_fill(colors.menu_row_hover)).on(message(index));
+                node = node.hover(lit).on(message(index));
             }
             if self.selected == Some(index) {
-                node = node.style(row_fill(colors.menu_row_hover));
+                node = node.style(lit);
             }
             children.push(((inset.0, y + inset.1), node));
             y += tall;

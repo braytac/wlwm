@@ -298,7 +298,7 @@ pub fn quick((width, height): (f32, f32), ctx: &mut Ctx) -> Children {
             parts.push(((width - 44.0, (footer - 32.0) / 2.0), button));
         }
         // El borde del panel va por encima.
-        let style = Style::fill(colors.panel_footer);
+        let style = Style::fill(ctx.skin.fills.panel_footer);
         let line = Node::space(width, 1.0).style(fill(colors.panel_line));
         children.push(((0.0, top), area(width, footer, parts).style(style)));
         children.push(((0.0, top), line));

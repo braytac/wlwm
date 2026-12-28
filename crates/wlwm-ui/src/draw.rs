@@ -11,9 +11,10 @@ use cosmic_text::{
     SwashCache, Weight, Wrap,
 };
 use tiny_skia::{
-    FilterQuality, IntSize, Paint, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8, Stroke, Transform,
+    FilterQuality, GradientStop, IntSize, LinearGradient, Paint, PathBuilder, Pixmap, PixmapPaint,
+    PremultipliedColorU8, Shader, SpreadMode, Stroke, Transform,
 };
-use wlwm_theme::Color;
+use wlwm_theme::{Color, Fill};
 
 use crate::Rect;
 
@@ -27,6 +28,8 @@ pub struct Fonts {
     system: FontSystem,
     glyphs: SwashCache,
     family: Option<String>,
+    /// La negrita que tiene la familia: con una que no tiene se usaría otra tipografía.
+    bold: Weight,
     size: f32,
     shaped: HashMap<Key, Shaped>,
 }
@@ -52,6 +55,7 @@ impl Fonts {
             system: FontSystem::new(),
             glyphs: SwashCache::new(),
             family: None,
+            bold: Weight::BOLD,
             size: theme.size,
             shaped: HashMap::new(),
         };
@@ -67,8 +71,17 @@ impl Fonts {
                 .any(|face| face.families.iter().any(|(family, _)| family == *name))
         };
         self.family = theme.family.iter().find(installed).cloned();
+        let semibold = self.system.db().faces().any(|face| {
+            let own = face
+                .families
+                .iter()
+                .any(|(name, _)| Some(name) == self.family.as_ref());
+            own && face.weight.0 == Weight::SEMIBOLD.0
+        });
+        self.bold = if semibold { Weight::SEMIBOLD } else { Weight::BOLD };
         self.size = theme.size;
-        self.shaped.clear();
+        self.shaped = HashMap::new();
+        self.glyphs = SwashCache::new();
     }
 
     /// Alto de un renglón con el tamaño de la skin.
@@ -101,6 +114,7 @@ impl Fonts {
         let Self {
             system,
             family,
+            bold,
             size,
             shaped,
             ..
@@ -125,12 +139,13 @@ impl Fonts {
                 Align::Center => Some(cosmic_text::Align::Center),
                 Align::End => Some(cosmic_text::Align::Right),
             };
-            let weight = if label.bold {
-                Weight::SEMIBOLD
+            let weight = if label.bold { *bold } else { Weight::NORMAL };
+            let style = if label.italic {
+                cosmic_text::Style::Italic
             } else {
-                Weight::NORMAL
+                cosmic_text::Style::Normal
             };
-            let attrs = Attrs::new().family(family).weight(weight);
+            let attrs = Attrs::new().family(family).weight(weight).style(style);
             buffer.set_text(&text, &attrs, Shaping::Advanced, align);
             buffer.shape_until_scroll(system, false);
             let (mut count, mut widest) = (0, 0.0_f32);
@@ -167,6 +182,7 @@ pub struct Label {
     /// `None`: el de la skin.
     pub size: Option<u16>,
     pub bold: bool,
+    pub italic: bool,
 }
 
 fn line_height(size: f32) -> f32 {
@@ -183,6 +199,7 @@ impl Label {
             lines: 1,
             size: None,
             bold: false,
+            italic: false,
         }
     }
 
@@ -203,6 +220,17 @@ impl Label {
 
     pub fn bold(mut self) -> Self {
         self.bold = true;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
+    }
+
+    /// Sin sombra si el color es transparente.
+    pub fn shadow(mut self, color: Color) -> Self {
+        self.shadow = (color.a > 0).then_some(color);
         self
     }
 }
@@ -325,12 +353,12 @@ impl Canvas {
         self.pixmap.data()
     }
 
-    pub fn fill(&mut self, rect: Rect, color: Color) {
+    pub fn fill(&mut self, rect: Rect, fill: impl Into<Fill>) {
         let left = self.x(rect.x);
         let top = self.y(rect.y);
         let (right, bottom) = (self.x(rect.x + rect.width), self.y(rect.y + rect.height));
         if let Some(rect) = tiny_skia::Rect::from_ltrb(left, top, right, bottom) {
-            let paint = paint(color, false);
+            let paint = fill_paint(fill.into(), (top, bottom), false);
             self.pixmap.fill_rect(rect, &paint, Transform::identity(), None);
         }
     }
@@ -361,12 +389,13 @@ impl Canvas {
         path.finish()
     }
 
-    pub fn fill_rounded(&mut self, rect: Rect, radius: f32, color: Color) {
+    pub fn fill_rounded(&mut self, rect: Rect, radius: f32, fill: impl Into<Fill>) {
         if radius <= 0.0 {
-            return self.fill(rect, color);
+            return self.fill(rect, fill);
         }
         if let Some(path) = self.rounded(rect, 0.0, radius) {
-            let paint = paint(color, true);
+            let edges = (self.y(rect.y), self.y(rect.y + rect.height));
+            let paint = fill_paint(fill.into(), edges, true);
             let rule = tiny_skia::FillRule::Winding;
             self.pixmap
                 .fill_path(&path, &paint, rule, Transform::identity(), None);
@@ -422,8 +451,8 @@ impl Canvas {
         self.fill(Rect::new(x + rect.width - width, y + width, width, inner), color);
     }
 
-    /// Líneas de un píxel lógico entre pares de puntos.
-    pub fn lines(&mut self, lines: &[[f32; 4]], color: Color) {
+    /// Líneas entre pares de puntos.
+    pub fn lines(&mut self, lines: &[[f32; 4]], width: f32, color: Color) {
         let mut path = PathBuilder::new();
         // Al medio del píxel, para que las líneas rectas salgan nítidas.
         for [x1, y1, x2, y2] in lines {
@@ -434,7 +463,7 @@ impl Canvas {
             return;
         };
         let stroke = Stroke {
-            width: self.scale.round().max(1.0),
+            width: (self.scale * width).round().max(1.0),
             line_cap: tiny_skia::LineCap::Square,
             ..Stroke::default()
         };
@@ -564,6 +593,27 @@ fn paint(color: Color, anti_alias: bool) -> Paint<'static> {
     };
     paint.set_color_rgba8(color.b, color.g, color.r, color.a);
     paint
+}
+
+/// Pinta con un color, o con un degradado entre las alturas `edges`.
+fn fill_paint(fill: Fill, (top, bottom): (f32, f32), anti_alias: bool) -> Paint<'static> {
+    let gradient = match fill {
+        Fill::Solid(color) => return paint(color, anti_alias),
+        Fill::Gradient(gradient) => gradient,
+    };
+    // El primer color se ve entero en la primera fila de píxeles y el último, en la última.
+    let start = tiny_skia::Point::from_xy(0.0, top + 0.5);
+    let end = tiny_skia::Point::from_xy(0.0, (bottom - 0.5).max(top + 1.0));
+    let stops = gradient
+        .stops()
+        .map(|(at, c)| GradientStop::new(at, tiny_skia::Color::from_rgba8(c.b, c.g, c.r, c.a)))
+        .collect();
+    let shader = LinearGradient::new(start, end, stops, SpreadMode::Pad, Transform::identity());
+    Paint {
+        anti_alias,
+        shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)),
+        ..Paint::default()
+    }
 }
 
 fn blend(pixel: &mut PremultipliedColorU8, color: TextColor, opacity: u8) {

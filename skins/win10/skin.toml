@@ -6,6 +6,7 @@
 id = "win10"
 name = "Windows 10"
 version = "0.0.1"
+modes = ["light", "dark"]
 
 [fonts]
 family = ["Selawik", "Inter", "Noto Sans", "DejaVu Sans"]
@@ -51,6 +52,8 @@ clock_align = "center"
 clock_lines = [11, 31]
 show_desktop_width = 5
 preview = { width = 216, height = 120, padding = 8, gap = 0 } # propio
+extra_buttons = true
+label_width = 0                         # solo íconos
 
 [start_menu]
 layout = "tiles"
@@ -246,6 +249,42 @@ tile_background = "#ffffff1a"           # 20H2; en 19H1, el color de acento
 tile_text = "#ffffff"
 tile_border_hover = "#ffffffb3"         # propio
 
+# Las que siguen distinguen a otras versiones; acá repiten a otro color o no se ven.
+window_title_background_inactive = "window_title_background"
+window_title_shadow = "#00000000"
+window_outline = "#00000000"
+window_outline_inactive = "window_outline"
+caption_button = "#00000000"
+caption_button_inactive = "caption_button"
+caption_button_border = "#00000000"
+caption_button_glyph = "window_title_text"
+caption_button_glyph_inactive = "window_title_text_inactive"
+close_button = "caption_button"
+close_button_inactive = "close_button"
+menu_text_hover = "menu_text"
+taskbar_button = "#00000000"
+taskbar_button_border = "#00000000"
+tray_background = "#00000000"
+tray_border = "#00000000"
+start_button = "#00000000"
+start_button_hover = "taskbar_button_hover"
+start_button_open = "taskbar_button_open"
+start_frame = "start_places"
+start_header = "start_places"
+start_header_text = "panel_text"
+start_places = "panel_footer"
+start_places_text = "panel_text"
+start_places_line = "panel_line"
+start_places_hover = "start_row_hover"
+start_places_text_hover = "start_places_text"
+start_row_hover = "row_hover"
+start_row_text_hover = "panel_text"
+start_arrow = "panel_link"
+start_power = "control_background"
+start_power_hover = "row_hover"
+start_power_border = "control_border"
+start_power_text = "panel_text"
+
 [colors.light]
 accent = "#0063b1"                      # el mismo del modo oscuro
 accent_text = "#ffffff"
@@ -308,3 +347,39 @@ tile_background = "#ffffff66"
 tile_text = "#000000"
 tile_border_hover = "#00000066"         # propio
 search_card = "#f2f2f2"                 # propio
+
+# Las que siguen distinguen a otras versiones; acá repiten a otro color o no se ven.
+window_title_background_inactive = "window_title_background"
+window_title_shadow = "#00000000"
+window_outline = "#00000000"
+window_outline_inactive = "window_outline"
+caption_button = "#00000000"
+caption_button_inactive = "caption_button"
+caption_button_border = "#00000000"
+caption_button_glyph = "window_title_text"
+caption_button_glyph_inactive = "window_title_text_inactive"
+close_button = "caption_button"
+close_button_inactive = "close_button"
+menu_text_hover = "menu_text"
+taskbar_button = "#00000000"
+taskbar_button_border = "#00000000"
+tray_background = "#00000000"
+tray_border = "#00000000"
+start_button = "#00000000"
+start_button_hover = "taskbar_button_hover"
+start_button_open = "taskbar_button_open"
+start_frame = "start_places"
+start_header = "start_places"
+start_header_text = "panel_text"
+start_places = "panel_footer"
+start_places_text = "panel_text"
+start_places_line = "panel_line"
+start_places_hover = "start_row_hover"
+start_places_text_hover = "start_places_text"
+start_row_hover = "row_hover"
+start_row_text_hover = "panel_text"
+start_arrow = "panel_link"
+start_power = "control_background"
+start_power_hover = "row_hover"
+start_power_border = "control_border"
+start_power_text = "panel_text"

@@ -21,19 +21,20 @@ use wlwm_theme::{Color, Shadow};
 use crate::{geometry::Rect, render};
 
 #[derive(Clone)]
-struct Programs {
+pub struct Programs {
     plate: GlesPixelProgram,
-    clip: GlesTexProgram,
+    pub clip: GlesTexProgram,
+    pub blur: GlesTexProgram,
 }
 
 /// Se compilan una vez por renderizador. `None` si el controlador no pudo: quedan esquinas rectas,
-/// sin sombras.
-fn programs(renderer: &mut GlesRenderer) -> Option<Programs> {
+/// sin sombras ni desenfoque.
+pub fn programs(renderer: &mut GlesRenderer) -> Option<Programs> {
     if let Some(programs) = renderer.egl_context().user_data().get::<Option<Programs>>() {
         return programs.clone();
     }
     let programs = compile(renderer)
-        .inspect_err(|error| error!(%error, "sin sombras ni esquinas redondeadas"))
+        .inspect_err(|error| error!(%error, "sin sombras, esquinas redondeadas ni desenfoque"))
         .ok();
     let data = renderer.egl_context().user_data();
     data.insert_if_missing(|| programs.clone());
@@ -51,7 +52,9 @@ fn compile(renderer: &mut GlesRenderer) -> Result<Programs, GlesError> {
         ("area", _2f),
         ("outer", _4f),
         ("inner", _4f),
-        ("radii", _2f),
+        ("radii", _4f),
+        ("outline_width", _1f),
+        ("outline_color", _4f),
         ("shadow", _2f),
         ("fill_color", _4f),
         ("border_color", _4f),
@@ -66,6 +69,10 @@ fn compile(renderer: &mut GlesRenderer) -> Result<Programs, GlesError> {
     Ok(Programs {
         plate: renderer.compile_custom_pixel_shader(include_str!("shaders/plate.frag"), &plate)?,
         clip: renderer.compile_custom_texture_shader(include_str!("shaders/clip.frag"), &clip)?,
+        blur: renderer.compile_custom_texture_shader(
+            include_str!("shaders/blur.frag"),
+            &names(&[("blur_step", _2f)]),
+        )?,
     })
 }
 
@@ -74,8 +81,12 @@ fn compile(renderer: &mut GlesRenderer) -> Result<Programs, GlesError> {
 pub struct Plate {
     pub rect: Rect,
     pub radius: i32,
+    /// Rectas las esquinas de abajo.
+    pub square_bottom: bool,
     pub fill: Color,
     pub border: (i32, Color),
+    /// Línea de un píxel lógico encima del borde, en el contorno.
+    pub outline: Color,
     pub shadow: (Shadow, Color),
     /// Lo que quede afuera no se dibuja.
     pub limit: Option<Rect>,
@@ -93,8 +104,10 @@ impl Plate {
         Self {
             rect,
             radius,
+            square_bottom: false,
             fill: NO_COLOR,
             border: (0, NO_COLOR),
+            outline: NO_COLOR,
             shadow: (Shadow { size: 0, offset: 0 }, NO_COLOR),
             limit: None,
         }
@@ -127,14 +140,19 @@ impl Plate {
         inner.size.h = (inner.size.h - 2 * width).max(0);
         let pixels = |length: i32| (f64::from(length) * scale) as f32;
         let Shadow { size, offset } = self.shadow.0;
+        let (outer, inner_radius) = (pixels(self.radius), pixels((self.radius - width).max(0)));
+        let radii = if self.square_bottom {
+            [outer, 0.0, inner_radius, 0.0]
+        } else {
+            [outer, outer, inner_radius, inner_radius]
+        };
         vec![
             Uniform::new("area", [area.size.w as f32, area.size.h as f32]),
             Uniform::new("outer", part(self.rect)),
             Uniform::new("inner", part(inner)),
-            Uniform::new(
-                "radii",
-                [pixels(self.radius), pixels((self.radius - width).max(0))],
-            ),
+            Uniform::new("radii", radii),
+            Uniform::new("outline_width", pixels(1).round().max(1.0)),
+            Uniform::new("outline_color", self.outline.premultiplied()),
             Uniform::new("shadow", [pixels(size), pixels(offset)]),
             Uniform::new("fill_color", self.fill.premultiplied()),
             Uniform::new("border_color", self.border.1.premultiplied()),

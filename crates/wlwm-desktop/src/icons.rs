@@ -237,6 +237,20 @@ impl Icons {
     }
 
     /// Lo que se ve en una superficie de `size`.
+    /// Lo que hay que dibujar de una superficie de `size`: las columnas con íconos, o todo
+    /// mientras se arrastra el recuadro.
+    pub fn extent(&self, size: (u32, u32), skin: &Skin) -> (u32, u32) {
+        if self.marquee.is_some() {
+            return size;
+        }
+        let metrics = &skin.desktop;
+        let grid = Grid::new(size, (metrics.cell_width, metrics.cell_height));
+        // Se llenan de arriba abajo, así que el último está en la columna de más a la derecha.
+        let last = self.files.len().min(grid.capacity()).saturating_sub(1);
+        let right = grid.position(last).0.ceil() as u32 + metrics.cell_width as u32;
+        (right.min(size.0), size.1)
+    }
+
     pub fn view(&self, size: (u32, u32), skin: &Skin, fonts: &mut Fonts) -> Scene<usize> {
         let metrics = &skin.desktop;
         let grid = Grid::new(size, (metrics.cell_width, metrics.cell_height));

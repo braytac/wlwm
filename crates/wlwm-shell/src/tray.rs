@@ -214,7 +214,9 @@ pub fn view(part: &Part, clock: &(String, String), open: Option<Kind>, ctx: &mut
                 ClockAlign::Right => (Align::End, CLOCK_MARGIN),
             };
             let (first, second) = taskbar.clock_lines;
-            for (content, center) in [(&clock.0, first), (&clock.1, second)] {
+            // Una barra baja muestra solo la hora.
+            let lines = [(&clock.0, first), (&clock.1, second)];
+            for (content, center) in lines.into_iter().filter(|(_, center)| *center > 0) {
                 let label = Label::new(content.as_str(), color).align(align);
                 children.push(((0.0, center as f32 - 8.0), text(label, wide - space, 16.0)));
             }

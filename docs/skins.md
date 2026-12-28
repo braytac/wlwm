@@ -6,14 +6,14 @@ colores, tipografías y nombres de temas de íconos.
 ## Dónde van
 
 wlwm busca `wlwm/skins/<id>/skin.toml` primero en `~/.local/share` y después en las carpetas de
-`$XDG_DATA_DIRS` (por ejemplo `/usr/share`). Las skins `win10` y `win11` vienen además dentro del
-programa, así que siempre hay una disponible. Un archivo en disco con el mismo `id` gana sobre la incluida.
+`$XDG_DATA_DIRS` (por ejemplo `/usr/share`). Las skins `win10`, `win11`, `win7` y `winxp` vienen además
+dentro del programa, así que siempre hay una disponible. Un archivo en disco con el mismo `id` gana sobre la incluida.
 
 La skin y el modo se eligen en `~/.config/wlwm/config.toml`, y el cambio se aplica al guardar:
 
 ```toml
 [appearance]
-skin = "win11"         # win10, win11 o la carpeta de otra
+skin = "win11"         # win10, win11, win7, winxp o la carpeta de otra
 mode = "dark"
 ```
 
@@ -42,6 +42,12 @@ accent = "#107c10"
 La herencia se resuelve clave por clave y la skin hija gana. La cadena admite hasta ocho skins, y
 un ciclo es un error que nombra las skins involucradas.
 
+`modes` lista los modos de color que tiene la skin: `["light", "dark"]`, que es lo normal, `["light"]` o `["dark"]`. Si la
+configuración pide uno que no está, se usa el que hay, y el panel de control no deja elegir.
+
+Conviene heredar siempre. Una skin sin `inherits` tiene que declarar todas las claves, y una versión nueva de
+wlwm puede sumar alguna: deja de valer hasta que se la agregues.
+
 ## Errores
 
 Una skin inválida nunca impide arrancar. Al iniciar se usa la incluida; si el error aparece al
@@ -59,11 +65,14 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 | `themes.light`, `themes.dark` | `gtk`, `icons`, `cursor` | temas en orden de preferencia; gana el primero instalado. En `icons`, lo que le falta sale de los siguientes |
 | `radius` | `window` | esquinas de las ventanas flotantes; cero las deja rectas |
 | | `panel`, `menu`, `control` | esquinas de paneles, menús y botones |
+| | `window_square_bottom` | deja rectas las esquinas de abajo de las ventanas |
 | `shadow` | `window`, `panel` | sombras: `size`, cuánto se extienden, y `offset`, hacia abajo |
 | `window` | `titlebar_height` | alto de la barra de título |
 | | `caption_button_width` | ancho de minimizar, maximizar y cerrar |
 | | `border_width` | borde de la ventana |
 | | `title_margin`, `icon_size` | espacio antes del ícono y su tamaño |
+| | `title_bold`, `title_covers_border` | título en negrita, y su fondo hasta el borde de la ventana en vez de adentro del marco |
+| | `caption` | botones que no ocupan todo el alto del título: `height`, `close_width`, `top`, `right`, `gap`, `radius` y `glyph` (lado del dibujo y grosor) |
 | | `snap_layouts` | panel de diseños de acople; sin la clave no aparece: `width`, `height`, `columns`, `gap`, `padding` |
 | `context_menu` | `width`, `row_height` | ancho del menú y alto de cada fila |
 | | `padding_y` | espacio arriba y abajo |
@@ -81,8 +90,11 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 | | `indicator` | marca de programa abierto: `open_width`, `active_width`, `height`, `bottom`, `rounded`, `split` |
 | | `clock_width`, `show_desktop_width` | reloj y botón del extremo |
 | | `clock_align`, `clock_lines` | `center` o `right`, y altura del centro de cada renglón |
+| | `extra_buttons` | si la skin tiene botones de búsqueda y de vista de tareas |
+| | `label_width` | ancho de un programa abierto con su título; cero: solo el ícono |
+| | `start` | botón inicio con forma propia: `width`, `shape` (izquierda, arriba, ancho y alto del fondo), `radius`, `icon_left`, `text_left` y `text_size` (cero: sin la palabra). Sin la clave es como los demás |
 | | `preview` | miniaturas: `width`, `height`, `padding`, `gap` |
-| `start_menu` | `layout` | nombre del diseño: `tiles` o `pinned-grid` |
+| `start_menu` | `layout` | nombre del diseño: `tiles`, `pinned-grid` o `two-column` |
 | `lock_screen` | `centered` | hora arriba en el centro, o abajo a la izquierda |
 | | `margin` | desde el borde hasta la hora, `[a lo ancho, a lo alto]` |
 | | `time_size`, `date_size`, `name_size` | tamaño de la hora, la fecha y el nombre |
@@ -116,6 +128,18 @@ Los de `pinned-grid`:
 | `list` | todas las aplicaciones: `top`, `row_height`, `icon_size`, `text_left` |
 | `footer_height`, `footer_button` | franja de abajo y sus botones |
 
+Los de `two-column`, el de Windows 7 y XP:
+
+| Clave | Significado |
+|---|---|
+| `width`, `height`, `border` | tamaño del menú y marco alrededor de las columnas |
+| `header_height` | franja de arriba con el usuario. Cero: su imagen va sobre la columna derecha |
+| `picture` | lado de esa imagen |
+| `footer_height`, `search_field` | franja de abajo, y si tiene el campo de búsqueda. Si no, aparece al escribir |
+| `left`, `right` | programas y lugares: `width` (cero: lo que sobra), `top`, `row_height`, `icon_size` (cero: sin íconos) y `text_size` |
+| `list` | todos los programas y resultados: `row_height`, `icon_size` |
+| `all_height` | alto de «Todos los programas» |
+
 En `[tray]`, `layout` decide el diseño de los indicadores: `separate`, uno por botón y cada uno con su
 panel, o `grouped`, todos juntos con un panel de ajustes rápidos.
 
@@ -143,12 +167,34 @@ panel, o `grouped`, todos juntos con un panel de ajustes rápidos.
 transparencia en `[appearance]`; si no, todo es sólido. El color de énfasis elegido por la persona
 reemplaza a `accent`, y `accent_text` pasa a blanco o negro, el que se lea mejor.
 
+Con `blur = true`, wlwm muestra borroso lo que hay detrás. No depende de la skin.
+
 ## Colores
 
 Van en `[colors.light]` y `[colors.dark]`, como `#rrggbb` o `#rrggbbaa`. Un color puede usar el
 nombre de otro de la misma sección, por ejemplo `window_border = "accent"`.
 
 Todos son obligatorios, propios o heredados.
+
+### Degradados
+
+`[gradients.light]` y `[gradients.dark]` cambian un color liso por un degradado de arriba hacia abajo, de 2 a 16
+paradas con su porcentaje:
+
+```toml
+[gradients.light]
+taskbar_background = [[0, "#3168d5"], [10, "#4993e6"], [100, "#1941a5"]]
+```
+
+El color con ese nombre sigue siendo obligatorio. Una skin que hereda un degradado y solo cambia el color sigue
+mostrando el degradado: para quitarlo, declará uno con las dos paradas iguales.
+
+Lo admiten `window_title_background` y su `_inactive`; `caption_button` y `close_button` con sus `_hover` e
+`_inactive`; `taskbar_background`; `taskbar_button` con `_hover` y `_active`; `tray_background`; `start_button`
+con `_hover` y `_open`; `start_frame`, `start_header`, `start_places`, `start_row_hover`, `start_places_hover`,
+`start_power`, `start_power_hover` y `panel_footer`.
+
+### Lista
 
 | Color | Dónde se ve |
 |---|---|
@@ -158,13 +204,19 @@ Todos son obligatorios, propios o heredados.
 | `window_title_text_inactive` | título de las demás |
 | `window_border` | borde de la ventana activa |
 | `window_border_inactive` | borde de las demás |
+| `window_title_background_inactive` | barra de título de las demás |
+| `window_title_shadow` | sombra o halo del título |
+| `window_outline`, `window_outline_inactive` | línea fina en el contorno del marco |
+| `caption_button`, `caption_button_inactive`, `caption_button_border` | botones del título, si tienen fondo propio |
+| `caption_button_glyph`, `caption_button_glyph_inactive` | sus dibujos |
+| `close_button`, `close_button_inactive` | botón de cerrar |
 | `caption_button_hover` | minimizar y maximizar bajo el puntero |
 | `close_button_hover` | cerrar bajo el puntero |
 | `close_button_glyph_hover` | la cruz de cerrar bajo el puntero |
 | `menu_background` | fondo del menú |
 | `menu_border` | borde y separadores del menú |
 | `menu_row_hover` | fila bajo el puntero |
-| `menu_text` | texto del menú |
+| `menu_text`, `menu_text_hover` | texto del menú, y el de la fila bajo el puntero |
 | `menu_text_disabled` | texto de una acción no disponible |
 | `snap_preview` | vista previa del acople |
 | `snap_zone`, `snap_zone_border` | lugares del panel de diseños de acople |
@@ -177,14 +229,23 @@ Todos son obligatorios, propios o heredados.
 | `desktop_item_border` | borde del ícono señalado o seleccionado |
 | `taskbar_background`, `taskbar_text`, `taskbar_border` | barra de tareas y la línea de arriba |
 | `taskbar_start` | símbolo del botón inicio |
+| `taskbar_button`, `taskbar_button_border` | programa abierto que no está en uso, y borde de los abiertos |
 | `taskbar_button_hover` | botón bajo el puntero |
 | `taskbar_button_active` | programa en uso |
 | `taskbar_button_open` | botón de inicio con el menú abierto |
 | `taskbar_indicator`, `taskbar_indicator_open` | marca del programa en uso y de los demás abiertos |
 | `taskbar_separator` | línea antes de «Mostrar escritorio» |
+| `tray_background`, `tray_border` | detrás de los íconos junto al reloj, y la línea antes de ellos |
+| `start_button`, `start_button_hover`, `start_button_open` | botón inicio con forma propia |
 | `panel_background`, `panel_border` | menú inicio, Ejecutar y miniaturas |
 | `panel_text`, `panel_text_secondary` | textos de esos paneles |
 | `panel_footer` | franja de abajo del menú inicio |
+| `start_frame`, `start_header`, `start_header_text` | menú de dos columnas: marco, y franja del usuario |
+| `start_places`, `start_places_text`, `start_places_line` | columna derecha, su texto y sus separadores |
+| `start_places_hover`, `start_places_text_hover` | lugar bajo el puntero |
+| `start_row_hover`, `start_row_text_hover` | programa bajo el puntero |
+| `start_arrow` | flecha de «Todos los programas» |
+| `start_power`, `start_power_hover`, `start_power_border`, `start_power_text` | botones del pie |
 | `control_background`, `control_border` | botones de los paneles |
 | `field_background` | cuadro de búsqueda |
 | `row_hover`, `row_selected` | fila bajo el puntero, y resultado elegido |
@@ -205,6 +266,9 @@ Todos son obligatorios, propios o heredados.
 Cada skin nombra temas de GTK, de íconos y de cursor. wlwm usa el primero que esté instalado, y si
 no hay ninguno deja el que estaba. No los incluye ni los descarga
 ([ADR 0003](adr/0003-temas-externos.md)).
+
+Los que elijas en las pestañas «Íconos» y «GTK» de «Apariencia del escritorio» van antes que los de la skin, hasta
+que vuelvas a poner «Según la apariencia». Son `icon_theme` y `gtk_theme` en `[appearance]`.
 
 Cuando es la sesión, wlwm escribe `~/.config/gtk-3.0/settings.ini` y las
 claves de `org.gnome.desktop.interface`. Los programas GTK abiertos cambian sin reiniciarse. Lo que
@@ -227,6 +291,10 @@ una vista previa hecha con sus colores. Alcanza con poner la carpeta en su lugar
 |---|---|
 | `win10` | en uso, con modo claro y oscuro |
 | `win11` | en uso, con modo claro y oscuro |
+| `win7` | básica, solo clara: esa versión no tuvo modo oscuro |
+| `winxp` | básica, solo clara, con el tema azul |
+
+En `win7` y `winxp`, los paneles de red, volumen y calendario tienen la forma de los de Windows 10 con otros colores.
 
 En sus archivos, los comentarios indican de dónde salió cada valor. Los marcados «propio» no se
 midieron de Windows.

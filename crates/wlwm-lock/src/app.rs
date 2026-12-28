@@ -43,8 +43,8 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler},
 };
 use tracing::{error, info, warn};
-use wlwm_config::{ColorMode, Config, Saver};
-use wlwm_theme::{Look, Mode, Skin};
+use wlwm_config::{Config, Saver};
+use wlwm_theme::{Look, Skin};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Surface};
 
 use crate::{
@@ -154,14 +154,10 @@ pub fn run(config_path: Option<PathBuf>, saver: bool) -> anyhow::Result<()> {
         })
     });
     let look = Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
         translucent: false,
+        ..Look::from(&config.appearance)
     };
-    let skin = Skin::load(&config.appearance.skin, look, &wlwm_theme::folders())
+    let skin = Skin::load(&config.appearance.skin, look.clone(), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin"))
         .unwrap_or_else(|_| Skin::builtin(look));
     let (images, loaded) = channel::channel();

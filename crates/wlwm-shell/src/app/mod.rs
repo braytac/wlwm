@@ -37,7 +37,7 @@ use smithay_client_toolkit::{
     shm::Shm,
 };
 use tracing::{error, info, warn};
-use wlwm_config::{ColorMode, Config, Monitors, Watcher};
+use wlwm_config::{Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
 use wlwm_theme::{Alignment, Look, Mode, Skin};
@@ -140,7 +140,6 @@ struct App {
     /// Ventana con el foco, para notar cuando cambia.
     active: Option<u32>,
     clock: (String, String),
-    power: Vec<Power>,
 
     bars: Vec<Bar>,
     /// De atrás hacia adelante.
@@ -185,7 +184,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         Ok(loaded) => loaded,
         Err(error) => {
             bad_skin = Some(error);
-            let skin = Skin::builtin(look(&config));
+            let skin = Skin::builtin(Look::from(&config.appearance));
             let start = start::layout(&skin.start_menu).map_err(anyhow::Error::msg)?;
             (skin, start)
         }
@@ -227,7 +226,10 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             images: Images::default(),
             user,
             recent: Vec::new(),
-            system: System::default(),
+            system: System {
+                power: vec![Power::SignOut],
+                ..System::default()
+            },
         },
         config,
         gtk: store_path
@@ -242,7 +244,6 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         order: Vec::new(),
         active: None,
         clock: Default::default(),
-        power: vec![Power::SignOut],
         bars: Vec::new(),
         popups: Vec::new(),
         floating: Vec::new(),
@@ -380,22 +381,14 @@ fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watche
     Some(watcher)
 }
 
-/// Lo elegido en la configuración sobre la skin.
-fn look(config: &Config) -> Look {
-    Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    }
-}
-
 fn load_skin(config: &Config) -> Result<(Skin, Box<dyn StartMenuLayout>), String> {
-    let mut skin = Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
-        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .map_err(|error| error.to_string())?;
+    let mut skin = Skin::load(
+        &config.appearance.skin,
+        Look::from(&config.appearance),
+        &wlwm_theme::folders(),
+    )
+    .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+    .map_err(|error| error.to_string())?;
     skin.taskbar.alignment = match config.taskbar.alignment {
         wlwm_config::Alignment::Skin => skin.taskbar.alignment,
         wlwm_config::Alignment::Left => Alignment::Left,
@@ -540,7 +533,7 @@ impl App {
             self.fonts.set_theme(&skin.fonts);
             self.model.skin = skin;
             self.start = start;
-            self.model.images.clear();
+            self.model.images = Images::default();
             self.scan();
         }
         if dressed || old.appearance != self.config.appearance {
@@ -559,6 +552,9 @@ impl App {
         self.take_buttons();
         self.sync_bars();
         self.redraw_all();
+        if dressed {
+            wlwm_ui::memory::trim();
+        }
     }
 
     /// Lleva la skin a los programas GTK, o les devuelve el aspecto que tenían.
@@ -574,7 +570,8 @@ impl App {
             _ => gtk::Request::Apply(gtk::Look {
                 themes: skin.themes.clone(),
                 fonts: skin.fonts.clone(),
-                dark: self.config.appearance.mode == ColorMode::Dark,
+                dark: skin.mode == Mode::Dark,
+                animations: self.config.appearance.animations,
             }),
         };
         if gtk.send(request).is_err() {
@@ -1042,7 +1039,7 @@ impl App {
         let texts = &self.model.texts.power;
         let lock = Item::new(&*texts.lock, Msg::Lock).symbol(Symbol::Lock);
         std::iter::once(lock)
-            .chain(self.power.iter().map(|power| {
+            .chain(self.model.system.power.iter().map(|power| {
                 let (label, symbol) = match power {
                     Power::SignOut => (&texts.sign_out, Symbol::SignOut),
                     Power::Suspend => (&texts.suspend, Symbol::Suspend),
@@ -1067,7 +1064,7 @@ impl App {
         let place = popup.panel.surface.scene().place_of(button);
         let (x, y) = popup.origin;
         let at = place.map_or((x, y), |rect| (x + rect.x as i32, y + rect.y as i32));
-        let alone = self.power.len() == 1;
+        let alone = self.model.system.power.len() == 1;
         let user = *button == Msg::UserMenu;
         let items = self
             .power_items()

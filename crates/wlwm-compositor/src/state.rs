@@ -365,6 +365,7 @@ impl Wlwm {
         self.arrange_all();
         self.refresh_pointer();
         self.queue_redraw();
+        wlwm_ui::memory::trim();
     }
 
     pub(crate) fn shape(&self, window: &Window) -> Shape {
@@ -540,14 +541,15 @@ impl Wlwm {
         self.serve_captures();
     }
 
-    /// El último cuadro de `output` ya está en pantalla.
-    pub fn frame_shown(&mut self, output: &Output) {
+    /// El último cuadro de `output` ya está en pantalla. Falso si no se esperaba ninguno.
+    pub fn frame_shown(&mut self, output: &Output) -> bool {
         self.cover_shown(output);
         let Some(screen) = self.screen_mut(output) else {
-            return;
+            return false;
         };
+        let expected = matches!(screen.redraw, Redraw::Waiting { .. });
         let again = matches!(screen.redraw, Redraw::Waiting { again: true });
-        if matches!(screen.redraw, Redraw::Waiting { .. }) {
+        if expected {
             screen.redraw = Redraw::Idle;
             // Una pantalla virtual avisa al instante: igual se limita a dos cuadros por período.
             let early = frame_time(&screen.output) / 2;
@@ -556,6 +558,7 @@ impl Wlwm {
         if again {
             self.queue_redraw();
         }
+        expected
     }
 
     /// Olvida los cuadros en camino: el backend perdió la pantalla y ya no va a avisar.

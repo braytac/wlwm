@@ -8,8 +8,8 @@ use smithay::reexports::calloop::{EventLoop, channel};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use wlwm_compositor::{Wlwm, drm};
-use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Look, Mode, Skin};
+use wlwm_config::{Config, Watcher};
+use wlwm_theme::{Look, Skin};
 use wlwm_xdg::locale::Locale;
 
 /// Ayuda en el idioma de la sesión.
@@ -128,14 +128,7 @@ fn load(path: Option<&Path>) -> Config {
 
 /// Skin elegida. Si no se puede usar, se avisa y sigue la que estaba: al arrancar, la incluida.
 fn load_skin(config: &Config) -> Option<Skin> {
-    let look = Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    };
+    let look = Look::from(&config.appearance);
     Skin::load(&config.appearance.skin, look, &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()

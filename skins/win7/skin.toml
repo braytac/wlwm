@@ -1,0 +1,167 @@
+# Formato: docs/skins.md.
+# Sin comentario: medido en una captura real de Windows 7 con el tema Aero (docs/visual-reference.md).
+# "mezclado": captura real, pero el vidrio de Aero lo mezcla con el fondo de pantalla.
+# "propio": elegido para wlwm.
+id = "win7"
+name = "Windows 7"
+version = "0.0.1"
+inherits = "win10"
+modes = ["light"]                       # Windows 7 no tuvo modo oscuro
+
+[opacity]                               # propio; solo con la transparencia activada
+taskbar = 0.75
+panel = 0.92
+
+[themes.light]                          # Adwaita si no hay ninguno instalado
+gtk = ["Windows-7", "Win7", "Windows-10", "Adwaita"]
+icons = ["wlwm-win10", "Windows-7", "Win7", "Windows-10-Icons", "Adwaita", "gnome"]
+cursor = ["Windows-7", "Windows-10-Icons", "Adwaita"]
+
+[radius]
+window = 7
+panel = 6
+menu = 0
+control = 3
+
+[shadow]
+window = { size = 16, offset = 3 }      # propio
+panel = { size = 6, offset = 2 }        # propio
+
+[taskbar]
+height = 40
+button_width = 60
+button_inset = [0, 1]
+task_margin = 6
+task_gap = 2
+icon_size = 32
+symbol_size = 20
+indicator = { open_width = 0, active_width = 0, height = 0, bottom = 0, rounded = false, split = false }
+clock_width = 70
+clock_lines = [12, 28]
+show_desktop_width = 15
+extra_buttons = false
+start = { width = 54, shape = [8, 1, 37, 37], radius = 19, icon_left = 16, text_left = 0, text_size = 0 }
+
+[tray]
+layout = "separate"
+cell = 24
+chevron_width = 24
+language_width = 36
+notices_width = 28
+hidden_cell = 36
+
+[start_menu]
+layout = "two-column"
+width = 411
+height = 476
+border = 8
+header_height = 0
+picture = 56
+footer_height = 54
+search_field = true
+left = { width = 250, top = 2, row_height = 38, icon_size = 32, text_size = 12 }
+right = { width = 0, top = 70, row_height = 35, icon_size = 0, text_size = 12 }
+list = { row_height = 20, icon_size = 16 }
+all_height = 28
+
+[window]
+titlebar_height = 30
+caption_button_width = 28
+caption = { height = 19, close_width = 47, top = 0, right = 0, gap = 0, radius = 4, glyph = [9, 2] }
+border_width = 8
+title_margin = 9
+icon_size = 16
+title_covers_border = true
+
+[context_menu]
+row_height = 22
+padding_y = 3
+text_margin = 32
+icon_margin = 6
+inset = [3, 0]
+
+[panel_menu]
+width = 200
+row_height = 22
+padding_y = 3
+text_margin = 32
+icon_margin = 6
+inset = [3, 0]
+
+[gradients.light]
+window_title_background = [[0, "#d6e6fa"], [3, "#c9dcf4"], [52, "#b9d1ea"], [100, "#b9d1ea"]]
+caption_button = [[0, "#d5e3f5"], [45, "#c3d5ec"], [50, "#a8c0de"], [100, "#c6daf2"]]
+caption_button_hover = [[0, "#d8f0fd"], [45, "#a5d9f7"], [50, "#5fb6ea"], [100, "#a9e6fb"]]
+close_button = [[0, "#e6a79b"], [45, "#d5796a"], [50, "#c0503c"], [100, "#d9846f"]]
+close_button_hover = [[0, "#fbb9a8"], [45, "#ee7f66"], [50, "#d8341a"], [100, "#f89a62"]]
+taskbar_background = [[0, "#2f5070"], [3, "#c2dbfe"], [5, "#b4cbe6"], [51, "#a7c0da"], [100, "#a7c0da"]]
+taskbar_button = [[0, "#ffffff80"], [50, "#ffffff40"], [51, "#ffffff1a"], [100, "#ffffff4d"]]
+taskbar_button_hover = [[0, "#ffffffb3"], [50, "#ffffff80"], [51, "#ffffff59"], [100, "#ffffffb3"]]
+taskbar_button_active = [[0, "#ffffffcc"], [50, "#ffffffa6"], [51, "#ffffff80"], [100, "#ffffffbf"]]
+start_button = [[0, "#6fa5d6"], [48, "#2f6fae"], [52, "#0f3f78"], [100, "#38b0e0"]]
+start_button_hover = [[0, "#a4d0f2"], [48, "#5a9bd8"], [52, "#2064a8"], [100, "#7be0ff"]]
+start_button_open = [[0, "#4b7fb0"], [48, "#205a94"], [52, "#0a3060"], [100, "#2b98c8"]]
+start_frame = [[0, "#8da1b9"], [14, "#687888"], [23, "#596676"], [35, "#4a5460"], [50, "#434d57"], [63, "#4a5463"], [70, "#566471"], [76, "#607080"], [82, "#6b7b8c"], [87, "#7a8ca0"], [90, "#8b9cb8"], [97, "#a2b7d6"], [100, "#a8c0dc"]]
+start_row_hover = [[0, "#f1f7fe"], [100, "#cfe4fe"]]
+start_places_hover = [[0, "#ffffff40"], [50, "#ffffff26"], [51, "#ffffff0d"], [100, "#ffffff26"]]
+start_power = [[0, "#ffffff4d"], [50, "#ffffff26"], [51, "#0000001a"], [100, "#ffffff1a"]]
+start_power_hover = [[0, "#ffffff80"], [50, "#ffffff59"], [51, "#ffffff26"], [100, "#ffffff59"]]
+
+[colors.light]
+accent = "#3399ff"
+window_title_background = "#b9d1ea"
+window_title_background_inactive = "#d7e4f2"
+window_title_text = "#000000"
+window_title_text_inactive = "#4c4c4c"  # propio
+window_title_shadow = "#ffffff80"       # el halo blanco
+window_border = "#b9d1ea"
+window_border_inactive = "#d7e4f2"
+window_outline = "#2f4256"
+window_outline_inactive = "#7c8ea2"
+caption_button = "#c0d3eb"
+caption_button_inactive = "#d7e4f2"
+caption_button_border = "#5f7c9c"
+caption_button_glyph = "#ffffff"
+caption_button_glyph_inactive = "#8c9aab" # propio
+close_button = "#c0503c"
+close_button_inactive = "#d7e4f2"
+menu_background = "#f0f0f0"
+menu_border = "#979797"
+menu_row_hover = "#dbe9f7"              # propio
+taskbar_background = "#a7c0da"          # mezclado
+taskbar_text = "#000000"
+taskbar_start = "#ffffff"
+taskbar_button = "#ffffff40"
+taskbar_button_border = "#00000059"
+taskbar_button_hover = "#ffffff80"
+taskbar_button_active = "#ffffffa6"
+taskbar_button_open = "#ffffff66"
+taskbar_separator = "#546376"
+tray_background = "#00000000"
+start_button = "#2f6fae"
+start_frame = "#5a6878"
+start_header_text = "#ffffff"
+start_places = "#00000000"
+start_places_text = "#ffffff"
+start_places_line = "#ffffff40"
+start_places_text_hover = "#ffffff"
+start_power_border = "#1c2a3899"
+start_power_text = "#ffffff"
+panel_background = "#ffffff"
+panel_border = "#1c4c63"
+panel_text = "#000000"
+panel_text_secondary = "#6d6d6d"
+panel_line = "#d6e5f5"
+panel_link = "#0066cc"
+panel_footer = "#eff4fb"
+control_background = "#f0f0f0"
+control_border = "#8e9cae"              # propio
+field_background = "#ffffff"
+quick_tile = "#e4edf8"                  # propio
+notification_card = "#f7fafd"           # propio
+row_hover = "#dcebfc"
+row_selected = "#c1dcfc"
+desktop_background = "#1d5a96"          # propio
+desktop_item_hover = "#ffffff33"
+desktop_item_selected = "#b9d7fc66"
+desktop_item_border = "#b9d7fc99"

@@ -167,6 +167,62 @@ Lo que no llega son fondos translúcidos: Windows deja ver el fondo de pantalla 
 sólido ([ADR 0011](adr/0011-barra-y-menu.md)). La marca clara mide 2 px y la compresión JPEG la mezcla con la
 barra; en los mosaicos, que son planos, el mismo acento mide `#0063b1`.
 
+## Comparación de Windows 7 y XP
+
+`compare.py --list=compare-7-xp.json` hace lo mismo con estas dos skins. XP se comparó a 800x600 y Windows 7 a
+1024x768, los tamaños de las capturas.
+
+| Captura | Elemento | Windows | wlwm | Diferencia | |
+|---|---|---|---|---|---|
+| xp-menu.png | menú: arriba, encabezado y pie | 93 157 529 | 92 157 529 | 1 px | ✓ |
+| xp-menu.png | menú: columnas y derecha | 190 378 380 | 190 378 380 | 0 px | ✓ |
+| xp-menu.png | primera línea de la derecha | 329 | 329 | 0 px | ✓ |
+| xp-menu.png | botón inicio: derecha | 97 | 97 | 0 px | ✓ |
+| xp-menu.png | barra: arriba | 570 | 570 | 0 px | ✓ |
+| xp-menu.png | encabezado, arriba | #0f61cc | #1062cd | ΔE 0.4 | ✓ |
+| xp-menu.png | encabezado, abajo | #3d89e7 | #3d89e7 | ΔE 0.0 | ✓ |
+| xp-menu.png | columna izquierda | #ffffff | #ffffff | ΔE 0.0 | ✓ |
+| xp-menu.png | columna derecha | #d3e5fa | #d3e5fa | ΔE 0.0 | ✓ |
+| xp-menu.png | pie, arriba | #3e89e3 | #3e88e4 | ΔE 0.3 | ✓ |
+| xp-menu.png | pie, abajo | #1266d3 | #1266d4 | ΔE 0.3 | ✓ |
+| xp-menu.png | barra, arriba | #245dd7 | #245dd7 | ΔE 0.0 | ✓ |
+| xp-menu.png | barra, medio | #245ddb | #245edc | ΔE 0.2 | ✓ |
+| xp-menu.png | barra, abajo | #245edc | #245edb | ΔE 0.1 | ✓ |
+| xp-menu.png | zona de notificación | #0e89e7 | #0e8be8 | ΔE 0.7 | ✓ |
+| xp-window.png | botón inicio, arriba | #2a862a | #2a872a | ΔE 0.6 | ✓ |
+| xp-window.png | botón inicio, medio | #1a901a | #178a18 | ΔE 2.1 | ✓ |
+| xp-window.png | título: alto | 0 28 | 0 29 | 1 px | ✓ |
+| xp-window.png | botón cerrar, x | 0 21 | 0 21 | 0 px | ✓ |
+| xp-window.png | botón cerrar, y | 0 20 | 0 20 | 0 px | ✓ |
+| xp-window.png | título, arriba | #0372ff | #016bfd | ΔE 2.5 | ✓ |
+| xp-window.png | título, medio | #0055ea | #0056e6 | ΔE 0.6 | ✓ |
+| xp-window.png | título, abajo | #0168fe | #0165fd | ΔE 0.9 | ✓ |
+| xp-window.png | borde | #166aee | #0855dd | ΔE 7.3 | ✗ |
+| win7-menu.png | menú: arriba y parte blanca | 253 261 | 253 260 | 1 px | ✓ |
+| win7-menu.png | menú: columnas y derecha | 9 259 411 | 8 258 410 | 1 px | ✓ |
+| win7-menu.png | línea de «Todos los programas» | 643 | 643 | 0 px | ✓ |
+| win7-menu.png | pie: arriba | 674 | 674 | 0 px | ✓ |
+| win7-menu.png | campo de búsqueda, x | 22 242 | 23 243 | 1 px | ✓ |
+| win7-menu.png | campo de búsqueda, y | 687 707 | 686 708 | 1 px | ✓ |
+| win7-menu.png | botón de apagado: izquierda | 268 | 268 | 0 px | ✓ |
+| win7-menu.png | barra: arriba | 729 | 729 | 0 px | ✓ |
+| win7-menu.png | «Mostrar escritorio» | 1009 | 1009 | 0 px | ✓ |
+| win7-menu.png | columna izquierda | #ffffff | #ffffff | ΔE 0.0 | ✓ |
+| win7-menu.png | columna derecha, arriba | #617181 | #637282 | ΔE 0.6 | ✓ |
+| win7-menu.png | columna derecha, medio | #434d57 | #444e58 | ΔE 0.3 | ✓ |
+| win7-menu.png | columna derecha, abajo | #6c7d8e | #6d7e8e | ΔE 0.3 | ✓ |
+| win7-menu.png | pie, izquierda | #f2f5fe | #eff4fb | ΔE 1.6 | ✓ |
+| win7-menu.png | barra | #a7c1dc | #a7c0da | ΔE 0.4 | ✓ |
+| win7-window.png | título: alto | 0 29 | 0 29 | 0 px | ✓ |
+| win7-window.png | botones, x | 0 29 55 103 109 | 0 29 55 103 110 | 1 px | ✓ |
+| win7-window.png | botones, abajo | 0 19 | 0 18 | 1 px | ✓ |
+
+41 de 42 dentro de 1 px y ΔE 3
+
+El borde de las ventanas de XP tiene cuatro tonos; wlwm usa uno. La ventana de Windows 7 de la captura es
+translúcida: de ahí solo salen medidas. No se compararon los paneles de red, volumen y calendario, que son los de
+Windows 10 con otros colores.
+
 ## Capturas
 
 | Archivo | Versión | Escala | Elementos | Nota | Imagen | Página |
@@ -216,6 +272,14 @@ barra; en los mosaicos, que son planos, el mismo acento mide `#0063b1`.
 | `win11/dark/tray-overflow.png` | Win11 (22572) | 125 % | systray,íconos ocultos | 125 %; anotada | [ver](https://www.elevenforum.com/attachments/hidden_icon_menu-on-png.23917/) | [ver](https://www.elevenforum.com/t/turn-on-or-off-hidden-icon-menu-on-taskbar-system-tray-in-windows-11.5132/post-100874) |
 | `win11/dark/tray.png` | Win11 21H2 | 100 % | systray |  | [ver](https://www.elevenforum.com/attachments/drag-2-png.3600/) | [ver](https://www.elevenforum.com/t/hide-or-show-notification-icons-on-taskbar-system-tray-in-windows-11.415/post-294203) |
 | `win11/dark/window.png` | Win11 | 150 % | ventana | 150 % | [ver](https://cdn.mos.cms.futurecdn.net/WVRbcBdgsZGFaV5nJpsCH9.png) | [ver](https://www.windowscentral.com/software-apps/windows-11/its-2022-and-windows-11s-dark-mode-is-still-frustratingly-incomplete) |
+| `win7/aero/win7menu.jpg` | Windows 7 | 100 % | barra,inicio | JPEG | [ver](https://cdn.mos.cms.futurecdn.net/h8s2BKn2mgaZYbQTRWYDa6.jpg) | [ver](https://www.windowscentral.com/software-apps/windows-11/how-the-windows-start-menu-has-evolved-in-the-last-50-years-of-microsoft) |
+| `win7/aero/tb*.png` | Windows 7 | 100 % | barra | guía de Microsoft; varias |  | [ver](https://learn.microsoft.com/windows/win32/uxguide/winenv-taskbar) |
+| `win7/aero/nt*.png` | Windows 7 | 100 % | zona de notificación | guía de Microsoft; varias |  | [ver](https://learn.microsoft.com/windows/win32/uxguide/winenv-notification) |
+| `win7/aero/wf*.png` | Windows 7 | 100 % | ventana | guía de Microsoft; varias |  | [ver](https://learn.microsoft.com/windows/win32/uxguide/win-window-frames) |
+| `win7/aero/dk*.png` | Windows 7 | 100 % | escritorio | guía de Microsoft; varias |  | [ver](https://learn.microsoft.com/windows/win32/uxguide/winenv-desktop) |
+| `win7/aero/cm*.png` | Windows 7 | 100 % | menús | guía de Microsoft; varias |  | [ver](https://learn.microsoft.com/windows/win32/uxguide/cmd-menus) |
+| `winxp/luna/firstrun-x-2-1.png` | Windows XP Professional | 100 % | barra,inicio | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/desktop/firstrun/winxppro-2-1.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
+| `winxp/luna/xpmenu.jpg` | Windows XP | 100 % | inicio | JPEG; solo para mirar | [ver](https://cdn.mos.cms.futurecdn.net/FpCzCLiqjLiuyafcWoKQdT.jpg) | [ver](https://www.windowscentral.com/software-apps/windows-11/how-the-windows-start-menu-has-evolved-in-the-last-50-years-of-microsoft) |
 | `winxp/luna/desktop_full.png` | Windows XP Professional | 100 % | escritorio | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/desktop/full/winxppro.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
 | `winxp/luna/appearance-1-1.png` | Windows XP Professional | 100 % | diálogo | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/settings/appearance/winxppro-1-1.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |
 | `winxp/luna/keyboard-1-1.png` | Windows XP Professional | 100 % | diálogo | PNG sin pérdida | [ver](https://guidebookgallery.org/pics/gui/settings/keyboard/winxppro-1-1.png) | [ver](https://guidebookgallery.org/screenshots/winxppro/) |

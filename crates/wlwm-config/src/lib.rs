@@ -87,6 +87,14 @@ pub struct Appearance {
     pub accent: String,
     /// Deja ver lo que hay detrás de la barra y los paneles.
     pub transparency: bool,
+    /// Con la transparencia, muestra borroso lo que hay detrás.
+    pub blur: bool,
+    /// Falso: pide a los programas que no usen animaciones. Las de wlwm no existen.
+    pub animations: bool,
+    /// Carpeta de un tema de íconos instalado. Vacío: el que pide la skin.
+    pub icon_theme: String,
+    /// Carpeta de un tema de GTK instalado. Vacío: el que pide la skin.
+    pub gtk_theme: String,
 }
 
 impl Default for Appearance {
@@ -97,6 +105,10 @@ impl Default for Appearance {
             gtk: None,
             accent: String::new(),
             transparency: false,
+            blur: false,
+            animations: true,
+            icon_theme: String::new(),
+            gtk_theme: String::new(),
         }
     }
 }
