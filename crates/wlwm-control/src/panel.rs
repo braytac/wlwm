@@ -336,28 +336,37 @@ impl Panel {
             }
             y += HEADER;
             if open {
-                let height = 17.0 + 20.0 * links.len() as f32;
+                let links: Vec<_> = links
+                    .into_iter()
+                    .map(|link| {
+                        let (names, own, text): (&[&str], _, _) = match link {
+                            Link::Switch => {
+                                let name = if self.classic {
+                                    "panel.to_category"
+                                } else {
+                                    "panel.to_classic"
+                                };
+                                (&[], Some(ICON), name)
+                            }
+                            Link::Store => (&["system-software-install"], None, "panel.store"),
+                            Link::Home => (&["user-home", "folder"], None, "panel.home"),
+                            Link::Applet(applet) => (applet.icons(), None, applet.text()),
+                        };
+                        let icon = ui.icons.find(names, own, 16, ui.scale);
+                        let text = cx.t(text);
+                        let height = ui.link_height(BOX - 16.0, icon.is_some(), text);
+                        (icon, text, height)
+                    })
+                    .collect();
+                let height = 17.0 + links.iter().map(|(_, _, height)| height + 4.0).sum::<f32>();
                 ui.fill(Rect::new(x, y, BOX, height), color::WHITE);
                 let paper = if main { color::BOX } else { color::BOX_SECOND };
                 ui.fill(Rect::new(x + 1.0, y, BOX - 2.0, height - 1.0), paper);
-                for (row, link) in links.into_iter().enumerate() {
-                    let (names, own, text): (&[&str], _, _) = match link {
-                        Link::Switch => {
-                            let name = if self.classic {
-                                "panel.to_category"
-                            } else {
-                                "panel.to_classic"
-                            };
-                            (&[], Some(ICON), name)
-                        }
-                        Link::Store => (&["system-software-install"], None, "panel.store"),
-                        Link::Home => (&["user-home", "folder"], None, "panel.home"),
-                        Link::Applet(applet) => (applet.icons(), None, applet.text()),
-                    };
-                    let icon = ui.icons.find(names, own, 16, ui.scale);
+                let mut top = y + 10.0;
+                for (row, (icon, text, height)) in links.into_iter().enumerate() {
                     let id = Id(if main { "switch" } else { "also" }, row as u32);
-                    let top = y + 10.0 + 20.0 * row as f32;
-                    ui.link(id, x + 12.0, top, BOX - 16.0, icon, cx.t(text));
+                    ui.link(id, x + 12.0, top, BOX - 16.0, icon, text);
+                    top += height + 4.0;
                 }
                 y += height;
             }

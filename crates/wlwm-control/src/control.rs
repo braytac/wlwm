@@ -455,8 +455,19 @@ impl<'a> Ui<'a> {
         self.add(id, Rect::new(x, y, width, 21.0), kind);
     }
 
+    /// Alto de un enlace que tiene `width` de lugar: si no entra en un renglón, ocupa dos.
+    pub fn link_height(&mut self, width: f32, icon: bool, text: &str) -> f32 {
+        let left = if icon { 24.0 } else { 0.0 };
+        if left + self.text_width(text, false) + 2.0 > width {
+            30.0
+        } else {
+            16.0
+        }
+    }
+
     /// Enlace del ancho de su texto.
     pub fn link(&mut self, id: impl Into<Id>, x: f32, y: f32, width: f32, icon: Option<Image>, text: &str) {
+        let height = self.link_height(width, icon.is_some(), text);
         let left = if icon.is_some() { 24.0 } else { 0.0 };
         let width = (left + self.text_width(text, false) + 2.0).min(width);
         let kind = Kind::Link {
@@ -464,7 +475,7 @@ impl<'a> Ui<'a> {
             text: text.into(),
             color: color::LINK,
         };
-        self.add(id, Rect::new(x, y, width, 16.0), kind);
+        self.add(id, Rect::new(x, y, width, height), kind);
     }
 
     pub fn menu(&mut self, id: impl Into<Id>, rect: Rect, face: Face, items: Vec<MenuItem>) {
@@ -706,9 +717,10 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
             let ink = if over { color::LINK_HOVER } else { *color };
             parts.push(place(
                 Rect::new(left, 0.0, width - left, height),
-                Node::label(label(text, ink)),
+                Node::label(label(text, ink).lines(2)),
             ));
-            if over {
+            // El subrayado es de un renglón: con dos, alcanza con el color.
+            if over && height < 20.0 {
                 let line = ui.text_width(text, false).min(width - left);
                 parts.push(fill(Rect::new(left, height - 2.0, line, 1.0), ink));
             }
