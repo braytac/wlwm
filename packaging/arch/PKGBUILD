@@ -12,12 +12,14 @@ pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
 arch=(x86_64 aarch64)
 url='https://github.com/braytac/wlwm'
 license=(GPL-3.0-or-later)
-depends=(curl dbus gcc-libs git glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs)
+depends=(
+    curl dbus gcc-libs git glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs
+    # La apariencia: tema de GTK, íconos de respaldo, letra, y lo que lleva los cambios a los programas.
+    adwaita-icon-theme adwaita-icon-theme-legacy dconf glib2 gnome-themes-extra gsettings-desktop-schemas inter-font
+)
 makedepends=(cargo pkgconf)
 optdepends=(
-    'adwaita-icon-theme-legacy: icons of the control panel without the downloaded themes'
     'foot: default terminal'
-    'inter-font: font of the interface'
     'mate-polkit: ask for the password when a change needs permission'
     'networkmanager: network panel'
     'pipewire-pulse: volume panel'

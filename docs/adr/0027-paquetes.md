@@ -9,6 +9,8 @@
 - Las reglas de PAM cambian según la distribución; el resto es igual.
 - Red, sonido, portales, agente de polkit y terminal son recomendados, no obligatorios: sin ellos
   el indicador no aparece, y wlwm arranca igual.
+- Lo que hace a la apariencia es obligatorio: Adwaita (GTK e íconos), la letra Inter, GSettings, y `curl` y `git`
+  para las descargas. Sin eso wlwm arranca, pero se ve mal.
 
 **Consecuencias.** El `.deb` pide las bibliotecas de la versión en que se armó: hecho en Ubuntu 24.04,
 sirve ahí y en posteriores.
