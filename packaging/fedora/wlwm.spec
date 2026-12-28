@@ -17,6 +17,7 @@ Requires:       libglvnd-gles
 Requires:       pam
 Recommends:     adwaita-icon-theme-legacy
 Recommends:     foot
+Recommends:     git
 Recommends:     mate-polkit
 Recommends:     mesa-dri-drivers
 Recommends:     NetworkManager
@@ -29,7 +30,6 @@ Recommends:     xdg-user-dirs
 Suggests:       accountsservice
 Suggests:       bluez
 Suggests:       curl
-Suggests:       git
 Suggests:       greetd
 Suggests:       pcmanfm
 Suggests:       sassc

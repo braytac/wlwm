@@ -500,6 +500,14 @@ impl App {
             Response::Skins(skins) => data.skins = Found::Ready(skins),
             Response::Themes(themes) => data.themes = Found::Ready(themes),
             Response::Samples(names, images) => data.samples = Some((names, images)),
+            Response::Fetched(id, result) => {
+                data.fetching.retain(|other| *other != id);
+                if let Err(reason) = result {
+                    let name = data.skin_name(&id).to_owned();
+                    let text = self.texts.with("look.not_fetched", &name) + " " + &reason;
+                    self.open_message(text, None);
+                }
+            }
             Response::Programs(programs) => data.programs = Found::Ready(programs),
             Response::Wallpapers(paths) => data.wallpapers = Found::Ready(paths),
             Response::Layouts(layouts) => data.layouts = Found::Ready(layouts),
@@ -608,7 +616,15 @@ impl App {
             Action::Show(view) => self.open(view, Some(id)),
             Action::Answer(answer) => self.answer(id, &answer),
             Action::Configure(config) => self.configure(*config),
-            Action::Ask(request) => self.worker.ask(request),
+            Action::Ask(request) => {
+                if let worker::Request::FetchIcons(id, _) = &request {
+                    if self.data.fetching.contains(id) {
+                        return;
+                    }
+                    self.data.fetching.push(id.clone());
+                }
+                self.worker.ask(request);
+            }
             Action::Service(request) => {
                 self.unfinished += usize::from(request.is_change());
                 self.services.ask(request);

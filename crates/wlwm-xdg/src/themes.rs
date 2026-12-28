@@ -117,9 +117,27 @@ pub fn gtk<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
     })
 }
 
-/// Primer tema de íconos de `names` instalado.
+/// Primer tema de íconos de `names` instalado. Uno oculto, que solo completa a otro, no cuenta si
+/// ese otro falta.
 pub fn icons<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
-    first_icons(dirs, names, |theme| theme.join("index.theme").is_file())
+    let index = |name: &str| {
+        places(dirs, ".icons", "icons", name)
+            .map(|theme| theme.join("index.theme"))
+            .find(|index| index.is_file())
+    };
+    names.iter().map(String::as_str).find(|name| {
+        let Some(path) = index(name) else {
+            return false;
+        };
+        let text = read_text(&path, MAX_BYTES).unwrap_or_default();
+        let parsed = Ini::parse(&text).ok();
+        let main = parsed.as_ref().and_then(|parsed| parsed.group("Icon Theme"));
+        let Some(main) = main.filter(|main| main.get("Hidden").is_some_and(|value| value == "true")) else {
+            return true;
+        };
+        let completed = main.get("Inherits").and_then(|names| names.split(',').next());
+        completed.is_none_or(|name| index(name.trim()).is_some())
+    })
 }
 
 /// Primer tema de íconos de `names` instalado que se puede elegir: saltea los que solo completan a otro.
@@ -187,6 +205,15 @@ mod tests {
         assert_eq!(icons(&dirs, &wanted), Some("Figuras"));
         assert_eq!(cursor(&dirs, &wanted), Some("Flechas"));
         assert_eq!(cursor(&dirs, &names(&["Figuras"])), None);
+
+        // Uno oculto espera al que completa.
+        write("data/icons/extra/index.theme");
+        let index = "[Icon Theme]\nHidden=true\nInherits=Completo,hicolor\n";
+        fs::write(home.path().join("data/icons/extra/index.theme"), index).unwrap();
+        let wanted = names(&["extra", "Figuras"]);
+        assert_eq!(icons(&dirs, &wanted), Some("Figuras"));
+        write("data/icons/Completo/index.theme");
+        assert_eq!(icons(&dirs, &wanted), Some("extra"));
     }
 
     #[test]

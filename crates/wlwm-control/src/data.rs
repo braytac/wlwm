@@ -213,6 +213,8 @@ pub struct Data {
     pub themes: Found<Themes>,
     /// Íconos de muestra: de qué temas, y los que se encontraron.
     pub samples: Option<(Vec<String>, Vec<Option<Image>>)>,
+    /// Skins de las que se está descargando el tema de íconos.
+    pub fetching: Vec<String>,
     pub programs: Found<Programs>,
     pub wallpapers: Found<Vec<PathBuf>>,
     pub layouts: Found<Vec<Layout>>,
@@ -224,6 +226,15 @@ pub struct Data {
     pub folder: Found<Folder>,
     /// Última vista previa de una imagen: cuál es y cómo quedó.
     pub preview: Option<(Preview, Option<Image>)>,
+}
+
+impl Data {
+    /// El nombre de una skin, o su id si no se leyó.
+    pub fn skin_name<'a>(&'a self, id: &'a str) -> &'a str {
+        let skins = self.skins.ready().map_or(&[][..], Vec::as_slice);
+        let found = skins.iter().find(|(installed, _)| installed.id == id);
+        found.map_or(id, |(installed, _)| &installed.name)
+    }
 }
 
 /// Temas instalados.

@@ -14,7 +14,7 @@ panel = 0.92
 
 [themes.light]                          # Adwaita si no hay ninguno instalado
 gtk = ["Windows-7", "Win7", "Windows-10", "Adwaita"]
-icons = ["wlwm-win10", "Windows-7", "Win7", "Windows-10-Icons", "Adwaita", "gnome"]
+icons = ["Windows-7", "Win7", "wlwm-win10", "Windows-10-Icons", "Adwaita", "gnome"]
 cursor = ["Windows-7", "Windows-10-Icons", "Adwaita"]
 
 [radius]

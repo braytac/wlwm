@@ -29,6 +29,10 @@ pub struct Appearance {
     custom: String,
     /// Temas de los que se pidieron íconos de muestra.
     asked: Vec<String>,
+    /// Se eligió una apariencia, aunque sea la que ya estaba: al aplicar se buscan sus íconos.
+    picked: bool,
+    /// Cuántos temas de íconos se estaban descargando.
+    fetching: usize,
 }
 
 impl Appearance {
@@ -41,6 +45,8 @@ impl Appearance {
             custom: settings.accent.clone(),
             draft: Draft::new(settings),
             asked: Vec::new(),
+            picked: false,
+            fetching: cx.data.fetching.len(),
         }
     }
 
@@ -335,7 +341,14 @@ impl Pages for Appearance {
                 ..List::default()
             };
             ui.list("skins", Rect::new(15.0, 214.0, 354.0, 74.0), list);
-            ui.paragraph(15.0, 294.0, 354.0, 2, cx.t("look.skins_note"));
+            let fetching = &cx.data.fetching;
+            if fetching.is_empty() {
+                ui.paragraph(15.0, 294.0, 354.0, 2, cx.t("look.skins_note"));
+            } else {
+                let names: Vec<&str> = fetching.iter().map(|id| cx.data.skin_name(id)).collect();
+                let text = cx.texts.with("look.fetching", &names.join(", "));
+                ui.paragraph(15.0, 294.0, 354.0, 2, &text);
+            }
             let gtk = settings.gtk != Some(false);
             ui.check("gtk", 15.0, 330.0, cx.t("look.gtk"), gtk);
             return;
@@ -411,9 +424,20 @@ impl Pages for Appearance {
                 let skins = cx.data.skins.ready();
                 if let Some((installed, _)) = skins.and_then(|skins| skins.get(row)) {
                     settings.skin.clone_from(&installed.id);
+                    self.picked = true;
+                    // Cada apariencia trae sus íconos. Los elegidos a mano solo vuelven con la que estaba.
+                    let saved = &cx.config.appearance;
+                    let theme = if installed.id == saved.skin {
+                        saved.icon_theme.as_str()
+                    } else {
+                        ""
+                    };
+                    if settings.icon_theme == theme {
+                        self.ask_samples(cx);
+                        return;
+                    }
+                    settings.icon_theme = theme.to_owned();
                 }
-                self.ask_samples(cx);
-                return;
             }
             ("icon_themes", Value::Pick(row)) => {
                 let theme = row
@@ -482,24 +506,104 @@ impl Pages for Appearance {
     }
 
     fn is_dirty(&self, _: &Cx) -> bool {
-        self.draft.is_dirty()
+        self.draft.is_dirty() || self.picked
     }
 
     fn apply(&mut self, cx: &mut Cx) {
         let settings = self.draft.value.clone();
+        let picked = std::mem::take(&mut self.picked);
+        let changed = settings.icon_theme != cx.config.appearance.icon_theme;
+        if (picked || changed) && settings.icon_theme.is_empty() {
+            let look = Look::from(&settings);
+            cx.act(Action::Ask(Request::FetchIcons(settings.skin.clone(), look)));
+        }
         cx.configure(|config| config.appearance = settings);
     }
 
     fn changed(&mut self, cx: &mut Cx) {
         self.draft.sync(&cx.config.appearance);
+        let fetching = cx.data.fetching.len();
+        if fetching < self.fetching {
+            // Puede haber un tema más: cambia la lista, y de dónde sale la muestra.
+            cx.act(Action::Ask(Request::Themes));
+            self.asked.clear();
+        }
+        self.fetching = fetching;
         self.ask_samples(cx);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use smithay_client_toolkit::seat::keyboard::Keysym;
+    use wlwm_theme::Installed;
+
     use super::*;
-    use crate::{data::Data, i18n::Texts, stage::Stage};
+    use crate::{
+        data::{Data, Found},
+        i18n::Texts,
+        stage::Stage,
+    };
+
+    /// El cuadro con dos apariencias. La primera es la que está puesta.
+    fn stage() -> Stage {
+        let skins = ["win10", "winxp"].map(|id| {
+            let (id, name) = (id.to_owned(), id.to_owned());
+            (Installed { id, name }, Skin::builtin(Look::default()))
+        });
+        let data = Data {
+            skins: Found::Ready(skins.to_vec()),
+            ..Data::default()
+        };
+        Stage::applet(Applet::Appearance, data, Texts::new(false))
+    }
+
+    /// Skins de las que se pidieron los íconos desde la última vez.
+    fn fetched(stage: &mut Stage) -> Vec<String> {
+        let actions = std::mem::take(&mut stage.actions);
+        let asked = actions.into_iter().filter_map(|action| match action {
+            Action::Ask(Request::FetchIcons(id, _)) => Some(id),
+            _ => None,
+        });
+        asked.collect()
+    }
+
+    #[test]
+    fn applying_a_look_asks_for_its_icons() {
+        let mut stage = stage();
+        assert!(!stage.is_enabled("apply"));
+        // Elegir no descarga nada todavía.
+        stage.tab_to("skins");
+        stage.key(Keysym::End);
+        assert!(fetched(&mut stage).is_empty());
+        stage.click_on("apply");
+        assert_eq!(fetched(&mut stage), ["winxp"]);
+        assert_eq!(stage.config.appearance.skin, "winxp");
+        assert!(!stage.is_enabled("apply"));
+        // La que ya está, por si la primera vez no se pudo.
+        stage.tab_to("skins");
+        stage.key(Keysym::End);
+        stage.click_on("apply");
+        assert_eq!(fetched(&mut stage), ["winxp"]);
+    }
+
+    #[test]
+    fn a_new_look_drops_the_chosen_icon_theme() {
+        let mut stage = stage();
+        stage.config.appearance.icon_theme = "Mio".to_owned();
+        stage.tab_to("skins");
+        // Recorrer la lista y volver no lo pierde.
+        stage.key(Keysym::End);
+        stage.key(Keysym::Home);
+        stage.click_on("apply");
+        assert_eq!(stage.config.appearance.icon_theme, "Mio");
+        assert!(fetched(&mut stage).is_empty());
+        stage.tab_to("skins");
+        stage.key(Keysym::End);
+        stage.click_on("apply");
+        assert_eq!(stage.config.appearance.icon_theme, "");
+        assert_eq!(fetched(&mut stage), ["winxp"]);
+    }
 
     #[test]
     fn opening_a_theme_tab_looks_for_new_ones() {

@@ -3282,6 +3282,7 @@ dependencies = [
  "jiff",
  "serde",
  "smithay-client-toolkit",
+ "tempfile",
  "toml",
  "tracing",
  "tracing-subscriber",

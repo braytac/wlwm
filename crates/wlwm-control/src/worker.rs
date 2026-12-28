@@ -3,8 +3,11 @@
 use std::{
     collections::HashMap,
     ffi::OsString,
-    fs, io,
+    fs::{self, File},
+    io,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::mpsc,
     thread,
 };
@@ -80,6 +83,8 @@ pub enum Request {
     Themes,
     /// Íconos de muestra de estos temas, en orden de preferencia.
     Samples(Vec<String>),
+    /// Descarga el tema de íconos de una skin, con este aspecto, si no está instalado.
+    FetchIcons(String, Look),
     Programs,
     Wallpapers,
     Layouts,
@@ -107,6 +112,8 @@ pub enum Response {
     Skins(Vec<(Installed, Skin)>),
     Themes(Themes),
     Samples(Vec<String>, Vec<Option<Image>>),
+    /// Terminó la descarga de los íconos de una skin, o por qué no se pudo.
+    Fetched(String, Result<(), String>),
     Programs(Programs),
     Wallpapers(Vec<PathBuf>),
     Layouts(Vec<Layout>),
@@ -146,6 +153,7 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
             types: None,
             startup: Vec::new(),
             previews,
+            responses: responses.clone(),
             dirs,
         };
         while let Ok(request) = receiver.recv() {
@@ -276,15 +284,49 @@ struct Reader {
     types: Option<Types>,
     startup: Vec<autostart::Item>,
     previews: mpsc::Sender<Preview>,
+    /// Para lo que contesta más tarde.
+    responses: Sender<Response>,
 }
 
-/// Lo que el panel recuerda de una vez a otra.
-fn memory(dirs: &Dirs) -> PathBuf {
+fn state_folder(dirs: &Dirs) -> PathBuf {
     let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
     state
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| dirs.home.join(".local/state"))
-        .join("wlwm/control.toml")
+        .join("wlwm")
+}
+
+/// Lo que el panel recuerda de una vez a otra.
+fn memory(dirs: &Dirs) -> PathBuf {
+    state_folder(dirs).join("control.toml")
+}
+
+/// Descarga el primero de `themes` que `program` conozca, si falta. En el error va su motivo.
+///
+/// Sigue aunque se cierre el panel: tiene su propio grupo de procesos, y escribe en un archivo y no
+/// en una tubería que se cortaría.
+fn fetch_icons(program: &str, themes: &[String], log: &Path) -> Result<(), String> {
+    let run = || {
+        if let Some(folder) = log.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let output = File::create(log)?;
+        Command::new(program)
+            .arg("--icons")
+            .args(themes)
+            .stdin(Stdio::null())
+            .stdout(output.try_clone()?)
+            .stderr(output)
+            .process_group(0)
+            .status()
+    };
+    let status = run().map_err(|error: io::Error| format!("{program}: {error}"))?;
+    if status.success() {
+        return Ok(());
+    }
+    let text = fs::read_to_string(log).unwrap_or_default();
+    let last = text.lines().rfind(|line| !line.trim().is_empty());
+    Err(last.map_or_else(|| format!("{program}: {status}"), str::to_owned))
 }
 
 /// Si la última vista fue la clásica.
@@ -332,6 +374,21 @@ impl Reader {
                     image::load(&path, 2 * SAMPLE, 2 * SAMPLE, image::Fit::Contain).ok()
                 });
                 return Some(Response::Samples(names, samples.to_vec()));
+            }
+            Request::FetchIcons(id, look) => {
+                let skin = match Skin::load(&id, look, &wlwm_theme::folders()) {
+                    Ok(skin) => skin,
+                    Err(error) => return Some(Response::Fetched(id, Err(error.to_string()))),
+                };
+                let log = state_folder(&self.dirs).join(format!("themes-{id}.log"));
+                let responses = self.responses.clone();
+                // Aparte: puede tardar minutos, y se pueden descargar varios a la vez.
+                thread::spawn(move || {
+                    let result = fetch_icons("wlwm-themes", &skin.themes.icons, &log)
+                        .inspect_err(|error| warn!(id, error, "no se descargaron los íconos"));
+                    // Solo falla si el panel se cerró.
+                    let _ = responses.send(Response::Fetched(id, result));
+                });
             }
             Request::Finish => return Some(Response::Finished),
             Request::Programs => return Some(Response::Programs(self.programs())),
@@ -764,6 +821,8 @@ fn pci_name(names: &str, vendor: &str, device: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     #[test]
@@ -788,6 +847,33 @@ mod tests {
                 ("es", "", "Spanish"),
                 ("es", "dvorak", "Spanish (Dvorak)")
             ]
+        );
+    }
+
+    #[test]
+    fn a_failed_download_tells_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("wlwm/themes.log");
+        let script = dir.path().join("fetch");
+        let run = |body: &str| {
+            fs::write(&script, body).unwrap();
+            // Con `sh` adelante, `--icons` sería una opción suya.
+            let wrapper = format!("#!/bin/sh\n. {}\n", script.display());
+            let program = dir.path().join("wlwm-themes");
+            if !program.exists() {
+                fs::write(&program, wrapper).unwrap();
+                fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            fetch_icons(program.to_str().unwrap(), &["Uno".into(), "Dos".into()], &log)
+        };
+        assert_eq!(run("[ \"$*\" = '--icons Uno Dos' ]"), Ok(()));
+        let failed = run("echo Descargando; echo 'Falta git.' >&2; echo; exit 1");
+        assert_eq!(failed, Err("Falta git.".to_owned()));
+        assert!(run("exit 3").unwrap_err().contains('3'));
+        assert!(
+            fetch_icons("/no/existe", &[], &log)
+                .unwrap_err()
+                .starts_with("/no/existe: ")
         );
     }
 

@@ -23,4 +23,12 @@ toman del sistema: no se incluyen ni se redistribuyen
 ## Lo que baja `wlwm-themes`
 
 No viene en el repositorio ni en los paquetes. Las revisiones exactas están en
-[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en el [ADR 0026](docs/adr/0026-descarga-de-temas.md).
+[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en el [ADR 0026](docs/adr/0026-descarga-de-temas.md) y el
+[ADR 0036](docs/adr/0036-iconos-de-cada-apariencia.md). Los íconos:
+
+| Tema | Origen | Licencia que declara |
+|---|---|---|
+| `Windows-10-Icons` | [kali-undercover](https://gitlab.com/kalilinux/packages/kali-undercover), de los íconos de B00merang | GPL-3.0 o posterior, según Kali |
+| `Win11`, `Win11-dark` | [Win11-icon-theme](https://github.com/yeyushengfan258/Win11-icon-theme) | GPL-3.0 |
+| `Windows-7` | [B00merang-Artwork/Windows-7](https://github.com/B00merang-Artwork/Windows-7) | ninguna |
+| `Windows-XP` | [B00merang-Artwork/Windows-XP](https://github.com/B00merang-Artwork/Windows-XP) | GPL-2.0 |

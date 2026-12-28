@@ -25,6 +25,7 @@ zbus.workspace = true
 zruntime.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 image.workspace = true
 
 [lints]

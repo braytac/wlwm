@@ -1,16 +1,23 @@
 #!/bin/sh
 # Descarga los temas de otros proyectos que usan las skins de wlwm, solo para este usuario.
 #
-# Cada uno se pide por su revisión exacta: git comprueba que lo que llega sea eso y no otra cosa.
+# Cada uno se pide por su revisión exacta: git comprueba que lo que llega sea eso y no otra cosa. Los de
+# íconos se buscan en dos lugares, por si uno deja de existir.
 set -eu
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 
 GTK_10="https://github.com/B00merang-Project/Windows-10.git 3a4116603b66a9adcb78f3987d7ea6f01de1cbce"
 GTK_10_DARK="https://github.com/B00merang-Project/Windows-10-Dark.git 10e4bd54b8ca14f5efb741c891d19090493ff476"
-ICONS_10="https://gitlab.com/kalilinux/packages/kali-undercover.git 9dbe4a8ba818548c285209f0e3f2202f889e7d16"
+ICONS_10="https://github.com/braytac/kali-undercover.git 9dbe4a8ba818548c285209f0e3f2202f889e7d16
+https://gitlab.com/kalilinux/packages/kali-undercover.git"
 GTK_11="https://github.com/vinceliuice/Fluent-gtk-theme.git 781a4b267faf55935141bdbd86af6a726c24ffaf"
-ICONS_11="https://github.com/yeyushengfan258/Win11-icon-theme.git a5b460a407da143b32f19a503d7fcebb3edf2371"
+ICONS_11="https://github.com/yeyushengfan258/Win11-icon-theme.git a5b460a407da143b32f19a503d7fcebb3edf2371
+https://github.com/braytac/Win11-icon-theme.git"
+ICONS_7="https://github.com/B00merang-Artwork/Windows-7.git b1577ced806262ae0caad89ed183d1d5b0336852
+https://github.com/braytac/Windows-7.git"
+ICONS_XP="https://github.com/B00merang-Artwork/Windows-XP.git 24e95ad2b12c55dd11883ee7066525527d944039
+https://github.com/braytac/Windows-XP.git"
 CURSORS="https://github.com/vinceliuice/Fluent-icon-theme.git c8a244f571ef8fb47812bdc9dbce76546cedce69"
 FONT_URL="https://github.com/microsoft/selawik/releases/download/1.01/Selawik_Release.zip"
 FONT_SHA="3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423"
@@ -21,14 +28,24 @@ es*) say() { printf '%s\n' "$1"; } ;;
 esac
 
 usage() {
-    say "Uso: wlwm-themes win10|win11|all
+    say "Uso: wlwm-themes winxp|win7|win10|win11|all
+     wlwm-themes --icons TEMA...
 
 Descarga en $DATA los temas de ventanas, íconos, cursor y letra que usa cada
-aspecto de wlwm. Son de otros proyectos, con sus propias licencias. Lo que ya está no se toca." \
-        "Usage: wlwm-themes win10|win11|all
+aspecto de wlwm; para winxp y win7, los íconos y la letra. Son de otros proyectos, con sus propias
+licencias. Lo que ya está no se toca.
+
+  --icons TEMA...  solo los íconos: el primero de esos temas que sepa descargar, si no está
+                   instalado. Es lo que usa el Panel de control al cambiar de aspecto" \
+        "Usage: wlwm-themes winxp|win7|win10|win11|all
+       wlwm-themes --icons THEME...
 
 Downloads to $DATA the window, icon, cursor and font themes used by each wlwm
-look. They come from other projects, under their own licenses. Existing ones are kept."
+look; for winxp and win7, the icons and the font. They come from other projects, under their own
+licenses. Existing ones are kept.
+
+  --icons THEME...  only the icons: the first of those themes it knows how to download, unless
+                    it is installed. This is what Control Panel uses when the look changes"
 }
 
 fail() {
@@ -42,23 +59,46 @@ need() {
     done
 }
 
-# fetch "DIRECCIÓN REVISIÓN" CARPETA
+# fetch "DIRECCIÓN REVISIÓN [OTRA DIRECCIÓN]" CARPETA
 fetch() {
-    url="${1% *}"
-    revision="${1#* }"
-    say "Descargando $url…" "Downloading $url…"
-    git init -q "$2"
-    GIT_TERMINAL_PROMPT=0 git -C "$2" fetch -q --depth 1 "$url" "$revision" &&
-        git -C "$2" checkout -q FETCH_HEAD ||
-        fail "No se pudo descargar $url." "Could not download $url."
+    folder="$2"
+    # Sin comillas: se separa en palabras.
+    # shellcheck disable=SC2086
+    set -- $1
+    first="$1"
+    revision="$2"
+    shift 2
+    git init -q "$folder"
+    for url in "$first" "$@"; do
+        say "Descargando $url…" "Downloading $url…"
+        # GitHub pide una clave cuando un repositorio no existe: que falle en vez de preguntar. Y una
+        # descarga trabada 30 segundos se corta.
+        if GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$folder" -c credential.helper= \
+            -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+            fetch -q --depth 1 "$url" "$revision" &&
+            git -C "$folder" checkout -q FETCH_HEAD; then
+            return
+        fi
+    done
+    fail "No se pudo descargar $url." "Could not download $url."
 }
+
+# Verdadero si ese tema está en alguna carpeta, del usuario o del sistema.
+installed() (
+    [ ! -e "$HOME/.$1/$2" ] || exit 0
+    IFS=:
+    for folder in $DATA ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        [ ! -e "$folder/$1/$2" ] || exit 0
+    done
+    exit 1
+)
 
 # Verdadero si falta alguno de esos temas.
 missing() {
     kind="$1"
     shift
     for name in "$@"; do
-        [ -e "$DATA/$kind/$name" ] || return 0
+        installed "$kind" "$name" || return 0
     done
     say "Ya están: $*" "Already there: $*"
     return 1
@@ -70,9 +110,67 @@ keep() {
     [ -e "$target" ] && return 0
     mkdir -p "$DATA/$1"
     rm -rf "$2/.git"
-    cp -a "$2" "$target.wlwm-tmp"
-    mv "$target.wlwm-tmp" "$target"
+    # Con un punto adelante: mientras se copia no es un tema que se pueda elegir.
+    PARTIAL="$DATA/$1/.$3.wlwm-$$"
+    cp -a "$2" "$PARTIAL"
+    # Otra descarga pudo terminar antes, y `mv` lo pondría adentro.
+    if [ -e "$target" ]; then
+        rm -rf "$PARTIAL"
+    else
+        mv "$PARTIAL" "$target"
+    fi
     say "Listo: $target" "Done: $target"
+}
+
+icons_xp() {
+    if missing icons Windows-XP; then
+        fetch "$ICONS_XP" "$WORK/icons-xp"
+        keep icons "$WORK/icons-xp" Windows-XP
+    fi
+}
+
+icons_7() {
+    if missing icons Windows-7; then
+        fetch "$ICONS_7" "$WORK/icons-7"
+        keep icons "$WORK/icons-7" Windows-7
+    fi
+}
+
+icons_10() {
+    if missing icons Windows-10-Icons; then
+        fetch "$ICONS_10" "$WORK/icons-10"
+        keep icons "$WORK/icons-10/share/icons/Windows-10-Icons" Windows-10-Icons
+    fi
+}
+
+icons_11() {
+    if missing icons Win11 Win11-dark; then
+        fetch "$ICONS_11" "$WORK/icons-11"
+        mkdir "$WORK/icons" "$WORK/bin"
+        # Su instalador se corta sin este programa, que solo acelera la búsqueda de íconos.
+        if ! command -v gtk-update-icon-cache >/dev/null; then
+            ln -s "$(command -v true)" "$WORK/bin/gtk-update-icon-cache"
+        fi
+        (cd "$WORK/icons-11" && PATH="$PATH:$WORK/bin" HOME="$WORK" \
+            bash ./install.sh -d "$WORK/icons" -n Win11 -t default >/dev/null)
+        # El oscuro apunta al claro: van los dos o ninguno.
+        keep icons "$WORK/icons/Win11" Win11
+        keep icons "$WORK/icons/Win11-dark" Win11-dark
+    fi
+}
+
+# El primero que se conozca es el del aspecto; los que siguen lo completan.
+only_icons() {
+    for name in "$@"; do
+        case "$name" in
+        Windows-XP) icons_xp ;;
+        Windows-7) icons_7 ;;
+        Windows-10-Icons) icons_10 ;;
+        Win11 | Win11-dark) icons_11 ;;
+        *) continue ;;
+        esac
+        return
+    done
 }
 
 win10() {
@@ -84,10 +182,7 @@ win10() {
         fetch "$GTK_10_DARK" "$WORK/gtk-10-dark"
         keep themes "$WORK/gtk-10-dark" Windows-10-Dark
     fi
-    if missing icons Windows-10-Icons; then
-        fetch "$ICONS_10" "$WORK/icons-10"
-        keep icons "$WORK/icons-10/share/icons/Windows-10-Icons" Windows-10-Icons
-    fi
+    icons_10
 }
 
 win11() {
@@ -99,22 +194,18 @@ win11() {
         keep themes "$WORK/themes/Fluent-Light" Fluent-Light
         keep themes "$WORK/themes/Fluent-Dark" Fluent-Dark
     fi
-    if missing icons Win11 Win11-dark; then
-        fetch "$ICONS_11" "$WORK/icons-11"
-        mkdir "$WORK/icons"
-        (cd "$WORK/icons-11" && HOME="$WORK" bash ./install.sh -d "$WORK/icons" -n Win11 -t default >/dev/null)
-        # El oscuro apunta al claro: van los dos o ninguno.
-        keep icons "$WORK/icons/Win11" Win11
-        keep icons "$WORK/icons/Win11-dark" Win11-dark
-    fi
+    icons_11
 }
 
-common() {
+cursors() {
     if missing icons Fluent-cursors Fluent-dark-cursors; then
         fetch "$CURSORS" "$WORK/cursors"
         keep icons "$WORK/cursors/cursors/dist" Fluent-cursors
         keep icons "$WORK/cursors/cursors/dist-dark" Fluent-dark-cursors
     fi
+}
+
+font() {
     if missing fonts selawik; then
         need curl unzip sha256sum
         say "Descargando la letra Selawik…" "Downloading the Selawik font…"
@@ -130,7 +221,11 @@ common() {
 }
 
 case "${1:-}" in
-win10 | win11 | all) ;;
+winxp | win7 | win10 | win11 | all) ;;
+--icons) [ $# -gt 1 ] || {
+    usage >&2
+    exit 2
+} ;;
 -h | --help)
     usage
     exit
@@ -141,17 +236,30 @@ win10 | win11 | all) ;;
     ;;
 esac
 need git bash
+PARTIAL=""
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK" "$PARTIAL"' EXIT
 trap 'exit 1' HUP INT TERM
 case "$1" in
+--icons)
+    shift
+    only_icons "$@"
+    exit
+    ;;
+winxp) icons_xp ;;
+win7) icons_7 ;;
 win10) win10 ;;
 win11) win11 ;;
 all)
+    icons_xp
+    icons_7
     win10
     win11
     ;;
 esac
-common
+case "$1" in
+win10 | win11 | all) cursors ;;
+esac
+font
 say "Para usarlos, elegí el aspecto en Panel de control > Apariencia." \
     "To use them, pick the look in Control Panel > Appearance."
