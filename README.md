@@ -20,6 +20,15 @@ packaging/debian/build.sh
 sudo apt install ./target/wlwm_*.deb      # para quitarlo: sudo apt purge wlwm
 ```
 
+**Fedora y derivadas**
+
+```sh
+sudo dnf install cargo gcc rpm-build libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel mesa-libgbm-devel pam-devel systemd-devel
+cargo build --release --workspace
+packaging/fedora/build.sh
+sudo dnf install ./target/wlwm-*.rpm # para quitarlo: sudo dnf remove wlwm
+```
+
 **Arch y derivadas**
 
 ```sh
@@ -99,7 +108,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 ```
 
-Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). `dev-winit` arrastra crates de X11, por eso viene desactivado.
+Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`). Las que comparan imágenes
+necesitan Inter y Noto Sans (paquetes `fonts-inter` y `fonts-noto-core`), y fallan con DejaVu Sans Condensed instalada:
+el ancho de los botones depende de la tipografía. `dev-winit` arrastra crates de X11, por eso viene desactivado.
 
 - [Investigación](docs/research.md)
 - [Arquitectura](docs/architecture.md)
@@ -107,5 +118,8 @@ Las pruebas corren sin pantalla y necesitan `dbus-daemon` (paquete `dbus-daemon`
 - [Skins](docs/skins.md)
 - [Recursos gráficos](ASSETS.md)
 - [Decisiones](docs/adr/)
+
+**Publicar una versión.** Con la versión puesta en `Cargo.toml` y en `packaging/arch/PKGBUILD`, crear la etiqueta
+`vX.Y.Z` en `main`. GitHub compila, arma los `.deb` y `.rpm` para x86_64 y ARM64, los prueba y crea la release.
 
 Licencia GPL-3.0-or-later. Proyecto independiente, sin relación con Microsoft.
