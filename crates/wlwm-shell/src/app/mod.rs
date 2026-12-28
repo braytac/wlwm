@@ -37,7 +37,7 @@ use smithay_client_toolkit::{
     shm::Shm,
 };
 use tracing::{error, info, warn};
-use wlwm_config::{ColorMode, Config, Monitors, Watcher};
+use wlwm_config::{Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
 use wlwm_theme::{Alignment, Look, Mode, Skin};
@@ -184,7 +184,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         Ok(loaded) => loaded,
         Err(error) => {
             bad_skin = Some(error);
-            let skin = Skin::builtin(look(&config));
+            let skin = Skin::builtin(Look::from(&config.appearance));
             let start = start::layout(&skin.start_menu).map_err(anyhow::Error::msg)?;
             (skin, start)
         }
@@ -381,22 +381,14 @@ fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watche
     Some(watcher)
 }
 
-/// Lo elegido en la configuración sobre la skin.
-fn look(config: &Config) -> Look {
-    Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    }
-}
-
 fn load_skin(config: &Config) -> Result<(Skin, Box<dyn StartMenuLayout>), String> {
-    let mut skin = Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
-        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .map_err(|error| error.to_string())?;
+    let mut skin = Skin::load(
+        &config.appearance.skin,
+        Look::from(&config.appearance),
+        &wlwm_theme::folders(),
+    )
+    .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+    .map_err(|error| error.to_string())?;
     skin.taskbar.alignment = match config.taskbar.alignment {
         wlwm_config::Alignment::Skin => skin.taskbar.alignment,
         wlwm_config::Alignment::Left => Alignment::Left,

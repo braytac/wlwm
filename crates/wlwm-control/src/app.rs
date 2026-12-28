@@ -55,10 +55,10 @@ use smithay_client_toolkit::{
     shm::{Shm, ShmHandler},
 };
 use tracing::{error, warn};
-use wlwm_config::{ColorMode, Config, Watcher};
+use wlwm_config::{Config, Watcher};
 use wlwm_ipc::{Event as IpcEvent, OutputSettings, Relay, Request as IpcRequest};
 use wlwm_system::{audio, network};
-use wlwm_theme::{Look, Mode};
+use wlwm_theme::Look;
 use wlwm_ui::{Fonts, Globals, Node, ScaleHandler, Scene, Surface};
 use wlwm_xdg::{dirs::Dirs, launch::How};
 
@@ -308,17 +308,6 @@ fn saved(output: OutputSettings) -> wlwm_config::Output {
     }
 }
 
-pub fn look(config: &Config) -> Look {
-    Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    }
-}
-
 /// Una ventana entera: marco, controles y lo desplegado.
 pub fn compose(
     view: &mut dyn View,
@@ -430,7 +419,10 @@ impl App {
                 data.tray = Found::Waiting;
                 self.tell(&IpcRequest::Relay(Relay::AskTray));
             }
-            Need::Skins => self.worker.ask(worker::Request::Skins(look(&self.config))),
+            Need::Skins => self
+                .worker
+                .ask(worker::Request::Skins(Look::from(&self.config.appearance))),
+            Need::Themes => self.worker.ask(worker::Request::Themes),
             Need::Programs => self.worker.ask(worker::Request::Programs),
             Need::Wallpapers => self.worker.ask(worker::Request::Wallpapers),
             Need::Layouts => self.worker.ask(worker::Request::Layouts),
@@ -474,7 +466,8 @@ impl App {
 
     fn reloaded(&mut self, config: Config) {
         if self.needs.contains(&Need::Skins) {
-            self.worker.ask(worker::Request::Skins(look(&config)));
+            self.worker
+                .ask(worker::Request::Skins(Look::from(&config.appearance)));
         }
         self.saved.clone_from(&config);
         self.config = config;
@@ -500,6 +493,8 @@ impl App {
             }
             Response::Preview(preview, image) => data.preview = Some((preview, image)),
             Response::Skins(skins) => data.skins = Found::Ready(skins),
+            Response::Themes(themes) => data.themes = Found::Ready(themes),
+            Response::Samples(names, images) => data.samples = Some((names, images)),
             Response::Programs(programs) => data.programs = Found::Ready(programs),
             Response::Wallpapers(paths) => data.wallpapers = Found::Ready(paths),
             Response::Layouts(layouts) => data.layouts = Found::Ready(layouts),
@@ -673,8 +668,8 @@ impl App {
             old: Box::new(self.config.clone()),
             new: Box::new(config.clone()),
         });
-        let looks = look(&config);
-        if looks != look(&self.config) && self.needs.contains(&Need::Skins) {
+        let looks = Look::from(&config.appearance);
+        if looks != Look::from(&self.config.appearance) && self.needs.contains(&Need::Skins) {
             self.worker.ask(worker::Request::Skins(looks));
         }
         self.config = config;

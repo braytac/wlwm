@@ -14,6 +14,7 @@ use std::{
 
 use serde::{Deserialize, de::DeserializeOwned};
 use toml::{Table, Value};
+use wlwm_config::{Appearance, ColorMode};
 
 pub use color::Color;
 pub use fill::{Fill, Gradient};
@@ -54,13 +55,31 @@ pub enum Mode {
 }
 
 /// Lo que elige la persona sobre una skin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Look {
     pub mode: Mode,
     /// Reemplaza al color de énfasis de la skin.
     pub accent: Option<Color>,
     /// Aplica la opacidad que declara la skin; si no, todo va sólido.
     pub translucent: bool,
+    /// Temas que van antes que los de la skin. Vacío: solo los de la skin.
+    pub icon_theme: String,
+    pub gtk_theme: String,
+}
+
+impl From<&Appearance> for Look {
+    fn from(settings: &Appearance) -> Self {
+        Self {
+            mode: match settings.mode {
+                ColorMode::Light => Mode::Light,
+                ColorMode::Dark => Mode::Dark,
+            },
+            accent: settings.accent.parse().ok(),
+            translucent: settings.transparency,
+            icon_theme: settings.icon_theme.clone(),
+            gtk_theme: settings.gtk_theme.clone(),
+        }
+    }
 }
 
 impl From<Mode> for Look {
@@ -868,6 +887,15 @@ impl Skin {
         let _version: String = field(&mut table, "version")?;
         if let Some(key) = table.keys().next() {
             return Err(format!("{key}: sección desconocida"));
+        }
+        // Lo que no tenga el tema elegido sale de los de la skin.
+        for (chosen, themes) in [
+            (look.icon_theme, &mut skin.themes.icons),
+            (look.gtk_theme, &mut skin.themes.gtk),
+        ] {
+            if !chosen.is_empty() {
+                themes.insert(0, chosen);
+            }
         }
         if look.translucent {
             let (colors, fills) = (&mut skin.colors, &mut skin.fills);

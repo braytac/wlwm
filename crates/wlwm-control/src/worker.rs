@@ -1,6 +1,7 @@
 //! Todo lo que lee o escribe archivos y abre programas, en un hilo aparte del que dibuja.
 
 use std::{
+    collections::HashMap,
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
@@ -12,7 +13,7 @@ use jiff::{Timestamp, tz};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use tracing::{info, warn};
 use wlwm_config::{Config, Fit};
-use wlwm_theme::{Installed, Look, Skin};
+use wlwm_theme::{Color, Installed, Look, Skin};
 use wlwm_ui::{Image, image};
 use wlwm_xdg::{
     apps::Apps,
@@ -24,11 +25,12 @@ use wlwm_xdg::{
     launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
+    themes,
     typed::{Typed, interpret},
 };
 
 use crate::{
-    data::{Folder, Layout, Machine, Preview, Program, Programs, Role, Startup, Zone},
+    data::{Folder, Layout, Machine, Palette, Preview, Program, Programs, Role, Startup, Themes, Zone},
     icons::Wanted,
 };
 
@@ -63,6 +65,8 @@ const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-ui/assets/wallpaper.svg"
 const SCREENFUL: u32 = 5;
 const MAX_WALLPAPERS: usize = 300;
 const MAX_FILES: usize = 5000;
+/// Tamaño máximo de una hoja de estilos de GTK. Las de los temas grandes pasan de 200 KB.
+const MAX_STYLE: u64 = 4 << 20;
 
 pub enum Request {
     Save {
@@ -73,6 +77,9 @@ pub enum Request {
     Icon(Wanted),
     Preview(Preview),
     Skins(Look),
+    Themes,
+    /// Íconos de muestra de estos temas, en orden de preferencia.
+    Samples(Vec<String>),
     Programs,
     Wallpapers,
     Layouts,
@@ -98,6 +105,8 @@ pub enum Response {
     Icon(Wanted, Option<Image>),
     Preview(Preview, Option<Image>),
     Skins(Vec<(Installed, Skin)>),
+    Themes(Themes),
+    Samples(Vec<String>, Vec<Option<Image>>),
     Programs(Programs),
     Wallpapers(Vec<PathBuf>),
     Layouts(Vec<Layout>),
@@ -179,6 +188,86 @@ fn preview_images(wanted: &mpsc::Receiver<Preview>, responses: &Sender<Response>
     }
 }
 
+/// Los íconos con los que se compara un tema con otro, y su tamaño.
+pub const SAMPLES: [&str; 8] = [
+    "folder",
+    "user-home",
+    "text-x-generic",
+    "image-x-generic",
+    "audio-x-generic",
+    "user-trash",
+    "computer",
+    "preferences-system",
+];
+pub const SAMPLE: u32 = 32;
+
+/// Colores que declara la hoja de estilos de un tema, o la que esa importa.
+fn palette(folder: &Path) -> Option<Palette> {
+    let read = |name: &str| {
+        let path = folder.join(name);
+        let small = fs::metadata(&path).is_ok_and(|data| data.len() <= MAX_STYLE);
+        small.then(|| fs::read_to_string(&path).ok()).flatten()
+    };
+    let main = read("gtk.css")?;
+    let imported = main.lines().find_map(|line| {
+        let name = line.trim().strip_prefix("@import url(")?.split(')').next()?;
+        read(name.trim_matches(['"', '\'']))
+    });
+    parse_palette(&(main + &imported.unwrap_or_default()))
+}
+
+fn parse_palette(style: &str) -> Option<Palette> {
+    let defined: HashMap<&str, &str> = style
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim().strip_prefix("@define-color ")?;
+            let (name, value) = line.split_once(char::is_whitespace)?;
+            Some((name, value.trim().trim_end_matches(';').trim_end()))
+        })
+        .collect();
+    let color = |name: &str| {
+        let mut value = *defined.get(name)?;
+        // Un color puede nombrar a otro, y ese a otro más.
+        for _ in 0..8 {
+            match value.strip_prefix('@') {
+                Some(other) => value = defined.get(other)?,
+                None => break,
+            }
+        }
+        if value.len() != 4 {
+            return value.parse::<Color>().ok();
+        }
+        // `#abc` es `#aabbcc`.
+        let digits = value.strip_prefix('#')?.chars().flat_map(|c| [c, c]);
+        format!("#{}", digits.collect::<String>()).parse().ok()
+    };
+    let background = color("theme_bg_color")?;
+    Some(Palette {
+        background,
+        // Puede estar escrito de otras formas, y tiene que leerse sobre el fondo.
+        text: color("theme_fg_color").unwrap_or_else(|| background.readable()),
+        field: color("theme_base_color")?,
+        selection: color("theme_selected_bg_color")?,
+    })
+}
+
+/// Los que vienen dentro de GTK 3 no tienen un archivo para leer.
+fn builtin_palette(id: &str) -> Option<Palette> {
+    let [background, text, field, selection] = match id {
+        "Adwaita" => ["#f6f5f4", "#2e3436", "#ffffff", "#3584e4"],
+        "Adwaita-dark" => ["#353535", "#eeeeec", "#2d2d2d", "#15539e"],
+        "HighContrast" => ["#ffffff", "#000000", "#ffffff", "#000000"],
+        _ => return None,
+    }
+    .map(|color| color.parse().ok());
+    Some(Palette {
+        background: background?,
+        text: text?,
+        field: field?,
+        selection: selection?,
+    })
+}
+
 struct Reader {
     dirs: Dirs,
     locale: Locale,
@@ -228,12 +317,21 @@ impl Reader {
                 let skins = wlwm_theme::installed(&folders)
                     .into_iter()
                     .filter_map(|installed| {
-                        let skin = Skin::load(&installed.id, look, &folders)
+                        let skin = Skin::load(&installed.id, look.clone(), &folders)
                             .inspect_err(|error| warn!(%error, id = installed.id, "skin inválida"))
                             .ok()?;
                         Some((installed, skin))
                     });
                 return Some(Response::Skins(skins.collect()));
+            }
+            Request::Themes => return Some(Response::Themes(self.themes())),
+            Request::Samples(names) => {
+                let mut icons = Icons::new(&self.dirs, &names);
+                let samples = SAMPLES.map(|name| {
+                    let path = icons.find(name, SAMPLE, 1)?;
+                    image::load(&path, 2 * SAMPLE, 2 * SAMPLE, image::Fit::Contain).ok()
+                });
+                return Some(Response::Samples(names, samples.to_vec()));
             }
             Request::Finish => return Some(Response::Finished),
             Request::Programs => return Some(Response::Programs(self.programs())),
@@ -329,6 +427,23 @@ impl Reader {
                 let own = wanted.own?.as_bytes();
                 image::decode(own, wanted.pixels, wanted.pixels, image::Fit::Contain).ok()
             })
+    }
+
+    fn themes(&self) -> Themes {
+        let gtk = themes::installed_gtk(&self.dirs, &self.locale);
+        Themes {
+            icons: themes::installed_icons(&self.dirs, &self.locale),
+            gtk: gtk
+                .into_iter()
+                .map(|theme| {
+                    let palette = match &theme.folder {
+                        Some(folder) => palette(&folder.join("gtk-3.0")),
+                        None => builtin_palette(&theme.id),
+                    };
+                    (theme, palette)
+                })
+                .collect(),
+        }
     }
 
     fn programs(&mut self) -> Programs {
@@ -698,5 +813,25 @@ mod tests {
         assert_eq!(terminal.terminal, ["/usr/bin/xfce4-terminal", "-x"]);
         let hidden = parse("Exec=foot\nCategories=TerminalEmulator;\nNoDisplay=true\n");
         assert!(hidden.roles.is_empty());
+    }
+
+    #[test]
+    fn colors_of_a_gtk_theme() {
+        let style = "@define-color base #ffffff;\n\
+            @define-color theme_bg_color #ddd;\n\
+            @define-color theme_fg_color rgba(0, 0, 0, 0.87);\n\
+            @define-color theme_base_color @base;\n\
+            @define-color theme_selected_bg_color #1A73E8;\n";
+        let palette = parse_palette(style).unwrap();
+        assert_eq!(palette.background, Color::rgb(0xdd, 0xdd, 0xdd));
+        assert_eq!(palette.text, Color::rgb(0, 0, 0));
+        assert_eq!(palette.field, Color::rgb(255, 255, 255));
+        assert_eq!(palette.selection, Color::rgb(0x1a, 0x73, 0xe8));
+        // Colores que se nombran en círculo.
+        let looped = style.replace("#ffffff", "@theme_base_color");
+        assert_eq!(parse_palette(&looped), None);
+        for id in ["Adwaita", "Adwaita-dark", "HighContrast"] {
+            assert!(builtin_palette(id).is_some(), "{id}");
+        }
     }
 }

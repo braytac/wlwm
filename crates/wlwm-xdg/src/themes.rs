@@ -1,11 +1,113 @@
 //! Qué temas de programas, íconos y cursores están instalados.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
-use crate::dirs::Dirs;
+use crate::{dirs::Dirs, ini::Ini, locale::Locale, read_text};
 
 /// Vienen dentro de GTK 3.
 const BUILTIN_GTK: [&str; 3] = ["Adwaita", "Adwaita-dark", "HighContrast"];
+
+/// Tamaño máximo de un `index.theme`. El de un tema grande pasa de 100 KB.
+const MAX_BYTES: u64 = 1 << 20;
+
+/// Un tema que se puede elegir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Theme {
+    /// Nombre de su carpeta.
+    pub id: String,
+    pub name: String,
+    /// `None` si viene dentro de GTK.
+    pub folder: Option<PathBuf>,
+}
+
+/// Los temas de GTK 3 instalados, por nombre.
+pub fn installed_gtk(dirs: &Dirs, locale: &Locale) -> Vec<Theme> {
+    let mut found = scan(dirs, ".themes", "themes", |folder| {
+        folder
+            .join("gtk-3.0/gtk.css")
+            .is_file()
+            .then(|| theme_name(folder, "X-GNOME-Metatheme", locale).flatten())
+    });
+    for id in BUILTIN_GTK {
+        found.entry(id.to_owned()).or_insert_with(|| Theme {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            folder: None,
+        });
+    }
+    sorted(found)
+}
+
+/// Los temas de íconos instalados, por nombre. Los que solo traen cursores no figuran.
+pub fn installed_icons(dirs: &Dirs, locale: &Locale) -> Vec<Theme> {
+    sorted(scan(dirs, ".icons", "icons", |folder| {
+        theme_name(folder, "Icon Theme", locale)
+    }))
+}
+
+fn sorted(found: BTreeMap<String, Theme>) -> Vec<Theme> {
+    let mut themes: Vec<Theme> = found.into_values().collect();
+    themes.sort_by_key(|theme| theme.name.to_lowercase());
+    themes
+}
+
+/// `usable` da `None` si la carpeta no es un tema, y adentro el nombre que declara. Gana la
+/// primera carpeta que tiene cada tema.
+fn scan(
+    dirs: &Dirs,
+    home: &str,
+    data: &str,
+    usable: impl Fn(&Path) -> Option<Option<String>>,
+) -> BTreeMap<String, Theme> {
+    let mut found = BTreeMap::new();
+    let folders = dirs.data.iter().map(|folder| folder.join(data));
+    for folder in std::iter::once(dirs.home.join(home)).chain(folders) {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        for entry in entries {
+            let Ok(id) = entry.file_name().into_string() else {
+                continue;
+            };
+            if id.starts_with('.') || found.contains_key(&id) {
+                continue;
+            }
+            if let Some(name) = usable(&entry.path()) {
+                let theme = Theme {
+                    name: name.unwrap_or_else(|| id.clone()),
+                    folder: Some(entry.path()),
+                    id: id.clone(),
+                };
+                found.insert(id, theme);
+            }
+        }
+    }
+    found
+}
+
+/// Nombre que declara un `index.theme`. `None` si no se puede elegir: no hay archivo, está
+/// oculto o es de íconos y no dice en qué carpetas los tiene.
+fn theme_name(folder: &Path, group: &str, locale: &Locale) -> Option<Option<String>> {
+    let text = read_text(&folder.join("index.theme"), MAX_BYTES).ok()?;
+    let index = Ini::parse(&text).ok()?;
+    let main = index.group("Icon Theme");
+    if group == "Icon Theme" {
+        let main = main?;
+        let hidden = main.get("Hidden").is_some_and(|value| value == "true");
+        let empty = main
+            .get("Directories")
+            .is_none_or(|value| value.trim().is_empty());
+        // `hicolor` es el respaldo de todos: solo trae los íconos de cada programa.
+        if hidden || empty || folder.ends_with("hicolor") {
+            return None;
+        }
+    }
+    let section = index.group(group).or_else(|| index.group("Desktop Entry"));
+    let name = section.and_then(|section| locale.pick(section, "Name"));
+    Some(name.cloned().filter(|name| !name.trim().is_empty()))
+}
 
 /// Primer tema de GTK 3 de `names` que se puede usar.
 pub fn gtk<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
@@ -17,15 +119,15 @@ pub fn gtk<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
 
 /// Primer tema de íconos de `names` instalado.
 pub fn icons<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
-    installed_icons(dirs, names, |theme| theme.join("index.theme").is_file())
+    first_icons(dirs, names, |theme| theme.join("index.theme").is_file())
 }
 
 /// Primer tema de cursores de `names` instalado.
 pub fn cursor<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
-    installed_icons(dirs, names, |theme| theme.join("cursors").is_dir())
+    first_icons(dirs, names, |theme| theme.join("cursors").is_dir())
 }
 
-fn installed_icons<'a>(dirs: &Dirs, names: &'a [String], usable: fn(&Path) -> bool) -> Option<&'a str> {
+fn first_icons<'a>(dirs: &Dirs, names: &'a [String], usable: fn(&Path) -> bool) -> Option<&'a str> {
     let mut names = names.iter().map(String::as_str);
     names.find(|name| places(dirs, ".icons", "icons", name).any(|theme| usable(&theme)))
 }
@@ -78,5 +180,53 @@ mod tests {
         assert_eq!(icons(&dirs, &wanted), Some("Figuras"));
         assert_eq!(cursor(&dirs, &wanted), Some("Flechas"));
         assert_eq!(cursor(&dirs, &names(&["Figuras"])), None);
+    }
+
+    #[test]
+    fn only_themes_that_can_be_chosen_are_listed() {
+        let home = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            home: home.path().to_owned(),
+            config: home.path().join("config"),
+            data: vec![home.path().join("data")],
+            config_system: Vec::new(),
+        };
+        let write = |path: &str, text: &str| {
+            let path = home.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let icons = "[Icon Theme]\nName=Uno\nName[es]=Primero\nDirectories=16x16\n";
+        write(".icons/uno/index.theme", icons);
+        write("data/icons/uno/index.theme", &icons.replace("Primero", "Tapado"));
+        write("data/icons/dos/index.theme", "[Icon Theme]\nDirectories=16x16\n");
+        write("data/icons/flechas/index.theme", "[Icon Theme]\nName=Flechas\n");
+        write(
+            "data/icons/oculto/index.theme",
+            &(icons.to_owned() + "Hidden=true\n"),
+        );
+        write("data/icons/hicolor/index.theme", icons);
+        write("data/icons/roto/index.theme", "no es un tema");
+        write("data/themes/Nuevo/gtk-3.0/gtk.css", "");
+        write("data/themes/Viejo/gtk-2.0/gtkrc", "");
+        write("data/themes/Adwaita/index.theme", "");
+
+        let names = |themes: Vec<Theme>| -> Vec<(String, String)> {
+            themes.into_iter().map(|theme| (theme.id, theme.name)).collect()
+        };
+        let pair = |id: &str, name: &str| (id.to_owned(), name.to_owned());
+        let locale = Locale::new("es_AR.UTF-8");
+        assert_eq!(
+            names(installed_icons(&dirs, &locale)),
+            [pair("dos", "dos"), pair("uno", "Primero")]
+        );
+        assert_eq!(
+            names(installed_gtk(&dirs, &locale)),
+            BUILTIN_GTK
+                .into_iter()
+                .chain(["Nuevo"])
+                .map(|id| pair(id, id))
+                .collect::<Vec<_>>()
+        );
     }
 }

@@ -1,17 +1,18 @@
 //! Skin, claro u oscuro, color de énfasis y transparencia.
 
 use wlwm_config::{Appearance as Settings, ColorMode};
-use wlwm_theme::{Alignment, Color, Look, Mode, Skin};
-use wlwm_ui::{Node, Rect, Style};
+use wlwm_theme::{Alignment, Color, Fill, Look, Mode, Skin};
+use wlwm_ui::{Align, Label, Node, Rect, Style};
+use wlwm_xdg::themes::Theme;
 
 use crate::{
     applets::Applet,
     art::color,
     control::{Element, Id, Kind, List, Row, Ui, Value, fill, place},
-    data::{Need, Preview},
+    data::{Need, Palette, Preview},
     dialogs::{Pages, monitor},
     view::{Action, Cx, Draft},
-    worker::Request,
+    worker::{Request, SAMPLE},
 };
 
 /// Colores de énfasis que se ofrecen, además del de la skin. Mezcla de tonos propia.
@@ -26,49 +27,133 @@ pub struct Appearance {
     draft: Draft<Settings>,
     /// Lo que se escribe como color.
     custom: String,
-}
-
-fn look(settings: &Settings) -> Look {
-    Look {
-        mode: match settings.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: settings.accent.parse().ok(),
-        translucent: settings.transparency,
-    }
+    /// Temas de los que se pidieron íconos de muestra.
+    asked: Vec<String>,
 }
 
 impl Appearance {
     pub fn new(cx: &mut Cx) -> Self {
         let settings = cx.config.appearance.clone();
-        cx.act(Action::Ask(Request::Skins(look(&settings))));
+        cx.act(Action::Ask(Request::Skins(Look::from(&settings))));
         ask_wallpaper(cx);
         Self {
             custom: settings.accent.clone(),
             draft: Draft::new(settings),
+            asked: Vec::new(),
         }
     }
 
-    fn preview(&self, cx: &Cx) -> Element {
-        let skins = cx.data.skins.ready().map_or(&[][..], Vec::as_slice);
-        let chosen = skins
+    fn skin<'a>(&self, cx: &'a Cx) -> Option<&'a Skin> {
+        let skins = cx.data.skins.ready()?;
+        let mut skins = skins.iter();
+        let (_, skin) = skins.find(|(installed, _)| installed.id == self.draft.value.skin)?;
+        Some(skin)
+    }
+
+    /// Pide los íconos de muestra si cambió de qué temas salen.
+    fn ask_samples(&mut self, cx: &mut Cx) {
+        let Some(skin) = self.skin(cx) else { return };
+        if self.asked != skin.themes.icons {
+            self.asked.clone_from(&skin.themes.icons);
+            cx.act(Action::Ask(Request::Samples(self.asked.clone())));
+        }
+    }
+
+    /// Lista de temas. La primera fila deja elegir a la skin.
+    fn themes(&self, ui: &mut Ui, cx: &Cx, id: &'static str, themes: &[&Theme], chosen: &str) {
+        let mut rows = vec![Row::new(cx.t("look.skin_theme"))];
+        rows.extend(themes.iter().map(|theme| Row::new(&theme.name)));
+        let selected = match themes.iter().position(|theme| theme.id == chosen) {
+            Some(index) => Some(index + 1),
+            None => chosen.is_empty().then_some(0),
+        };
+        let list = List {
+            rows,
+            selected,
+            ..List::default()
+        };
+        ui.list(id, Rect::new(15.0, 32.0, 354.0, 172.0), list);
+    }
+
+    fn icon_page(&self, ui: &mut Ui, cx: &Cx) {
+        ui.text(15.0, 14.0, 354.0, cx.t("look.icon_theme"));
+        let themes = cx.data.themes.ready();
+        let icons: Vec<&Theme> = themes.map_or(Vec::new(), |themes| themes.icons.iter().collect());
+        self.themes(ui, cx, "icon_themes", &icons, &self.draft.value.icon_theme);
+        ui.group(15.0, 214.0, 354.0, 66.0, cx.t("look.sample"));
+        let images = cx.data.samples.as_ref().map_or(&[][..], |(_, images)| images);
+        for (index, image) in images.iter().enumerate() {
+            if let Some(image) = image {
+                let size = SAMPLE as f32;
+                let rect = Rect::new(30.0 + 42.0 * index as f32, 234.0, size, size);
+                ui.add("", rect, Kind::Element(Node::image(image.clone())));
+            }
+        }
+        ui.paragraph(15.0, 290.0, 354.0, 3, cx.t("look.icon_note"));
+    }
+
+    fn gtk_page(&self, ui: &mut Ui, cx: &Cx) {
+        let settings = &self.draft.value;
+        ui.text(15.0, 14.0, 354.0, cx.t("look.gtk_theme"));
+        let themes = cx.data.themes.ready().map_or(&[][..], |themes| &themes.gtk);
+        let list: Vec<&Theme> = themes.iter().map(|(theme, _)| theme).collect();
+        self.themes(ui, cx, "gtk_themes", &list, &settings.gtk_theme);
+        ui.group(15.0, 214.0, 354.0, 66.0, cx.t("look.sample"));
+        // El primero instalado de los que pide la skin, con el elegido adelante.
+        let wanted = self.skin(cx).map_or(&[][..], |skin| &skin.themes.gtk);
+        let used = wanted
             .iter()
-            .find(|(installed, _)| installed.id == self.draft.value.skin);
+            .find_map(|id| themes.iter().find(|(theme, _)| theme.id == *id));
+        match used {
+            Some((_, Some(palette))) => program(ui, *palette, cx.t("look.sample_text")),
+            Some((theme, None)) => ui.text(30.0, 240.0, 320.0, &theme.name),
+            None => {}
+        }
+        ui.paragraph(15.0, 290.0, 354.0, 3, cx.t("look.gtk_note"));
+    }
+
+    fn preview(&self, cx: &Cx) -> Element {
         let wallpaper = cx.data.preview.as_ref().and_then(|(_, image)| image.clone());
         let mut parts = Vec::new();
         if let Some(image) = wallpaper {
             parts.push(place(SCREEN, Node::image(image)));
         }
-        if let Some((_, skin)) = chosen {
+        if let Some(skin) = self.skin(cx) {
             desktop(skin, &mut parts);
         }
         Node::stack(parts)
     }
 
     fn changed_look(&self, cx: &mut Cx) {
-        cx.act(Action::Ask(Request::Skins(look(&self.draft.value))));
+        cx.act(Action::Ask(Request::Skins(Look::from(&self.draft.value))));
     }
+}
+
+/// Un programa en miniatura con los colores de un tema de GTK.
+fn program(ui: &mut Ui, palette: Palette, sample: &str) {
+    let (width, height) = (320.0, 34.0);
+    let line = palette.text.faded(0.3);
+    let label = |color| Label::new(sample, color).align(Align::Center).size(11);
+    let boxed = |rect: Rect, paint: Color, text: Color| {
+        let node = Node::label(label(text)).style(Style::fill(paint).border(1.0, line).radius(3));
+        place(rect, node)
+    };
+    let parts = vec![
+        fill(Rect::new(0.0, 0.0, width, height), palette.background),
+        boxed(Rect::new(8.0, 6.0, 96.0, 22.0), palette.field, palette.text),
+        boxed(
+            Rect::new(112.0, 6.0, 96.0, 22.0),
+            palette.selection,
+            palette.selection.readable(),
+        ),
+        boxed(
+            Rect::new(216.0, 6.0, 96.0, 22.0),
+            palette.background,
+            palette.text,
+        ),
+    ];
+    let rect = Rect::new(32.0, 234.0, width, height);
+    ui.add("", rect, Kind::Element(Node::stack(parts)));
 }
 
 const SCREEN: Rect = Rect::new(0.0, 0.0, 173.0, 121.0);
@@ -87,7 +172,10 @@ pub fn ask_wallpaper(cx: &mut Cx) {
 /// Un escritorio en miniatura con los colores, las esquinas y las medidas de la skin.
 fn desktop(skin: &Skin, parts: &mut Vec<((f32, f32), Element)>) {
     let colors = &skin.colors;
-    let mut boxed = |rect: Rect, paint: Color, radius: i32| {
+    let fills = &skin.fills;
+    // Con botón inicio propio, también el marco y el menú tienen partes de distinto color.
+    let classic = skin.taskbar.start.is_some();
+    let mut boxed = |rect: Rect, paint: Fill, radius: i32| {
         let style = Style::fill(paint).border(0.5, colors.panel_border).radius(radius);
         parts.push(place(rect, Node::space(0.0, 0.0).style(style)));
     };
@@ -96,48 +184,71 @@ fn desktop(skin: &Skin, parts: &mut Vec<((f32, f32), Element)>) {
     let top = SCREEN.height - bar;
     boxed(
         Rect::new(74.0, 16.0, 86.0, 62.0),
-        colors.window_title_background,
+        fills.window_title_background,
         rounded(skin.radius.window),
     );
+    if classic {
+        boxed(
+            Rect::new(76.0, 28.0, 82.0, 48.0),
+            colors.panel_background.into(),
+            0,
+        );
+    }
     let gap = if skin.radius.window > 0 { 3.0 } else { 0.0 };
     let centered = skin.taskbar.alignment == Alignment::Center;
     let left = if centered { 56.0 } else { 0.0 };
     boxed(
         Rect::new(left, top - 58.0 - gap, 62.0, 58.0),
-        colors.panel_background,
+        colors.panel_background.into(),
         rounded(skin.radius.panel),
     );
-    let mut block = |x: f32, y: f32, width: f32, height: f32, paint: Color| {
+    if classic {
+        let right = if fills.start_places.is_clear() {
+            fills.start_frame
+        } else {
+            fills.start_places
+        };
+        boxed(Rect::new(left + 34.0, top - 58.0, 28.0, 58.0), right, 0);
+    }
+    let mut block = |x: f32, y: f32, width: f32, height: f32, paint: Fill| {
         parts.push(fill(Rect::new(x, y, width, height), paint));
     };
     // Título y texto de la ventana.
-    block(80.0, 22.0, 26.0, 2.0, colors.window_title_text);
+    block(80.0, 22.0, 26.0, 2.0, colors.window_title_text.into());
     for (index, x) in [140.0, 146.0, 152.0].into_iter().enumerate() {
         let paint = if index == 2 {
             colors.close_button_hover
         } else {
             colors.window_title_text
         };
-        block(x, 21.0, 3.0, 3.0, paint);
+        block(x, 21.0, 3.0, 3.0, paint.into());
     }
     for (index, width) in [66.0, 58.0, 62.0, 40.0].into_iter().enumerate() {
         let y = 34.0 + 7.0 * index as f32;
-        block(82.0, y, width, 1.5, colors.window_title_text_inactive);
+        let paint = if classic {
+            colors.panel_text_secondary
+        } else {
+            colors.window_title_text_inactive
+        };
+        block(82.0, y, width, 1.5, paint.into());
     }
-    block(134.0, 66.0, 18.0, 7.0, colors.accent);
+    block(134.0, 66.0, 18.0, 7.0, colors.accent.into());
     // Mosaicos o anclados del menú.
-    for row in 0..3 {
+    for row in 0..if classic { 0 } else { 3 } {
         for column in 0..3 {
             let x = left + 22.0 + 12.0 * column as f32;
             let y = top - gap - 52.0 + 12.0 * row as f32;
-            block(x, y, 10.0, 10.0, colors.tile_background);
+            block(x, y, 10.0, 10.0, colors.tile_background.into());
         }
     }
     for row in 0..5 {
         let y = top - gap - 52.0 + 8.0 * row as f32;
-        block(left + 5.0, y, 12.0, 2.0, colors.panel_text_secondary);
+        block(left + 5.0, y, 12.0, 2.0, colors.panel_text_secondary.into());
     }
-    block(0.0, top, SCREEN.width, bar, colors.taskbar_background);
+    block(0.0, top, SCREEN.width, bar, fills.taskbar_background);
+    if classic {
+        block(0.0, top, 2.6 * bar, bar, fills.start_button);
+    }
     let count = 5.0;
     let step = bar + 1.0;
     let start = if centered {
@@ -153,19 +264,31 @@ fn desktop(skin: &Skin, parts: &mut Vec<((f32, f32), Element)>) {
         } else {
             colors.taskbar_text
         };
-        block(x, top + (bar - side) / 2.0, side, side, paint);
+        block(x, top + (bar - side) / 2.0, side, side, paint.into());
         if index == 3 {
             block(
                 x - 1.0,
                 top + bar - 1.0,
                 side + 2.0,
                 1.0,
-                colors.taskbar_indicator,
+                colors.taskbar_indicator.into(),
             );
         }
     }
-    block(152.0, top + bar / 2.0 - 2.0, 14.0, 1.0, colors.taskbar_text);
-    block(152.0, top + bar / 2.0 + 1.0, 14.0, 1.0, colors.taskbar_text);
+    block(
+        152.0,
+        top + bar / 2.0 - 2.0,
+        14.0,
+        1.0,
+        colors.taskbar_text.into(),
+    );
+    block(
+        152.0,
+        top + bar / 2.0 + 1.0,
+        14.0,
+        1.0,
+        colors.taskbar_text.into(),
+    );
 }
 
 impl Pages for Appearance {
@@ -174,14 +297,19 @@ impl Pages for Appearance {
     }
 
     fn needs(&self) -> &'static [Need] {
-        &[Need::Skins]
+        &[Need::Skins, Need::Themes]
     }
 
     fn tabs(&self, _: &Cx) -> Vec<&'static str> {
-        vec!["look.themes", "look.colors"]
+        vec!["look.themes", "look.colors", "look.icons", "look.gtk_tab"]
     }
 
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx) {
+        match tab {
+            "look.icons" => return self.icon_page(ui, cx),
+            "look.gtk_tab" => return self.gtk_page(ui, cx),
+            _ => {}
+        }
         let settings = &self.draft.value;
         monitor(ui, 14.0, self.preview(cx));
         if tab == "look.themes" {
@@ -203,9 +331,13 @@ impl Pages for Appearance {
             return;
         }
         ui.text(15.0, 196.0, 60.0, cx.t("look.mode"));
-        let dark = settings.mode == ColorMode::Dark;
+        // Una versión de Windows que tuvo un solo modo no deja elegir.
+        let skin = self.skin(cx);
+        let dark = skin.map_or(settings.mode == ColorMode::Dark, |skin| skin.mode == Mode::Dark);
+        ui.enable(skin.is_none_or(|skin| skin.modes.len() > 1));
         ui.radio(Id("mode", 0), 80.0, 196.0, cx.t("look.light"), !dark);
         ui.radio(Id("mode", 1), 160.0, 196.0, cx.t("look.dark"), dark);
+        ui.enable(true);
         ui.check(
             "transparency",
             240.0,
@@ -257,7 +389,24 @@ impl Pages for Appearance {
                 if let Some((installed, _)) = skins.and_then(|skins| skins.get(row)) {
                     settings.skin.clone_from(&installed.id);
                 }
+                self.ask_samples(cx);
                 return;
+            }
+            ("icon_themes", Value::Pick(row)) => {
+                let theme = row
+                    .checked_sub(1)
+                    .and_then(|row| cx.data.themes.ready()?.icons.get(row));
+                settings.icon_theme = theme.map(|theme| theme.id.clone()).unwrap_or_default();
+            }
+            ("gtk_themes", Value::Pick(row)) => {
+                let theme = row
+                    .checked_sub(1)
+                    .and_then(|row| cx.data.themes.ready()?.gtk.get(row));
+                settings.gtk_theme = theme.map(|(theme, _)| theme.id.clone()).unwrap_or_default();
+                if theme.is_some() {
+                    // Elegir uno es pedir que se use, también dentro de otro escritorio.
+                    settings.gtk = Some(true);
+                }
             }
             ("gtk", Value::On(on)) => {
                 // Sin valor los cambia, salvo dentro de otro escritorio.
@@ -312,6 +461,7 @@ impl Pages for Appearance {
 
     fn changed(&mut self, cx: &mut Cx) {
         self.draft.sync(&cx.config.appearance);
+        self.ask_samples(cx);
     }
 }
 

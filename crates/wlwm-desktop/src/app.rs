@@ -53,8 +53,8 @@ use smithay_client_toolkit::{
     subcompositor::SubcompositorState,
 };
 use tracing::{error, info, warn};
-use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Look, Mode, Skin};
+use wlwm_config::{Config, Watcher};
+use wlwm_theme::{Look, Skin};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
 use wlwm_xdg::{
     dirs::Dirs,
@@ -172,7 +172,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             Config::default()
         })
     });
-    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(look(&config)));
+    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(Look::from(&config.appearance)));
     let compositor = CompositorState::bind(&globals, &qh).context("falta wl_compositor")?;
     let subcompositor = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)
         .context("falta wl_subcompositor")?;
@@ -293,22 +293,14 @@ fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watc
     Some(watcher)
 }
 
-/// Lo elegido en la configuración sobre la skin.
-fn look(config: &Config) -> Look {
-    Look {
-        mode: match config.appearance.mode {
-            ColorMode::Light => Mode::Light,
-            ColorMode::Dark => Mode::Dark,
-        },
-        accent: config.appearance.accent.parse().ok(),
-        translucent: config.appearance.transparency,
-    }
-}
-
 fn load_skin(config: &Config) -> Option<Skin> {
-    Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
-        .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
-        .ok()
+    Skin::load(
+        &config.appearance.skin,
+        Look::from(&config.appearance),
+        &wlwm_theme::folders(),
+    )
+    .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
+    .ok()
 }
 
 impl App {

@@ -87,6 +87,10 @@ pub struct Appearance {
     pub accent: String,
     /// Deja ver lo que hay detrás de la barra y los paneles.
     pub transparency: bool,
+    /// Carpeta de un tema de íconos instalado. Vacío: el que pide la skin.
+    pub icon_theme: String,
+    /// Carpeta de un tema de GTK instalado. Vacío: el que pide la skin.
+    pub gtk_theme: String,
 }
 
 impl Default for Appearance {
@@ -97,6 +101,8 @@ impl Default for Appearance {
             gtk: None,
             accent: String::new(),
             transparency: false,
+            icon_theme: String::new(),
+            gtk_theme: String::new(),
         }
     }
 }

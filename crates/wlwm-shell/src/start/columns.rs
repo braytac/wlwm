@@ -946,3 +946,173 @@ impl StartMenuLayout for Columns {
         Outcome::Nothing
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use wlwm_theme::{Mode, Skin};
+    use wlwm_ui::Scene;
+
+    use super::*;
+    use crate::{catalog::Catalog, i18n::Texts, images::Images, store::Store, system::System, view::User};
+
+    struct Fixture {
+        skin: Skin,
+        texts: Texts,
+        catalog: Catalog,
+        store: Store,
+        images: Images,
+        user: User,
+        system: System,
+    }
+
+    impl Fixture {
+        /// Veintiséis programas: dos anclados y tres que se usaron.
+        fn new(skin: &str, power: Vec<Power>) -> Self {
+            let files: Vec<(String, String)> = ('a'..='z')
+                .map(|c| (format!("{c}.desktop"), format!("Name={c}pp\nExec={c}")))
+                .collect();
+            let files: Vec<_> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let mut store = Store::default();
+            store.pin_to_start("m.desktop");
+            store.pin_to_start("k.desktop");
+            for (app, count) in [("c", 1), ("m", 9), ("d", 5), ("b", 1)] {
+                store.usage.insert(format!("{app}.desktop"), count);
+            }
+            Self {
+                skin: Skin::load(skin, Mode::Light, &[]).unwrap(),
+                texts: Texts::new("es", ""),
+                catalog: crate::testing::catalog(&files),
+                store,
+                images: Images::default(),
+                user: User {
+                    name: "Ana".into(),
+                    home: Some("/home/ana".into()),
+                    documents: Some("/home/ana/Documentos".into()),
+                    ..User::default()
+                },
+                system: System {
+                    power,
+                    ..System::default()
+                },
+            }
+        }
+
+        fn ctx(&mut self) -> Ctx<'_> {
+            Ctx {
+                skin: &self.skin,
+                texts: &self.texts,
+                catalog: &self.catalog,
+                store: &self.store,
+                images: &mut self.images,
+                user: &self.user,
+                system: &self.system,
+                recent: &[],
+                now: 0,
+                pointer: None,
+            }
+        }
+
+        fn menu(&self) -> Columns {
+            Columns::new(self.skin.start_menu.options.clone().try_into().unwrap())
+        }
+    }
+
+    /// Aprieta `keys` y da lo que pasó con la última, siguiendo los cambios de página.
+    fn press(menu: &mut Columns, keys: &[Key], fixture: &mut Fixture) -> Outcome {
+        let size = menu.size(None, (1280, 760));
+        let ctx = fixture.ctx();
+        let outcomes = keys.iter().map(|key| {
+            let outcome = menu.key(*key, size, &ctx);
+            if let Outcome::Do(Msg::Start(msg)) = &outcome {
+                menu.handle(*msg, size, &ctx);
+            }
+            outcome
+        });
+        outcomes.last().unwrap()
+    }
+
+    fn app(letter: char) -> Outcome {
+        Outcome::Do(launch(&format!("{letter}.desktop")))
+    }
+
+    fn folder(path: &str) -> Outcome {
+        Outcome::Do(Msg::OpenFolder(path.into()))
+    }
+
+    #[test]
+    fn the_keyboard_reaches_everything() {
+        use Key::{Down, End, Enter, Escape, Home, Left, PageDown, Right, Tab, Up};
+        for skin in ["win7", "winxp"] {
+            let mut fixture = Fixture::new(skin, vec![Power::SignOut, Power::ShutDown]);
+            let mut menu = fixture.menu();
+            let mut press = |keys: &[Key]| press(&mut menu, keys, &mut fixture);
+            assert_eq!(press(&[Enter]), Outcome::Nothing);
+            // Los anclados en su orden, y después por uso.
+            assert_eq!(press(&[Down, Enter]), app('m'));
+            assert_eq!(press(&[Down, Enter]), app('k'));
+            assert_eq!(press(&[Down, Enter]), app('d'));
+            assert_eq!(press(&[End, Enter]), app('c'));
+            assert_eq!(press(&[Home, Right, Enter]), folder("/home/ana"));
+            assert_eq!(press(&[Down, Enter]), folder("/home/ana/Documentos"));
+            assert_eq!(press(&[End, Enter]), Outcome::Do(Msg::RunDialog));
+            assert_eq!(press(&[Tab, End, Enter]), Outcome::Do(Msg::PowerMenu));
+            // Todos los programas.
+            let all = Outcome::Do(Msg::Start(StartMsg::AllApps));
+            assert_eq!(press(&[Tab, Tab, Enter]), all);
+            assert_eq!(press(&[Down, Enter]), app('a'));
+            assert_eq!(press(&[End, Enter]), app('z'));
+            assert_eq!(press(&[Up, Enter]), app('y'));
+            assert_eq!(press(&[PageDown, Home, Enter]), app('a'));
+            // Lo que quedó a la altura del lugar elegido.
+            assert!(matches!(
+                press(&[Right, Left, Enter]),
+                Outcome::Do(Msg::Launch { .. })
+            ));
+            let home = Outcome::Do(Msg::Start(StartMsg::Home));
+            assert_eq!(press(&[End, Down, Enter]), home);
+            assert_eq!(press(&[Escape]), Outcome::Close);
+        }
+    }
+
+    #[test]
+    fn typing_searches() {
+        let mut fixture = Fixture::new("winxp", vec![Power::SignOut]);
+        let mut menu = fixture.menu();
+        menu.insert("zp", &fixture.ctx());
+        assert_eq!(press(&mut menu, &[Key::Enter], &mut fixture), app('z'));
+        assert_eq!(press(&mut menu, &[Key::Escape], &mut fixture), Outcome::Nothing);
+        assert!(!menu.finder.active());
+    }
+
+    #[test]
+    fn only_what_the_machine_allows_is_offered() {
+        for skin in ["win7", "winxp"] {
+            let mut fixture = Fixture::new(skin, vec![Power::SignOut]);
+            let mut menu = fixture.menu();
+            let size = menu.size(None, (1280, 760));
+            let mut fonts = Fonts::new(&fixture.skin.fonts);
+            let node = menu.view(size, &mut fixture.ctx(), &mut fonts);
+            let scene = Scene::new(node, (size.0 as f32, size.1 as f32), &mut fonts, None);
+            let offers = |wanted: &Msg| scene.messages().any(|msg| msg == wanted);
+            assert!(offers(&Msg::UserMenu));
+            assert!(!offers(&Msg::PowerMenu) && !offers(&Msg::Power(Power::ShutDown)));
+        }
+    }
+
+    #[test]
+    fn a_low_screen_shows_less() {
+        let mut fixture = Fixture::new("win7", vec![Power::SignOut]);
+        let mut menu = fixture.menu();
+        let size = menu.size(None, (1280, 200));
+        assert_eq!(size.1, 200);
+        let mut fonts = Fonts::new(&fixture.skin.fonts);
+        menu.view(size, &mut fixture.ctx(), &mut fonts);
+        let shape = menu.shape(size);
+        assert!(main_apps(&fixture.ctx(), menu.room(&shape)).0.len() < 5);
+        press(
+            &mut menu,
+            &[Key::Down, Key::Down, Key::Right, Key::Tab],
+            &mut fixture,
+        );
+    }
+}
