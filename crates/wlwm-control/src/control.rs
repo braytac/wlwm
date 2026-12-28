@@ -212,6 +212,8 @@ pub struct Control {
 pub struct State {
     pub look: Look,
     pub focused: bool,
+    /// Otro botón tiene el foco, así que Intro es de él y no del predeterminado.
+    pub other: bool,
     /// Muestra el recuadro de foco: solo si se usó el teclado.
     pub outlined: bool,
     pub offset: f32,
@@ -581,7 +583,7 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
             }
         }
         Kind::Button { text, default } => {
-            let look = if look == Look::Normal && (*default || state.focused) {
+            let look = if look == Look::Normal && (state.focused || *default && !state.other) {
                 Look::Default
             } else {
                 look

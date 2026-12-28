@@ -27,6 +27,13 @@ pub enum Request {
     Account(account::Request),
 }
 
+impl Request {
+    /// Si pide cambiar algo. Cuando termina, bien o mal, llega un [`Update::Done`].
+    pub fn is_change(&self) -> bool {
+        !matches!(self, Self::Start(_) | Self::Refresh(_))
+    }
+}
+
 #[derive(Debug)]
 pub enum Update {
     Network(Option<Network>),
@@ -36,6 +43,8 @@ pub enum Update {
     Account(Option<Account>),
     /// Un servicio rechazó un cambio, con su motivo.
     Failed(String),
+    /// Terminó un cambio.
+    Done,
 }
 
 /// Sin arrancar hasta el primer pedido.
@@ -80,6 +89,12 @@ async fn serve(requests: Receiver<Request>, updates: Sender<Update>) {
             for update in missing {
                 let _ = updates.send(update);
             }
+            while let Ok(request) = requests.recv().await {
+                if request.is_change() {
+                    let _ = updates.send(Update::Failed(error.to_string()));
+                    let _ = updates.send(Update::Done);
+                }
+            }
             return;
         }
     };
@@ -101,8 +116,12 @@ async fn serve(requests: Receiver<Request>, updates: Sender<Update>) {
             }
             // Pueden tardar, por ejemplo mientras se escribe una contraseña.
             Request::Network(request) => {
-                let failed = move |failure| updates.send(Update::NetworkFailed(failure)).is_ok();
-                zruntime::spawn(network::act(connection, request, failed)).detach();
+                let work = async move {
+                    let failed = |failure| updates.send(Update::NetworkFailed(failure)).is_ok();
+                    network::act(connection, request, failed).await;
+                    let _ = updates.send(Update::Done);
+                };
+                zruntime::spawn(work).detach();
             }
             Request::Clock(requests) => {
                 let work = async move {
@@ -113,6 +132,7 @@ async fn serve(requests: Receiver<Request>, updates: Sender<Update>) {
                             break;
                         }
                     }
+                    let _ = updates.send(Update::Done);
                     read(&connection, Need::Clock, &updates).await;
                 };
                 zruntime::spawn(work).detach();
@@ -124,6 +144,7 @@ async fn serve(requests: Receiver<Request>, updates: Sender<Update>) {
                         Err(error) => Err(error),
                     };
                     tell_failure(&done, &updates);
+                    let _ = updates.send(Update::Done);
                     read(&connection, Need::Account, &updates).await;
                 };
                 zruntime::spawn(work).detach();

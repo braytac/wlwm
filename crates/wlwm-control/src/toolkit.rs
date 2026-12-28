@@ -119,12 +119,16 @@ impl Toolkit {
         }
     }
 
-    /// Un diálogo empieza en su primer control que no es una pestaña.
+    /// Un diálogo empieza en su primer control que no es una pestaña, o en el botón predeterminado
+    /// si solo tiene botones.
     fn first_focus(&self) -> Option<Id> {
         let mut candidates = self.focusable();
+        let default = |control: &&Control| matches!(control.kind, Kind::Button { default: true, .. });
         candidates
             .clone()
             .find(|control| !matches!(control.kind, Kind::Tab { .. }))
+            .filter(|control| !matches!(control.kind, Kind::Button { .. }))
+            .or_else(|| candidates.clone().find(default))
             .or_else(|| candidates.next())
             .map(|control| control.id)
     }
@@ -168,6 +172,11 @@ impl Toolkit {
 
     pub fn draw(&self, ui: &mut Ui) -> Vec<((f32, f32), Element)> {
         let over = self.pointer.and_then(|at| self.hit(at));
+        let button = self.active
+            && self
+                .focus
+                .and_then(|id| self.get(id))
+                .is_some_and(|control| matches!(control.kind, Kind::Button { .. }));
         let mut drawn: Vec<_> = self
             .controls
             .iter()
@@ -185,6 +194,7 @@ impl Toolkit {
                 let state = State {
                     look,
                     focused,
+                    other: !focused && button,
                     outlined: focused && self.outlined,
                     offset: self.offsets.get(&control.id).copied().unwrap_or_default(),
                     field: self.fields.get(&control.id).cloned().unwrap_or_default(),

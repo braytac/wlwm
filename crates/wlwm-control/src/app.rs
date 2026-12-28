@@ -138,6 +138,8 @@ struct App {
     saved: Config,
     /// Monitores que se están probando.
     trial: Vec<OutputSettings>,
+    /// Cambios pedidos que todavía no terminaron: el programa no se cierra sin ellos.
+    unfinished: usize,
     data: Data,
     texts: Texts,
     fonts: Fonts,
@@ -221,6 +223,7 @@ pub fn run(config_path: Option<PathBuf>, applet: Option<Applet>) -> anyhow::Resu
         saved: config.clone(),
         config,
         trial: Vec::new(),
+        unfinished: 0,
         data: Data {
             pictures: dirs
                 .user("PICTURES", "Pictures")
@@ -487,6 +490,7 @@ impl App {
             Response::Machine(machine) => data.machine = Found::Ready(machine),
             Response::Startup(items) => data.startup = Found::Ready(items),
             Response::Zones(zones) => data.zones = Found::Ready(zones),
+            Response::Finished => return self.finished(),
             Response::Folder(folder) => data.folder = Found::Ready(folder),
             Response::Failed(reason) => {
                 let text = self.texts.with("dialog.failed", &reason);
@@ -507,6 +511,9 @@ impl App {
             Update::Battery(battery) => data.battery = Found::from_option(battery),
             Update::Clock(clock) => data.clock = Found::from_option(clock),
             Update::Account(account) => data.account = Found::from_option(account),
+            Update::Done => return self.finished(),
+            // Sin ventanas ya no hay a quién pedirle otra clave.
+            Update::NetworkFailed(_) if self.windows.is_empty() => {}
             Update::NetworkFailed(failure) => self.network_failed(&failure),
             Update::Failed(reason) => {
                 let text = self.texts.with("dialog.failed", &reason);
@@ -586,7 +593,10 @@ impl App {
             Action::Answer(answer) => self.answer(id, &answer),
             Action::Configure(config) => self.configure(*config),
             Action::Ask(request) => self.worker.ask(request),
-            Action::Service(request) => self.services.ask(request),
+            Action::Service(request) => {
+                self.unfinished += usize::from(request.is_change());
+                self.services.ask(request);
+            }
             Action::Audio(command) => {
                 if let Some(audio) = &self.audio {
                     // Solo falla si se cortó, y entonces el applet ya lo muestra.
@@ -745,6 +755,14 @@ impl App {
         }
         self.windows.retain(|open| open.id != id);
         if self.windows.is_empty() {
+            self.unfinished += 1;
+            self.worker.ask(worker::Request::Finish);
+        }
+    }
+
+    fn finished(&mut self) {
+        self.unfinished = self.unfinished.saturating_sub(1);
+        if self.unfinished == 0 && self.windows.is_empty() {
             self.signal.stop();
         }
     }

@@ -87,6 +87,8 @@ pub enum Request {
     Open(String, How),
     /// Lo que se escribió en la barra de dirección.
     Typed(String, How),
+    /// Contesta cuando terminó todo lo anterior.
+    Finish,
 }
 
 pub enum Response {
@@ -106,6 +108,7 @@ pub enum Response {
     Failed(String),
     /// No se pudo abrir.
     NotOpened(String),
+    Finished,
 }
 
 pub struct Worker(mpsc::Sender<Request>);
@@ -231,6 +234,7 @@ impl Reader {
                     });
                 return Some(Response::Skins(skins.collect()));
             }
+            Request::Finish => return Some(Response::Finished),
             Request::Programs => return Some(Response::Programs(self.programs())),
             Request::Wallpapers => return Some(Response::Wallpapers(self.wallpapers())),
             Request::Layouts => return Some(Response::Layouts(layouts())),
