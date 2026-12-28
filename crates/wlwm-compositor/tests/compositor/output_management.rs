@@ -1,6 +1,9 @@
 //! Monitores manejados por otro programa.
 
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, event_created_child};
+use wayland_client::{
+    Connection, Dispatch, QueueHandle, WEnum, delegate_noop, event_created_child,
+    protocol::wl_output::Transform,
+};
 use wayland_protocols_wlr::output_management::v1::client::{
     zwlr_output_configuration_head_v1::ZwlrOutputConfigurationHeadV1 as ConfigHead,
     zwlr_output_configuration_v1::{self as configuration, ZwlrOutputConfigurationV1 as Configuration},
@@ -24,6 +27,7 @@ struct Known {
     name: String,
     enabled: bool,
     scale: f64,
+    transform: Option<WEnum<Transform>>,
     position: (i32, i32),
     modes: Vec<Mode>,
     current: Option<Mode>,
@@ -95,13 +99,28 @@ fn a_program_reads_and_changes_the_monitors() {
         enabled: true,
         mode: None,
         scale: 1.5,
+        rotation: 90,
         position: Some([960, 0]),
     };
     server
         .run(move |state| state.try_outputs(vec![settings]))
         .unwrap();
     client.wait(|events| events.monitors.serial != serial);
-    assert_eq!(client.events.monitors.heads[0].scale, 1.5);
+    let known = &client.events.monitors.heads[0];
+    assert_eq!(
+        (known.scale, known.transform),
+        (1.5, Some(WEnum::Value(Transform::_270)))
+    );
+
+    // Y un programa también puede girarlos.
+    let serial = client.events.monitors.serial;
+    let (proposal, heads) = client.propose(&manager, serial.unwrap());
+    heads[0].set_transform(Transform::_90);
+    proposal.apply();
+    assert_eq!(client.answer(), "sí");
+    client.wait(|events| events.monitors.serial != serial);
+    let known = &client.events.monitors.heads[0];
+    assert_eq!(known.transform, Some(WEnum::Value(Transform::_90)));
 }
 
 #[test]
@@ -113,7 +132,7 @@ fn an_impossible_proposal_is_rejected() {
     proposal.apply();
     assert_eq!(client.answer(), "no");
     let (proposal, heads) = client.propose(&manager, serial);
-    heads[0].set_transform(wayland_client::protocol::wl_output::Transform::_90);
+    heads[0].set_transform(Transform::Flipped);
     proposal.apply();
     assert_eq!(client.answer(), "no");
     // Todos apagados.
@@ -173,6 +192,7 @@ impl Dispatch<Manager, ()> for Events {
                 name: String::new(),
                 enabled: false,
                 scale: 0.0,
+                transform: None,
                 position: (0, 0),
                 modes: Vec::new(),
                 current: None,
@@ -205,6 +225,7 @@ impl Dispatch<Head, ()> for Events {
             head::Event::Name { name } => known.name = name,
             head::Event::Enabled { enabled } => known.enabled = enabled != 0,
             head::Event::Scale { scale } => known.scale = scale,
+            head::Event::Transform { transform } => known.transform = Some(transform),
             head::Event::Position { x, y } => known.position = (x, y),
             head::Event::Mode { mode } => known.modes.push(mode),
             head::Event::CurrentMode { mode } => known.current = Some(mode),

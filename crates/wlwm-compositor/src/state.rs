@@ -38,7 +38,7 @@ use smithay::{
             protocol::wl_surface::WlSurface,
         },
     },
-    utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
+    utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Transform},
     wayland::{
         compositor::CompositorClientState,
         dmabuf::DmabufFeedbackBuilder,
@@ -149,6 +149,10 @@ enum Redraw {
 /// Ciclo de dibujo de un monitor.
 pub(crate) struct Screen {
     pub output: Output,
+    /// Cómo recibe la imagen cuando no está girado.
+    pub upright: Transform,
+    /// El giro que pide la configuración.
+    pub turn: Transform,
     pub global: GlobalId,
     redraw: Redraw,
     last_frame: Option<Instant>,
@@ -157,6 +161,8 @@ pub(crate) struct Screen {
 impl Screen {
     pub fn new(output: Output, global: GlobalId) -> Self {
         Self {
+            upright: output.current_transform(),
+            turn: Transform::Normal,
             output,
             global,
             redraw: Redraw::Idle,

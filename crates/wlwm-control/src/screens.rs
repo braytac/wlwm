@@ -55,8 +55,7 @@ fn size(settings: &OutputSettings, output: &Output) -> (i32, i32) {
     };
     let logical = |pixels: u16| ((f64::from(pixels) / settings.scale).round() as i32).max(1);
     let (mut width, mut height) = (logical(mode.width), logical(mode.height));
-    // Un monitor girado conserva el giro.
-    if (output.size.0 < output.size.1) != (width < height) && output.size.0 > 0 {
+    if matches!(settings.rotation, 90 | 270) {
         (width, height) = (height, width);
     }
     (width, height)
@@ -232,6 +231,7 @@ mod tests {
                 enabled: true,
                 mode: Some("1920x1080@60".into()),
                 scale: 1.5,
+                rotation: 0,
                 position: Some([0, 0]),
             },
             modes: modes.map(String::from).to_vec(),
@@ -243,7 +243,12 @@ mod tests {
             .map(|(rate, _)| *rate)
             .collect();
         assert_eq!(rates, [144.0, 60.0, 59.94]);
-        let settings = [output.settings.clone()];
-        assert_eq!(areas(&settings, &[output]), [area(0, 0, 1280, 720)]);
+        let mut settings = [output.settings.clone()];
+        let outputs = [output];
+        assert_eq!(areas(&settings, &outputs), [area(0, 0, 1280, 720)]);
+        settings[0].rotation = 90;
+        assert_eq!(areas(&settings, &outputs), [area(0, 0, 720, 1280)]);
+        settings[0].rotation = 180;
+        assert_eq!(areas(&settings, &outputs), [area(0, 0, 1280, 720)]);
     }
 }

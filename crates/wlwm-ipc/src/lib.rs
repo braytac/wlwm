@@ -171,6 +171,9 @@ pub struct OutputSettings {
     pub enabled: bool,
     pub mode: Option<String>,
     pub scale: f64,
+    /// Grados hacia la derecha: 0, 90, 180 o 270.
+    #[serde(default)]
+    pub rotation: u16,
     pub position: Option<[i32; 2]>,
 }
 

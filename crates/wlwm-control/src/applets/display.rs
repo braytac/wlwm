@@ -39,6 +39,13 @@ const RENDERS: [(Render, &str, &str); 3] = [
 ];
 /// Escalas que se ofrecen, en porcentaje.
 const SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 300, 350];
+/// Giros que se ofrecen, en grados hacia la derecha.
+const ROTATIONS: [(u16, &str); 4] = [
+    (0, "screen.upright"),
+    (90, "screen.right"),
+    (180, "screen.upside_down"),
+    (270, "screen.left"),
+];
 /// Dibujo donde se acomodan los monitores.
 const BOARD: Rect = Rect::new(15.0, 34.0, 354.0, 150.0);
 
@@ -376,7 +383,13 @@ impl Display {
         let scales = scales(chosen.scale);
         let at = scales.iter().position(|scale| *scale == percent(chosen.scale));
         let names = scales.iter().map(|scale| format!("{scale} %")).collect();
-        ui.combo("scale", 94.0, 291.0, 110.0, names, at);
+        ui.combo("scale", 94.0, 291.0, 70.0, names, at);
+        ui.text(174.0, 294.0, 58.0, cx.t("screen.rotation"));
+        let names = ROTATIONS.map(|(_, name)| cx.t(name).to_owned()).to_vec();
+        let at = ROTATIONS
+            .iter()
+            .position(|(rotation, _)| *rotation == chosen.rotation);
+        ui.combo("rotation", 232.0, 291.0, 127.0, names, at);
         ui.enable(true);
     }
 
@@ -590,6 +603,11 @@ impl Pages for Display {
             ("scale", Value::Pick(row)) => {
                 if let Some(scale) = scales(settings.scale).get(row) {
                     settings.scale = f64::from(*scale) / 100.0;
+                }
+            }
+            ("rotation", Value::Pick(row)) => {
+                if let Some((rotation, _)) = ROTATIONS.get(row) {
+                    settings.rotation = *rotation;
                 }
             }
             _ => return,

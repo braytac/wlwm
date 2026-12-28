@@ -104,12 +104,22 @@ impl Wlwm {
     /// Ubica los monitores según la configuración; los que no figuran van en fila, a la derecha.
     pub(crate) fn place_outputs(&mut self) {
         let mut right = 0;
-        for screen in &self.screens {
+        for screen in &mut self.screens {
             let output = &screen.output;
             let config = self.config.output(&output.name());
             let scale = config.map_or(1.0, |c| c.scale);
             if output.current_scale().fractional_scale() != scale {
                 output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
+            }
+            screen.turn = turn(config.map_or(0, |c| c.rotation));
+            // Con la imagen espejada, el giro va para el otro lado.
+            let turn = match screen.upright.flipped() {
+                true => screen.turn.invert(),
+                false => screen.turn,
+            };
+            let transform = turn + screen.upright;
+            if output.current_transform() != transform {
+                output.change_current_state(None, Some(transform), None, None);
             }
             let position: Point<i32, Logical> = config
                 .and_then(|c| c.position)
@@ -219,6 +229,16 @@ impl Wlwm {
     }
 }
 
+/// Un giro de `rotation` grados hacia la derecha. Wayland los nombra hacia la izquierda.
+pub(crate) fn turn(rotation: u16) -> Transform {
+    match rotation {
+        90 => Transform::_270,
+        180 => Transform::_180,
+        270 => Transform::_90,
+        _ => Transform::Normal,
+    }
+}
+
 fn virtual_mode(size: Size<i32, Physical>) -> Mode {
     Mode {
         size,
@@ -243,5 +263,18 @@ fn send_scale(surface: &WlSurface, scale: f64) {
     tree(surface);
     for (popup, _) in PopupManager::popups_for_surface(surface) {
         tree(popup.wl_surface());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn turning_right_moves_the_top_left_corner_to_the_right() {
+        let seen: Size<i32, Physical> = (800, 1280).into();
+        let corner = |rotation| turn(rotation).invert().transform_point_in((0, 0).into(), &seen);
+        assert_eq!(corner(90), (1280, 0).into());
+        assert_eq!(corner(270), (0, 800).into());
     }
 }

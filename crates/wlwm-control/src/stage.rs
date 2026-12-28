@@ -281,6 +281,43 @@ mod tests {
     }
 
     #[test]
+    fn turning_a_monitor_is_tried_first() {
+        let output = |name: &str, x| wlwm_ipc::Output {
+            settings: wlwm_ipc::OutputSettings {
+                name: name.into(),
+                enabled: true,
+                mode: Some("1920x1080@60".into()),
+                scale: 1.0,
+                rotation: 0,
+                position: Some([x, 0]),
+            },
+            modes: vec!["1920x1080@60".into()],
+            size: (1920, 1080),
+        };
+        let data = Data {
+            outputs: Found::Ready(vec![output("A", 0), output("B", 1920)]),
+            ..Data::default()
+        };
+        let mut stage = applet(Applet::Display, data);
+        stage.click_on(Id("tab", 2));
+        stage.tab_to("rotation");
+        stage.key(Keysym::Down);
+        stage.click_on("ok");
+        let tried = stage.actions.iter().find_map(|action| match action {
+            Action::Compositor(wlwm_ipc::Request::TryOutputs(outputs)) => Some(outputs),
+            _ => None,
+        });
+        let tried: Vec<_> = tried
+            .unwrap()
+            .iter()
+            .map(|output| (output.rotation, output.position))
+            .collect();
+        // El de al lado se corre para seguir pegado.
+        assert_eq!(tried, [(90, Some([0, 0])), (0, Some([1080, 0]))]);
+        assert_eq!(stage.config.outputs, []);
+    }
+
+    #[test]
     fn changing_who_draws_asks_to_sign_in_again() {
         let now = |mode: &str| Data {
             render: Found::Ready(wlwm_ipc::Render {

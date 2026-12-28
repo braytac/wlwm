@@ -82,6 +82,7 @@ natural_scroll = true
 name = "HDMI-A-1"
 mode = "1920x1080@60"
 scale = 1.25
+rotation = 0             # grados hacia la derecha: 0, 90, 180 o 270
 position = [1920, 0]
 
 # Se suman a los atajos de fábrica. "none" anula uno.

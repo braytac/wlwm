@@ -198,6 +198,7 @@ mod tests {
             enabled: false,
             mode: parse_mode("1920x1080@59.94"),
             scale: 1.0,
+            rotation: 90,
             position: None,
         });
         let edited = edit(text, &old, &new).unwrap();
@@ -206,10 +207,13 @@ mod tests {
             "skin = \"win11\"   # la de siempre\n",
             "speed = 0.25\n",
             "scale = 2.0 # grande\n",
+            "rotation = 90\n",
             "\"Super+T\" = \"none\"\n",
         ] {
             assert!(edited.contains(kept), "falta {kept:?} en:\n{edited}");
         }
+        // Sin girar no hace falta decirlo.
+        assert_eq!(edited.matches("rotation").count(), 1);
         assert_eq!(Config::parse(&edited).unwrap(), new);
         // Volver atrás deja los mismos valores.
         new.outputs.pop();
