@@ -4,19 +4,20 @@ use std::{
     env,
     ffi::OsString,
     fs::{self, DirBuilder, File},
-    io,
+    io::{self, BufRead, BufReader},
     os::unix::{fs::DirBuilderExt, process::CommandExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 use anyhow::Context;
-use wlwm_xdg::launch::is_installed;
 
 /// Nombre del escritorio para las normas de freedesktop.org.
 pub const DESKTOP: &str = "wlwm";
 /// Carpeta temporal propia, si el sistema no dio una.
 const OWN_FOLDER: &str = "WLWM_RUNTIME_DIR";
+/// Número de proceso del bus de D-Bus propio, si no había uno.
+const OWN_BUS: &str = "WLWM_DBUS_PID";
 
 /// Lo que también tienen que conocer los servicios de D-Bus y de systemd.
 pub const EXPORTED: [&str; 8] = [
@@ -74,14 +75,16 @@ fn command(config: Option<&Path>) -> anyhow::Result<Command> {
         variables.push((OWN_FOLDER, folder.into()));
     }
     // Anidada usa un bus aparte: los servicios del otro escritorio no la conocen.
-    let own_bus = (!has_bus || is_nested()) && is_installed("dbus-run-session");
-    let mut command = if own_bus {
-        let mut command = Command::new("dbus-run-session");
-        command.arg("--").arg(own);
-        command
-    } else {
-        Command::new(own)
-    };
+    if !has_bus || is_nested() {
+        match own_bus() {
+            Ok((address, pid)) => {
+                variables.push(("DBUS_SESSION_BUS_ADDRESS", address.into()));
+                variables.push((OWN_BUS, pid.to_string().into()));
+            }
+            Err(error) => eprintln!("wlwm-session: no se pudo abrir un bus de D-Bus: {error}"),
+        }
+    }
+    let mut command = Command::new(own);
     command.arg(crate::READY).envs(variables);
     if let Some(config) = config {
         command.arg("--config").arg(config);
@@ -94,6 +97,32 @@ fn command(config: Option<&Path>) -> anyhow::Result<Command> {
         }
     }
     Ok(command)
+}
+
+/// Abre un bus y devuelve su dirección. Sigue siendo hijo de este proceso después de reemplazarlo:
+/// así lo que abre el bus también termina con la sesión.
+fn own_bus() -> io::Result<(String, u32)> {
+    let mut bus = Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--nopidfile", "--print-address"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut address = String::new();
+    if let Some(output) = bus.stdout.take() {
+        BufReader::new(output).read_line(&mut address)?;
+    }
+    if address.trim().is_empty() {
+        return Err(io::Error::other(format!(
+            "dbus-daemon terminó con {}",
+            bus.wait()?
+        )));
+    }
+    Ok((address.trim().to_owned(), bus.id()))
+}
+
+/// El proceso del bus propio, si hubo que abrir uno.
+pub fn bus_process() -> Option<i32> {
+    env::var(OWN_BUS).ok()?.parse().ok()
 }
 
 fn runtime_folder() -> io::Result<PathBuf> {

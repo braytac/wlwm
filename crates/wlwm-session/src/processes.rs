@@ -84,13 +84,15 @@ pub fn finished() -> Vec<(i32, bool)> {
     finished
 }
 
-/// Pide terminar a todo lo que abrió la sesión. Lo que no hace caso en `patience` se corta.
-pub fn end_all(patience: Duration) {
+/// Pide terminar a todo lo que abrió la sesión, salvo a `except`. Lo que no hace caso en `patience`
+/// se corta.
+pub fn end_all(patience: Duration, except: Option<i32>) {
     let start = Instant::now();
     let mut asked = HashSet::new();
     loop {
         finished();
-        let left = descendants(getpid().as_raw_nonzero().get(), &all());
+        let mut left = descendants(getpid().as_raw_nonzero().get(), &all());
+        left.retain(|pid| Some(*pid) != except);
         if left.is_empty() {
             return;
         }

@@ -423,7 +423,9 @@ impl Session {
                 self.ended_well = well;
             }
         }
-        processes::end_all(PATIENCE);
+        processes::end_all(PATIENCE, setup::bus_process());
+        // Los programas lo necesitan para despedirse: va último.
+        processes::end_all(PATIENCE, None);
         info!("sesión cerrada");
     }
 }
