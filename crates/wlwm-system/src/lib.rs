@@ -42,10 +42,16 @@ pub struct Changes {
     receiver: Receiver<()>,
 }
 
-impl Changes {
-    pub fn new() -> Self {
+impl Default for Changes {
+    fn default() -> Self {
         let (sender, receiver) = mpmc::bounded(NonZeroUsize::MIN);
         Self { sender, receiver }
+    }
+}
+
+impl Changes {
+    pub fn new() -> Self {
+        Self::default()
     }
 
     pub fn notice(&self) {

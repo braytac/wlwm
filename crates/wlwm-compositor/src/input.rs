@@ -77,10 +77,10 @@ impl Wlwm {
                 self.pointer_button(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => self.pointer_axis::<I>(&event),
-            InputEvent::SwitchToggle { event } => {
-                if event.switch() == Some(Switch::Lid) && event.state() == SwitchState::On {
-                    self.shell_command(ShellCommand::LidClosed);
-                }
+            InputEvent::SwitchToggle { event }
+                if event.switch() == Some(Switch::Lid) && event.state() == SwitchState::On =>
+            {
+                self.shell_command(ShellCommand::LidClosed);
             }
             _ => {}
         }
