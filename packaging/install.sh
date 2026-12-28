@@ -1,0 +1,40 @@
+#!/bin/sh
+# Copia lo ya compilado a una carpeta con la forma del sistema. Lo usan los dos paquetes.
+#
+#   packaging/install.sh DESTINO debian|arch [BINARIOS]
+set -eu
+
+[ $# -ge 2 ] || {
+    echo "uso: $0 DESTINO debian|arch [BINARIOS]" >&2
+    exit 2
+}
+dest="$1"
+pam="$2"
+cd "$(dirname "$0")/.."
+bin="${3:-target/release}"
+
+file() { install -Dm644 "$1" "$dest/$2"; }
+
+for name in wlwm wlwm-session wlwm-shell wlwm-desktop wlwm-control wlwm-lock wlwm-screenshot wlwmctl; do
+    install -Dm755 "$bin/$name" "$dest/usr/bin/$name"
+done
+install -Dm755 tools/wlwm-themes "$dest/usr/bin/wlwm-themes"
+
+file "data/pam.d/wlwm-lock.$pam" etc/pam.d/wlwm-lock
+file data/xdg-desktop-portal-wlr/wlwm etc/xdg/xdg-desktop-portal-wlr/wlwm
+file data/xdg-desktop-portal/wlwm-portals.conf usr/share/xdg-desktop-portal/wlwm-portals.conf
+file data/wayland-sessions/wlwm.desktop usr/share/wayland-sessions/wlwm.desktop
+file data/applications/wlwm-control.desktop usr/share/applications/wlwm-control.desktop
+file data/systemd/user/wlwm-session.target usr/lib/systemd/user/wlwm-session.target
+file docs/config.example.toml usr/share/doc/wlwm/config.example.toml
+file docs/skins.md usr/share/doc/wlwm/skins.md
+file ASSETS.md usr/share/doc/wlwm/ASSETS.md
+
+for skin in skins/*/; do
+    name="$(basename "$skin")"
+    file "$skin/skin.toml" "usr/share/wlwm/skins/$name/skin.toml"
+done
+# Con sus enlaces: muchos tipos de archivo comparten dibujo.
+mkdir -p "$dest/usr/share/icons"
+cp -a icons/wlwm-win10 "$dest/usr/share/icons/"
+chmod -R u=rwX,go=rX "$dest/usr/share/icons/wlwm-win10"
