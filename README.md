@@ -11,7 +11,21 @@ a window. What is still missing is listed in the [roadmap](ROADMAP.md) (in Spani
 
 ## Installation
 
-You need Rust 1.91 or later. Your existing desktops are left untouched.
+Each [release](https://github.com/braytac/wlwm/releases) has packages for x86_64 and ARM64. Your existing desktops are
+left untouched.
+
+| Distribution | File | Install | Remove |
+|---|---|---|---|
+| Debian 13, Ubuntu 24.04 and later | `.deb` | `sudo apt install ./wlwm_*.deb` | `sudo apt purge wlwm` |
+| Fedora 44 and later | `.rpm` | `sudo dnf install ./wlwm-*.rpm` | `sudo dnf remove wlwm` |
+| Arch | `wlwm-bin-*.src.tar.gz` (AUR recipe) | extract it and run `makepkg -si` inside | `sudo pacman -Rns wlwm-bin` |
+| others with glibc 2.39 or later | `.tar.zst` | extract it and run `sudo ./install.sh` inside | `sudo /usr/share/wlwm/install.sh remove` |
+
+Download only the file for your architecture. `install.sh` says which libraries are missing, if any.
+
+### Building it
+
+You need Rust 1.91 or later.
 
 **Debian, Ubuntu and derivatives**
 
@@ -127,7 +141,7 @@ The documentation is in Spanish:
 - [Decisions](docs/adr/)
 
 **Publishing a release.** With the version set in `Cargo.toml` and `packaging/arch/PKGBUILD`, create the `vX.Y.Z` tag
-on `main`. GitHub compiles, builds the `.deb` and `.rpm` packages for x86_64 and ARM64, tests them and creates the
-release.
+on `main`. GitHub compiles, builds the `.deb`, `.rpm` and `.tar.zst` packages for x86_64 and ARM64 and the AUR
+recipe, tests them and creates the release. The AUR recipe is then uploaded by hand: `PKGBUILD` and `.SRCINFO`.
 
 Licensed under GPL-3.0-or-later. Independent project, not affiliated with Microsoft.

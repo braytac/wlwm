@@ -11,7 +11,21 @@ una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Instalarlo
 
-Hace falta Rust 1.91 o posterior. No toca los escritorios que ya tengas.
+Cada [release](https://github.com/braytac/wlwm/releases) trae paquetes para x86_64 y ARM64. No toca los escritorios
+que ya tengas.
+
+| Distribución | Archivo | Instalar | Quitar |
+|---|---|---|---|
+| Debian 13, Ubuntu 24.04 y posteriores | `.deb` | `sudo apt install ./wlwm_*.deb` | `sudo apt purge wlwm` |
+| Fedora 44 y posteriores | `.rpm` | `sudo dnf install ./wlwm-*.rpm` | `sudo dnf remove wlwm` |
+| Arch | `wlwm-bin-*.src.tar.gz` (receta de AUR) | descomprimirlo y ejecutar `makepkg -si` adentro | `sudo pacman -Rns wlwm-bin` |
+| otras con glibc 2.39 o posterior | `.tar.zst` | descomprimirlo y ejecutar `sudo ./install.sh` adentro | `sudo /usr/share/wlwm/install.sh remove` |
+
+Bajá solo el archivo de tu arquitectura. Si falta alguna biblioteca, `install.sh` dice cuál.
+
+### Compilarlo
+
+Hace falta Rust 1.91 o posterior.
 
 **Debian, Ubuntu y derivadas**
 
@@ -122,6 +136,7 @@ el ancho de los botones depende de la tipografía. `dev-winit` arrastra crates d
 - [Decisiones](docs/adr/)
 
 **Publicar una versión.** Con la versión puesta en `Cargo.toml` y en `packaging/arch/PKGBUILD`, crear la etiqueta
-`vX.Y.Z` en `main`. GitHub compila, arma los `.deb` y `.rpm` para x86_64 y ARM64, los prueba y crea la release.
+`vX.Y.Z` en `main`. GitHub compila, arma los `.deb`, `.rpm` y `.tar.zst` para x86_64 y ARM64 y la receta de AUR,
+los prueba y crea la release. Después, la receta se sube a AUR a mano: `PKGBUILD` y `.SRCINFO`.
 
 Licencia GPL-3.0-or-later. Proyecto independiente, sin relación con Microsoft.
