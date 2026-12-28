@@ -20,7 +20,8 @@ gtk = true              # viste igual a los programas GTK; false los devuelve a 
                         # Sin esta línea, los viste salvo que wlwm corra dentro de otro escritorio
 
 [desktop]
-wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el fondo de wlwm
+wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el de la apariencia,
+                        # que sale de wallpapers.toml, en esta misma carpeta
 fit = "fill"            # fill (recorta), contain (deja franjas), stretch o center
 icons = true            # muestra los archivos de la carpeta Escritorio
 

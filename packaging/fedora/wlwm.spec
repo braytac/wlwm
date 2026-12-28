@@ -16,6 +16,7 @@ Requires:       libglvnd-egl
 Requires:       libglvnd-gles
 Requires:       pam
 Recommends:     adwaita-icon-theme-legacy
+Recommends:     curl
 Recommends:     foot
 Recommends:     git
 Recommends:     mate-polkit
@@ -29,7 +30,6 @@ Recommends:     xdg-desktop-portal-wlr
 Recommends:     xdg-user-dirs
 Suggests:       accountsservice
 Suggests:       bluez
-Suggests:       curl
 Suggests:       greetd
 Suggests:       pcmanfm
 Suggests:       sassc

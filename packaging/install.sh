@@ -29,6 +29,7 @@ file data/wayland-sessions/wlwm.desktop usr/share/wayland-sessions/wlwm.desktop
 file data/applications/wlwm-control.desktop usr/share/applications/wlwm-control.desktop
 file data/systemd/user/wlwm-session.target usr/lib/systemd/user/wlwm-session.target
 file docs/config.example.toml usr/share/doc/wlwm/config.example.toml
+file data/wallpapers.toml usr/share/doc/wlwm/wallpapers.toml
 file docs/skins.md usr/share/doc/wlwm/skins.md
 file ASSETS.md usr/share/doc/wlwm/ASSETS.md
 

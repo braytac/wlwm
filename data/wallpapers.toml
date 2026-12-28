@@ -1,0 +1,13 @@
+# Fondo de pantalla por defecto de cada apariencia: de dónde se descarga.
+#
+# Para cambiar uno, copiá este archivo a ~/.config/wlwm/wallpapers.toml y dejá solo las líneas que
+# quieras cambiar. Se aplica al guardar. Sirve cualquier dirección http o https de un PNG, JPEG, WebP
+# o SVG. Con "" no se descarga nada y queda el fondo que trae wlwm.
+#
+# El fondo elegido en Panel de control > Pantalla gana sobre estos.
+#
+# Los cuatro son dibujos hechos para wlwm, con licencia GPL-3.0-or-later. No son los de Windows.
+wallpaper_xp = "https://raw.githubusercontent.com/braytac/wlwm/a60bf743e4f830e211b6313745d632f9bb6a4eed/wallpapers/xp.svg"
+wallpaper_w7 = "https://raw.githubusercontent.com/braytac/wlwm/a60bf743e4f830e211b6313745d632f9bb6a4eed/wallpapers/w7.svg"
+wallpaper_w10 = "https://raw.githubusercontent.com/braytac/wlwm/a60bf743e4f830e211b6313745d632f9bb6a4eed/crates/wlwm-ui/assets/wallpaper.svg"
+wallpaper_w11 = "https://raw.githubusercontent.com/braytac/wlwm/a60bf743e4f830e211b6313745d632f9bb6a4eed/wallpapers/w11.svg"

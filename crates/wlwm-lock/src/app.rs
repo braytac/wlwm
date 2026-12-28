@@ -103,6 +103,7 @@ struct App {
     focused: Option<WlSurface>,
 
     config: Config,
+    config_path: Option<PathBuf>,
     skin: Skin,
     fonts: Fonts,
     texts: Texts,
@@ -187,6 +188,7 @@ pub fn run(config_path: Option<PathBuf>, saver: bool) -> anyhow::Result<()> {
         fonts: Fonts::new(&skin.fonts),
         free: saver && !config.lock.password,
         config,
+        config_path,
         skin,
         texts: Texts::from_env(),
         locale: wlwm_config::time_locale(),
@@ -338,7 +340,8 @@ impl App {
         if pixels != screen.asked && pixels.0 > 0 && pixels.1 > 0 {
             screen.asked = pixels;
             let (scale, to) = (screen.content.scale(), self.images.clone());
-            images::load(&self.user, &self.config.desktop, &self.skin, pixels, scale, to);
+            let (desktop, config) = (&self.config.desktop, self.config_path.clone());
+            images::load(&self.user, desktop, config, &self.skin, pixels, scale, to);
         }
     }
 

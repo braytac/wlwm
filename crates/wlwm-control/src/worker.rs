@@ -16,7 +16,7 @@ use jiff::{Timestamp, tz};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use tracing::{info, warn};
 use wlwm_config::{Config, Fit};
-use wlwm_theme::{Color, Installed, Look, Skin};
+use wlwm_theme::{Color, Installed, Look, Skin, Wallpaper};
 use wlwm_ui::{Image, image};
 use wlwm_xdg::{
     apps::Apps,
@@ -139,12 +139,12 @@ impl Worker {
 }
 
 /// Las imágenes van en otro hilo: decodificar un fondo grande no puede demorar un ícono.
-pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
+pub fn start(dirs: Dirs, config: Option<PathBuf>, responses: Sender<Response>) -> Worker {
     let (requests, receiver) = mpsc::channel();
     thread::spawn(move || {
         let (previews, wanted) = mpsc::channel::<Preview>();
         let sender = responses.clone();
-        thread::spawn(move || preview_images(&wanted, &sender));
+        thread::spawn(move || preview_images(&wanted, config.as_deref(), &sender));
         let themes = ICON_THEMES.map(String::from);
         let mut reader = Reader {
             icons: Icons::new(&dirs, &themes),
@@ -167,7 +167,17 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
     Worker(requests)
 }
 
-fn preview_images(wanted: &mpsc::Receiver<Preview>, responses: &Sender<Response>) {
+/// El fondo por defecto de una skin. Vacío, el que trae wlwm, si no se descargó.
+fn default_wallpaper(skin: &str, config: Option<&Path>) -> PathBuf {
+    match Skin::load(skin, Look::default(), &wlwm_theme::folders()) {
+        Ok(skin) => Wallpaper::downloaded(&skin.wallpaper, config, |error| {
+            warn!(%error, "se usan los fondos por defecto de wlwm");
+        }),
+        Err(_) => PathBuf::new(),
+    }
+}
+
+fn preview_images(wanted: &mpsc::Receiver<Preview>, config: Option<&Path>, responses: &Sender<Response>) {
     while let Ok(mut preview) = wanted.recv() {
         // Solo interesa la última.
         while let Ok(newer) = wanted.try_recv() {
@@ -184,10 +194,15 @@ fn preview_images(wanted: &mpsc::Receiver<Preview>, responses: &Sender<Response>
             // Sin agrandar ni achicar se ve bien solo al tamaño de una pantalla.
             (width, height) = (width * SCREENFUL, height * SCREENFUL);
         }
-        let loaded = if preview.path.as_os_str().is_empty() {
+        let path = if preview.path.as_os_str().is_empty() {
+            default_wallpaper(&preview.skin, config)
+        } else {
+            preview.path.clone()
+        };
+        let loaded = if path.as_os_str().is_empty() {
             image::decode(OWN_WALLPAPER, width, height, image::Fit::Fill)
         } else {
-            image::load(&preview.path, width, height, fit)
+            image::load(&path, width, height, fit)
         };
         let image = loaded.inspect_err(|error| warn!(%error, "sin vista previa")).ok();
         if responses.send(Response::Preview(preview, image)).is_err() {

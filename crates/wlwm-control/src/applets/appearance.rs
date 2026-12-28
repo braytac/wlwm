@@ -40,7 +40,7 @@ impl Appearance {
         let settings = cx.config.appearance.clone();
         cx.act(Action::Ask(Request::Skins(Look::from(&settings))));
         cx.act(Action::Ask(Request::Themes));
-        ask_wallpaper(cx);
+        ask_wallpaper(cx, &settings.skin);
         Self {
             custom: settings.accent.clone(),
             draft: Draft::new(settings),
@@ -174,11 +174,12 @@ fn program(ui: &mut Ui, palette: Palette, sample: &str) {
 
 const SCREEN: Rect = Rect::new(0.0, 0.0, 173.0, 121.0);
 
-/// Pide el fondo del escritorio al tamaño de la vista previa.
-pub fn ask_wallpaper(cx: &mut Cx) {
+/// Pide el fondo del escritorio con esa skin, al tamaño de la vista previa.
+pub fn ask_wallpaper(cx: &mut Cx, skin: &str) {
     let desktop = &cx.config.desktop;
     cx.act(Action::Ask(Request::Preview(Preview {
         path: desktop.wallpaper.clone(),
+        skin: skin.to_owned(),
         fit: desktop.fit,
         // El doble, para que se vea bien en una pantalla de mucha densidad.
         pixels: (346, 242),
@@ -425,6 +426,7 @@ impl Pages for Appearance {
                 if let Some((installed, _)) = skins.and_then(|skins| skins.get(row)) {
                     settings.skin.clone_from(&installed.id);
                     self.picked = true;
+                    ask_wallpaper(cx, &installed.id);
                     // Cada apariencia trae sus íconos. Los elegidos a mano solo vuelven con la que estaba.
                     let saved = &cx.config.appearance;
                     let theme = if installed.id == saved.skin {

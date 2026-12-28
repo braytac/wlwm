@@ -257,7 +257,9 @@ pub struct Palette {
 /// Una imagen acomodada en un tamaño.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preview {
+    /// Vacía: el fondo por defecto de `skin`.
     pub path: PathBuf,
+    pub skin: String,
     pub fit: wlwm_config::Fit,
     pub pixels: (u32, u32),
 }

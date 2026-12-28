@@ -5,6 +5,7 @@
 id = "win11"
 name = "Windows 11"
 version = "0.0.1"
+wallpaper = "wallpaper_w11"            # su dirección, en data/wallpapers.toml
 inherits = "win10"
 
 [themes.light]                          # los de winlook-xfce; Adwaita si no están instalados

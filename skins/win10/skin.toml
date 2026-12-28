@@ -6,6 +6,7 @@
 id = "win10"
 name = "Windows 10"
 version = "0.0.1"
+wallpaper = "wallpaper_w10"            # su dirección, en data/wallpapers.toml
 modes = ["light", "dark"]
 
 [fonts]

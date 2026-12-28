@@ -5,7 +5,8 @@ como referencia.
 
 | Archivo | Contenido | Origen | Licencia |
 |---|---|---|---|
-| `crates/wlwm-ui/assets/wallpaper.svg` | fondo de pantalla predeterminado | dibujado para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-ui/assets/wallpaper.svg` | fondo que trae wlwm, y el de Windows 10 | dibujado para wlwm | GPL-3.0-or-later |
+| `wallpapers/*.svg` | fondos por defecto de Windows XP, 7 y 11: una pradera, una luz azul y una flor. No van en los paquetes: se descargan ([ADR 0037](docs/adr/0037-fondos-por-apariencia.md)) | dibujados para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/folder.svg` | ícono de carpeta, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/file.svg` | ícono de archivo, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/app.svg` | ícono de aplicación, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |

@@ -4,6 +4,7 @@
 id = "winxp"
 name = "Windows XP"
 version = "0.0.1"
+wallpaper = "wallpaper_xp"             # su dirección, en data/wallpapers.toml
 inherits = "win10"
 modes = ["light"]                       # Windows XP no tuvo modo oscuro
 

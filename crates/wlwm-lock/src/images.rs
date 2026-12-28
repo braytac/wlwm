@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use tracing::warn;
 use wlwm_config::Desktop;
-use wlwm_theme::{Color, Skin};
+use wlwm_theme::{Color, Skin, Wallpaper};
 use wlwm_ui::{
     Image,
     image::{self, Fit},
@@ -26,12 +26,26 @@ pub struct Set {
 }
 
 /// Lee lo que hace falta para una pantalla de `pixels` y lo manda.
-pub fn load(user: &User, desktop: &Desktop, skin: &Skin, pixels: (u32, u32), scale: f64, to: Sender<Set>) {
+pub fn load(
+    user: &User,
+    desktop: &Desktop,
+    config: Option<PathBuf>,
+    skin: &Skin,
+    pixels: (u32, u32),
+    scale: f64,
+    to: Sender<Set>,
+) {
     let side = |side: i32| (f64::from(side) * scale).round().max(1.0) as u32;
     let (picture, arrow) = (side(skin.lock_screen.picture), side(16));
     let (user, ink) = (user.clone(), skin.colors.panel_text);
-    let (path, fit) = (desktop.wallpaper.clone(), desktop.fit);
+    let (mut path, fit) = (desktop.wallpaper.clone(), desktop.fit);
+    let default = skin.wallpaper.clone();
     std::thread::spawn(move || {
+        if path.as_os_str().is_empty() {
+            path = Wallpaper::downloaded(&default, config.as_deref(), |error| {
+                warn!(%error, "se usan los fondos por defecto de wlwm");
+            });
+        }
         let fit = match fit {
             wlwm_config::Fit::Fill => Fit::Fill,
             wlwm_config::Fit::Contain => Fit::Contain,
