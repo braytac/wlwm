@@ -42,6 +42,7 @@ use smithay::{
     wayland::{
         compositor::CompositorClientState,
         dmabuf::DmabufFeedbackBuilder,
+        seat::WaylandFocus,
         shell::wlr_layer::{KeyboardInteractivity, Layer},
         socket::ListeningSocketSource,
     },
@@ -53,6 +54,7 @@ use wlwm_ui::Fonts;
 
 use crate::{
     engine::Engine,
+    focus::KeyboardFocus,
     geometry::{FramePart, Layout, Rect, Shape, frame_part},
     grab::Dropped,
     i18n::Texts,
@@ -65,6 +67,7 @@ use crate::{
     settings::{Connected, Trial},
     snap::{SnapPanel, Waiting},
     window,
+    xwayland::X11State,
 };
 
 /// Algo que dibuja fuera de la pantalla, por ejemplo una captura.
@@ -241,6 +244,7 @@ pub struct Wlwm {
     /// Tecla de volumen o brillo que se mantiene apretada.
     pub(crate) repeating: Option<(Keycode, RegistrationToken)>,
     pub(crate) protocols: Protocols,
+    pub(crate) x11: X11State,
     /// Monitores a prueba, hasta que alguien confirme.
     pub(crate) trial: Option<Trial>,
     pub(crate) screens_off: bool,
@@ -306,6 +310,7 @@ impl Wlwm {
             keyboard_layouts: KeyboardLayouts::default(),
             replaced_keymap: None,
             repeating: None,
+            x11: X11State::default(),
             trial: None,
             screens_off: false,
         };
@@ -422,6 +427,9 @@ impl Wlwm {
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("DISPLAY")
             .env_remove(wlwm_ipc::NESTED);
+        if let Some(display) = self.x11_display() {
+            command.env("DISPLAY", display);
+        }
         // Que wlwm dibuje por CPU no obliga a los programas que abre.
         for (name, value) in &self.engine.before {
             match value {
@@ -671,6 +679,7 @@ impl Wlwm {
     pub fn windows(&self) -> Vec<Rect> {
         self.space
             .elements()
+            .filter(|w| !window::is_popup(w))
             .filter_map(|w| self.space.element_geometry(w))
             .collect()
     }
@@ -682,6 +691,7 @@ impl Wlwm {
         self.space
             .elements_for_output(output)
             .rev()
+            .filter(|window| !window::is_popup(window))
             .map(window::data)
             .find(|data| !data.on_top.get() || data.layout.get() == Layout::Fullscreen)
             .is_some_and(|data| data.layout.get() == Layout::Fullscreen)
@@ -742,7 +752,7 @@ impl Wlwm {
 
     /// Ventana activa que además tiene el teclado, ella o uno de sus menús.
     pub(crate) fn focused(&self) -> Option<&Window> {
-        let surface = self.seat.get_keyboard()?.current_focus()?;
+        let surface = self.seat.get_keyboard()?.current_focus()?.surface().clone();
         let root = self
             .popups
             .find_popup(&surface)
@@ -790,9 +800,17 @@ impl Wlwm {
                     .as_ref()
                     .map(|layer| layer.wl_surface().clone())
             })
-            .or_else(|| Some(self.active.as_ref()?.toplevel()?.wl_surface().clone()));
+            .map(KeyboardFocus::Wayland)
+            .or_else(|| {
+                let window = self.active.as_ref()?;
+                let surface = window.wl_surface()?.into_owned();
+                Some(match window.x11_surface() {
+                    Some(x11) => KeyboardFocus::X11(x11.clone(), surface),
+                    None => KeyboardFocus::Wayland(surface),
+                })
+            });
         let target = if self.is_locked() {
-            self.lock_focus()
+            self.lock_focus().map(KeyboardFocus::Wayland)
         } else {
             target
         };

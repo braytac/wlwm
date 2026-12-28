@@ -44,6 +44,8 @@ use smithay::{
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
         },
+        xwayland_keyboard_grab::XWaylandKeyboardGrabState,
+        xwayland_shell::XWaylandShellState,
     },
 };
 use tracing::debug;
@@ -82,6 +84,7 @@ pub struct Protocols {
     pub ext_data_control: ext_control::DataControlState,
     pub wlr_data_control: wlr_control::DataControlState,
     pub activation: XdgActivationState,
+    pub xwayland_shell: XWaylandShellState,
     pub lock: LockState,
     pub idle_notifier: IdleNotifierState<Wlwm>,
     /// Superficies que piden que la pantalla no se apague.
@@ -96,6 +99,8 @@ impl Protocols {
     ) -> Self {
         // Estos no guardan nada que haga falta después: el global vive en el servidor.
         XdgDecorationState::new::<Wlwm>(display);
+        // Solo los ve Xwayland.
+        XWaylandKeyboardGrabState::new::<Wlwm>(display);
         OutputManagerState::new_with_xdg_output::<Wlwm>(display);
         ViewporterState::new::<Wlwm>(display);
         FractionalScaleManagerState::new::<Wlwm>(display);
@@ -135,6 +140,7 @@ impl Protocols {
             ),
             primary_selection,
             activation: XdgActivationState::new::<Wlwm>(display),
+            xwayland_shell: XWaylandShellState::new::<Wlwm>(display),
             lock: LockState::new(display),
             idle_notifier: IdleNotifierState::new(display, loop_handle.clone()),
             idle_inhibitors: Vec::new(),

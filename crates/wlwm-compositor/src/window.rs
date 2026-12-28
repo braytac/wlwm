@@ -3,14 +3,17 @@
 use std::cell::{Cell, RefCell};
 
 use smithay::{
+    backend::renderer::utils::with_renderer_surface_state,
     desktop::Window,
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Serial, Size},
     wayland::{
         compositor::with_states,
+        seat::WaylandFocus,
         shell::xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
     },
+    xwayland::{X11Surface, xwm::WmWindowType},
 };
 
 use crate::{
@@ -44,6 +47,8 @@ pub struct Data {
     pub desktop: Cell<usize>,
     /// Posición mientras no está a la vista.
     pub loc: Cell<Point<i32, Logical>>,
+    /// Ventana madre de un diálogo de X11.
+    pub x11_parent: RefCell<Option<X11Surface>>,
 }
 
 pub fn data(window: &Window) -> &Data {
@@ -68,6 +73,12 @@ pub fn set_server_decorated(surface: &WlSurface, value: bool) {
 }
 
 fn is_server_decorated(window: &Window) -> bool {
+    if let Some(x11) = window.x11_surface() {
+        // Los menús, las pantallas de bienvenida y los que dibujan su marco van sin el nuestro.
+        return !x11.is_override_redirect()
+            && !x11.is_decorated()
+            && x11.window_type() != Some(WmWindowType::Splash);
+    }
     window.toplevel().is_some_and(|toplevel| {
         with_states(toplevel.wl_surface(), |states| {
             states
@@ -104,15 +115,44 @@ pub fn shape(window: &Window, metrics: &wlwm_theme::Window) -> Shape {
 }
 
 pub fn owns(window: &Window, surface: &WlSurface) -> bool {
-    window.toplevel().is_some_and(|t| t.wl_surface() == surface)
+    window.wl_surface().is_some_and(|own| *own == *surface)
+}
+
+/// Verdadero si es un menú o un globo de X11, que se ubica solo y no se maneja.
+pub fn is_popup(window: &Window) -> bool {
+    window.x11_surface().is_some_and(X11Surface::is_override_redirect)
+}
+
+pub fn has_content(surface: &WlSurface) -> bool {
+    with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
 }
 
 pub fn parent(window: &Window) -> Option<WlSurface> {
+    if window.is_x11() {
+        return data(window).x11_parent.borrow().as_ref()?.wl_surface();
+    }
     window.toplevel()?.parent()
+}
+
+/// Le pide al programa que cierre la ventana.
+pub fn close(window: &Window) {
+    if let Some(toplevel) = window.toplevel() {
+        toplevel.send_close();
+    } else if let Some(x11) = window.x11_surface()
+        && let Err(error) = x11.close()
+    {
+        tracing::debug!(%error, "no se pudo cerrar una ventana de X11");
+    }
 }
 
 /// Tamaños mínimo y máximo que declaró el cliente; 0 significa sin límite.
 pub fn size_limits(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) {
+    if let Some(x11) = window.x11_surface() {
+        return (
+            x11.min_size().unwrap_or_default(),
+            x11.max_size().unwrap_or_default(),
+        );
+    }
     let Some(toplevel) = window.toplevel() else {
         return Default::default();
     };
@@ -130,6 +170,9 @@ pub fn is_resizable(window: &Window) -> bool {
 
 /// Título y `app_id` que declaró el cliente.
 pub fn names(window: &Window) -> (String, String) {
+    if let Some(x11) = window.x11_surface() {
+        return (x11.title(), x11.class());
+    }
     let Some(toplevel) = window.toplevel() else {
         return Default::default();
     };

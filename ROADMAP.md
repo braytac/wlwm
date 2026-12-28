@@ -17,6 +17,8 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 
 ## Lo que queda para después
 
+- Programas X11: verlos nítidos en monitores con escala, arrastrar y soltar con los de Wayland, y volver a abrir
+  Xwayland si se cae.
 - Imagen del usuario en el menú inicio.
 - Reordenar los anclados del menú de Windows 7 y XP arrastrándolos, y submenús con los archivos recientes.
 - Paneles propios de Windows 7 y XP: volumen vertical, reloj de agujas y globos de aviso. Hoy usan los de Windows 10.

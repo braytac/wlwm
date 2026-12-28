@@ -14,7 +14,8 @@ greetd / GDM / SDDM
        ├─ wlwm-screenshot    captura; hasta que se copia otra cosa
        └─ agente de polkit   el que esté instalado
 wlwm
-  └─ wlwm-lock              pantalla de bloqueo; solo mientras está bloqueada
+  ├─ wlwm-lock              pantalla de bloqueo; solo mientras está bloqueada
+  └─ Xwayland               programas de X11; si está instalado
 ```
 
 - Si `wlwm-shell` o `wlwm-desktop` caen, las ventanas siguen abiertas. `wlwm-session` los
@@ -143,7 +144,8 @@ Se acepta si:
 - Una barra externa hecha con layer-shell reserva su espacio, y otra herramienta lista y maneja
   las ventanas.
 - Un archivo de configuración inválido no impide arrancar.
-- `fmt`, `clippy` y `test` pasan, sin crates de X11 en la compilación para pantalla real.
+- `fmt`, `clippy` y `test` pasan. La compilación para pantalla real no necesita un servidor X ni enlaza `libX11`;
+  Xwayland es opcional ([ADR 0043](adr/0043-programas-x11.md)).
 
 ## Plan y criterios de la Fase 3
 

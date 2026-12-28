@@ -41,8 +41,8 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 pub enum Message {
     Signal(i32),
-    /// Socket del compositor, que ya atiende.
-    Socket(OsString),
+    /// Socket del compositor, que ya atiende, y el `DISPLAY` de Xwayland si lo hay.
+    Socket(OsString, Option<OsString>),
     /// Los servicios ya conocen el entorno.
     Exported,
     Locked(bool),
@@ -82,8 +82,9 @@ impl Part {
         };
         let child = Command::new(program)
             .args(arguments)
-            .envs(environment.iter().map(|(name, value)| (name, value)))
+            // Uno heredado sería de otro escritorio; el propio viene en `environment`.
             .env_remove("DISPLAY")
+            .envs(environment.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             // Grupo propio: Ctrl+C le llega solo a la sesión, que cierra en orden.
             .process_group(0)
@@ -204,9 +205,18 @@ fn read_socket(output: ChildStdout, sender: &mpsc::Sender<Message>) {
     let mut line = String::new();
     // Si no hay línea, wlwm no arrancó: lo avisa el fin de su proceso.
     if output.read_line(&mut line).is_ok_and(|count| count > 0) {
-        let _ = sender.send(Message::Socket(line.trim_end().into()));
+        let _ = sender.send(socket_message(line.trim_end()));
     }
     let _ = io::copy(&mut output, &mut io::stderr());
+}
+
+/// La línea de `wlwm --print-socket`: el socket y, si hay Xwayland, una tabulación y `DISPLAY`.
+fn socket_message(line: &str) -> Message {
+    let (socket, x11) = match line.split_once('\t') {
+        Some((socket, x11)) => (socket, Some(x11.into())),
+        None => (line, None),
+    };
+    Message::Socket(socket.into(), x11)
 }
 
 struct Session {
@@ -246,7 +256,7 @@ impl Session {
                     self.ended_well = true;
                     return Ok(());
                 }
-                Ok(Message::Socket(display)) => self.open_all(display),
+                Ok(Message::Socket(display, x11)) => self.open_all(display, x11),
                 Ok(Message::Exported) => self.autostart(),
                 Ok(Message::Locked(locked)) => self.locked = locked,
                 Ok(Message::Sleeping) => {
@@ -297,9 +307,12 @@ impl Session {
         path.and_then(|path| Config::load(&path).ok()).unwrap_or_default()
     }
 
-    fn open_all(&mut self, display: OsString) {
+    fn open_all(&mut self, display: OsString, x11: Option<OsString>) {
         info!(tiempo = ?self.start.elapsed(), "wlwm ya atiende");
         self.environment = vec![("WAYLAND_DISPLAY", display.clone())];
+        if let Some(x11) = &x11 {
+            self.environment.push(("DISPLAY", x11.clone()));
+        }
         if setup::is_nested() {
             self.environment.push((wlwm_ipc::NESTED, "1".into()));
         }
@@ -310,7 +323,7 @@ impl Session {
             self.parts.push(part);
         }
         self.listen(&display);
-        self.bus = Some(bus::start(display, self.sender.clone()));
+        self.bus = Some(bus::start(display, x11, self.sender.clone()));
         self.start_by = Some(Instant::now() + EXPORT_TIME);
     }
 

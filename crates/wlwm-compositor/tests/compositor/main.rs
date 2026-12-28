@@ -14,3 +14,4 @@ mod output_management;
 mod shell;
 mod snapping;
 mod windows;
+mod x11;

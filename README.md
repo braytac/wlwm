@@ -69,6 +69,10 @@ Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, Netw
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
 AccountsService.
 
+Programs that only speak X11, such as VirtualBox, need Xwayland (`xwayland`, `xorg-x11-server-Xwayland` or
+`xorg-xwayland`, depending on the distribution). If it is installed, wlwm starts it; if not, everything else works
+the same. On scaled monitors those programs look enlarged.
+
 ## Trying it without installing
 
 Run it inside your current desktop. If your session is X11, also install `libxkbcommon-x11-0`.

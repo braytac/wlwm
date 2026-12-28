@@ -237,7 +237,8 @@ impl Wlwm {
         let focus = self
             .seat
             .get_keyboard()
-            .and_then(|keyboard| keyboard.current_focus());
+            .and_then(|keyboard| keyboard.current_focus())
+            .map(smithay::reexports::wayland_server::protocol::wl_surface::WlSurface::from);
         let Some(panel) = focus.filter(|surface| self.layer_for(surface).is_some()) else {
             return;
         };

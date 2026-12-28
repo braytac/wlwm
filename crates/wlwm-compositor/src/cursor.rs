@@ -81,6 +81,25 @@ impl Cursors {
     }
 }
 
+/// El puntero por defecto como lo quiere X11: píxeles BGRA, tamaño y punta.
+pub(crate) fn root_cursor() -> (Vec<u8>, (u16, u16), (u16, u16)) {
+    let cursors = Cursors::from_env();
+    let mut pixels = ["default", "left_ptr"]
+        .iter()
+        .filter_map(|name| cursors.theme.load_icon(name))
+        .find_map(|path| read(&path, cursors.size))
+        .unwrap_or_else(|| arrow(cursors.size));
+    for pixel in pixels.rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let side = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+    (
+        pixels.rgba,
+        (side(pixels.width), side(pixels.height)),
+        (side(pixels.hotspot.0), side(pixels.hotspot.1)),
+    )
+}
+
 fn default_name() -> String {
     std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".into())
 }

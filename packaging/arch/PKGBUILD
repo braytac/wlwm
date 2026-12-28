@@ -33,6 +33,7 @@ optdepends=(
     'xdg-user-dirs: folders of the user'
     'pcmanfm-gtk3: file manager'
     'sassc: build the Windows 11 theme'
+    'xorg-xwayland: run X11 applications'
 )
 backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm)
 options=(!debug !lto)

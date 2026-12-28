@@ -2,6 +2,8 @@
 
 use std::{cell::RefCell, sync::Mutex};
 
+use std::borrow::Cow;
+
 use smithay::{
     backend::renderer::{
         Color32F,
@@ -20,7 +22,7 @@ use smithay::{
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{IsAlive, Logical, Physical, Point, Rectangle, Scale, Size},
-    wayland::{compositor::with_states, shell::wlr_layer::Layer},
+    wayland::{compositor::with_states, seat::WaylandFocus, shell::wlr_layer::Layer},
 };
 
 use tracing::warn;
@@ -429,7 +431,7 @@ impl View<'_> {
         trim: Trim,
         (radius, square_bottom): (i32, bool),
     ) -> Vec<Element> {
-        let Some(surface) = window.toplevel().map(|toplevel| toplevel.wl_surface().clone()) else {
+        let Some(surface) = window.wl_surface().map(Cow::into_owned) else {
             return Vec::new();
         };
         let scale = Scale::from(self.scale);

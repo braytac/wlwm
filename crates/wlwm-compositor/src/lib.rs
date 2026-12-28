@@ -7,6 +7,7 @@ mod capture;
 mod cursor;
 pub mod drm;
 mod engine;
+mod focus;
 mod foreign;
 mod frame;
 pub mod geometry;
@@ -35,6 +36,7 @@ mod state;
 mod window;
 #[cfg(feature = "dev-winit")]
 pub mod winit;
+mod xwayland;
 
 pub use layout::WindowInfo;
 pub use settings::Connected;

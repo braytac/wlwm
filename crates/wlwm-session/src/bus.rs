@@ -44,14 +44,19 @@ impl Bus {
     }
 }
 
-/// `display` es el socket Wayland de la sesión.
-pub fn start(display: OsString, messages: mpsc::Sender<Message>) -> Bus {
+/// `display` es el socket Wayland de la sesión, y `x11` el `DISPLAY` de Xwayland.
+pub fn start(display: OsString, x11: Option<OsString>, messages: mpsc::Sender<Message>) -> Bus {
     let (sender, receiver) = mpmc::unbounded();
-    thread::spawn(move || zbus::block_on(serve(display, receiver, messages)));
+    thread::spawn(move || zbus::block_on(serve(display, x11, receiver, messages)));
     Bus(sender)
 }
 
-async fn serve(display: OsString, requests: Receiver<Request>, messages: mpsc::Sender<Message>) {
+async fn serve(
+    display: OsString,
+    x11: Option<OsString>,
+    requests: Receiver<Request>,
+    messages: mpsc::Sender<Message>,
+) {
     // Anidada, el systemd y el logind del usuario son del otro escritorio.
     let nested = setup::is_nested();
     let session = Connection::session()
@@ -60,7 +65,7 @@ async fn serve(display: OsString, requests: Receiver<Request>, messages: mpsc::S
         .ok();
     let mut target = false;
     if let Some(session) = &session {
-        target = export(session, &environment(display), !nested).await;
+        target = export(session, &environment(display, x11), !nested).await;
     }
     // Solo falla si la sesión ya terminó.
     let _ = messages.send(Message::Exported);
@@ -90,12 +95,14 @@ async fn serve(display: OsString, requests: Receiver<Request>, messages: mpsc::S
     }
 }
 
-fn environment(display: OsString) -> HashMap<&'static str, String> {
+fn environment(display: OsString, x11: Option<OsString>) -> HashMap<&'static str, String> {
     setup::EXPORTED
         .into_iter()
         .filter_map(|name| {
             let value = match name {
                 "WAYLAND_DISPLAY" => Some(display.clone()),
+                // Nunca el heredado, que sería de otro escritorio.
+                "DISPLAY" => x11.clone(),
                 _ => std::env::var_os(name),
             };
             // D-Bus solo lleva texto.
