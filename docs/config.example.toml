@@ -32,6 +32,9 @@ task_view = true
 alignment = "skin"      # skin (donde los pone la skin), left o center
 group = true            # un botón por programa; false: uno por ventana
 
+[start_menu]
+programs = "categories" # «Todos los programas»: categories (por categoría) o all (una sola lista)
+
 [clock]
 hours = "locale"        # locale (según el idioma), 12 o 24
 date = "locale"         # locale, dmy (31/12/2026), mdy (12/31/2026) o ymd (2026-12-31)

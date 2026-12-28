@@ -7,6 +7,67 @@ use crate::search::plain;
 /// `XDG_CURRENT_DESKTOP` de la sesión.
 pub const DESKTOP: &str = "wlwm";
 
+/// Grupo del menú, según las categorías principales de freedesktop.org.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Category {
+    Accessories,
+    Development,
+    Education,
+    Games,
+    Graphics,
+    Internet,
+    Multimedia,
+    Office,
+    Science,
+    Settings,
+    System,
+    /// Los que no declaran ninguna.
+    Other,
+}
+
+impl Category {
+    pub const ALL: [Self; 12] = [
+        Self::Accessories,
+        Self::Development,
+        Self::Education,
+        Self::Games,
+        Self::Graphics,
+        Self::Internet,
+        Self::Multimedia,
+        Self::Office,
+        Self::Science,
+        Self::Settings,
+        Self::System,
+        Self::Other,
+    ];
+
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "Utility" => Self::Accessories,
+            "Development" => Self::Development,
+            "Education" => Self::Education,
+            "Game" => Self::Games,
+            "Graphics" => Self::Graphics,
+            "Network" => Self::Internet,
+            "AudioVideo" | "Audio" | "Video" => Self::Multimedia,
+            "Office" => Self::Office,
+            "Science" => Self::Science,
+            "Settings" => Self::Settings,
+            "System" => Self::System,
+            _ => return None,
+        })
+    }
+
+    /// Un programa va en todas las categorías que declara.
+    pub fn holds(self, entry: &Entry) -> bool {
+        let mut named = entry.categories.iter().filter_map(|name| Self::named(name));
+        match self {
+            Self::Other => named.next().is_none(),
+            category => named.any(|other| other == category),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Catalog {
     pub apps: Apps,
@@ -50,6 +111,28 @@ impl Catalog {
 mod tests {
     use super::*;
     use crate::testing::catalog;
+
+    #[test]
+    fn categories_come_from_the_desktop_files() {
+        let catalog = catalog(&[
+            (
+                "a.desktop",
+                "Name=a\nExec=x\nCategories=GTK;Office;Graphics;Viewer;",
+            ),
+            ("b.desktop", "Name=b\nExec=x\nCategories=Audio;AudioVideo;"),
+            ("c.desktop", "Name=c\nExec=x\nCategories=X-Propia;"),
+            ("d.desktop", "Name=d\nExec=x"),
+        ]);
+        let of = |id: &str| {
+            let entry = catalog.apps.get(id).unwrap();
+            let all = Category::ALL.into_iter();
+            all.filter(|category| category.holds(entry)).collect::<Vec<_>>()
+        };
+        assert_eq!(of("a.desktop"), [Category::Graphics, Category::Office]);
+        assert_eq!(of("b.desktop"), [Category::Multimedia]);
+        assert_eq!(of("c.desktop"), [Category::Other]);
+        assert_eq!(of("d.desktop"), [Category::Other]);
+    }
 
     #[test]
     fn only_what_belongs_in_the_menu() {

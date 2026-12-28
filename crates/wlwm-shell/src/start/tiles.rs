@@ -8,10 +8,14 @@ use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 
 use super::{
     Key, Outcome, StartMenuLayout, StartMsg, Traits,
-    common::{Row, Target, launch, move_tile, neighbor, outline, rows, scrollbar, sized, view_letters},
+    common::{
+        FOLDER, INDENT, Row, Target, category_row, chevron, launch, move_tile, neighbor, outline, rows,
+        scrollbar, sized, toggle, view_letters,
+    },
     finder::Finder,
 };
 use crate::{
+    catalog::Category,
     field::Field,
     images::Symbol,
     store::TileSize,
@@ -107,6 +111,8 @@ struct Tiles {
     finder: Finder,
     focus: Focus,
     letters: bool,
+    /// Categorías desplegadas.
+    open: Vec<Category>,
     rail_open: bool,
     list_offset: f32,
     tiles_offset: f32,
@@ -121,6 +127,7 @@ impl Tiles {
             finder: Finder::default(),
             focus: Focus::None,
             letters: false,
+            open: Vec::new(),
             rail_open: false,
             list_offset: 0.0,
             tiles_offset: 0.0,
@@ -146,7 +153,7 @@ impl Tiles {
     /// Lleva los dos desplazamientos a un lugar posible.
     fn clamp(&mut self, (width, height): (i32, i32), ctx: &Ctx) {
         let row = self.options.row_height as f32;
-        let rows = rows(ctx).len() as f32 * row;
+        let rows = rows(ctx, &self.open).len() as f32 * row;
         let most = (rows - self.list_height(height)).max(0.0);
         self.list_offset = self.list_offset.clamp(0.0, most);
         let (_, _, tiles) = self.place(width, ctx);
@@ -213,7 +220,7 @@ impl Tiles {
         let colors = ctx.skin.colors;
         let (width, row_height) = (options.list_width as f32, options.row_height as f32);
         let catalog = ctx.catalog;
-        let rows = rows(ctx);
+        let rows = rows(ctx, &self.open);
         let view = self.list_height(height);
         let first = (self.list_offset / row_height).floor() as usize;
         let count = (view / row_height).ceil() as usize + 1;
@@ -239,22 +246,42 @@ impl Tiles {
                 )
                 .hover(fill(colors.row_hover))
                 .on(Msg::Start(StartMsg::Letters)),
-                Row::App(id) => {
+                Row::App(id) | Row::Inside(id) => {
                     let name = catalog.apps.get(id).map_or("", |entry| entry.name.as_str());
                     let icon = ctx.app_icon(Some(id), options.icon_size);
+                    let left = if matches!(row, Row::Inside(_)) {
+                        16.0 + INDENT
+                    } else {
+                        16.0
+                    };
+                    let name_left = left + size + 8.0;
                     area(
                         width,
                         row_height,
                         vec![
-                            ((16.0, (row_height - size) / 2.0), icon),
+                            ((left, (row_height - size) / 2.0), icon),
                             (
-                                (24.0 + size, 0.0),
-                                text(label(name), width - size - 28.0, row_height),
+                                (name_left, 0.0),
+                                text(label(name), width - name_left - 4.0, row_height),
                             ),
                         ],
                     )
                     .hover(fill(colors.row_hover))
                     .on(launch(id))
+                }
+                Row::Category(category, open) => {
+                    let icon = ctx.named_icon(FOLDER, options.icon_size);
+                    let arrow = ctx.symbol(chevron(*open), 12, colors.panel_text_secondary);
+                    let name = label(ctx.texts.category(*category));
+                    let name_left = 24.0 + size;
+                    let parts = vec![
+                        ((16.0, (row_height - size) / 2.0), icon),
+                        ((name_left, 0.0), text(name, width - name_left - 28.0, row_height)),
+                        ((width - 24.0, (row_height - 12.0) / 2.0), arrow),
+                    ];
+                    area(width, row_height, parts)
+                        .hover(fill(colors.row_hover))
+                        .on(Msg::Start(StartMsg::Category(*category)))
                 }
             };
             let node = if self.focus == Focus::Row(index) {
@@ -481,12 +508,12 @@ impl Tiles {
     }
 
     fn move_focus(&mut self, key: Key, size: (i32, i32), ctx: &Ctx) {
-        let rows = rows(ctx);
+        let rows = rows(ctx, &self.open);
         let (tiles, ..) = self.place(size.0, ctx);
         let places: Vec<Rect> = tiles.iter().map(|placed| placed.rect).collect();
         let rail = rail_items(ctx).len() + 1;
-        let is_app = |index: &usize| matches!(rows.get(*index), Some(Row::App(_)));
-        let first_row = (0..rows.len()).find(is_app).map_or(Focus::None, Focus::Row);
+        let is_choice = |index: &usize| rows.get(*index).is_some_and(|row| row.msg().is_some());
+        let first_row = (0..rows.len()).find(is_choice).map_or(Focus::None, Focus::Row);
         let first_tile = if tiles.is_empty() {
             Focus::Rail(rail - 1)
         } else {
@@ -497,18 +524,23 @@ impl Tiles {
             (Focus::None, Key::Right | Key::Tab) => first_tile,
             (Focus::None, _) => first_row,
 
-            (Focus::Row(at), Key::Down) => (at + 1..rows.len()).find(is_app).map_or(self.focus, Focus::Row),
-            (Focus::Row(at), Key::Up) => (0..at).rev().find(is_app).map_or(self.focus, Focus::Row),
+            (Focus::Row(at), Key::Down) => (at + 1..rows.len())
+                .find(is_choice)
+                .map_or(self.focus, Focus::Row),
+            (Focus::Row(at), Key::Up) => (0..at).rev().find(is_choice).map_or(self.focus, Focus::Row),
             (Focus::Row(at), Key::PageDown) => {
                 let to = (at + self.page(size.1)).min(rows.len() - 1);
-                (0..=to).rev().find(is_app).map_or(self.focus, Focus::Row)
+                (0..=to).rev().find(is_choice).map_or(self.focus, Focus::Row)
             }
             (Focus::Row(at), Key::PageUp) => {
                 let to = at.saturating_sub(self.page(size.1));
-                (to..rows.len()).find(is_app).map_or(self.focus, Focus::Row)
+                (to..rows.len()).find(is_choice).map_or(self.focus, Focus::Row)
             }
             (Focus::Row(_), Key::Home) => first_row,
-            (Focus::Row(_), Key::End) => (0..rows.len()).rev().find(is_app).map_or(self.focus, Focus::Row),
+            (Focus::Row(_), Key::End) => (0..rows.len())
+                .rev()
+                .find(is_choice)
+                .map_or(self.focus, Focus::Row),
             (Focus::Row(_), Key::Right | Key::Tab) => first_tile,
             (Focus::Row(_), Key::Left) => Focus::Rail(rail - 1),
 
@@ -537,10 +569,7 @@ impl Tiles {
     fn activate(&self, size: (i32, i32), ctx: &Ctx) -> Option<Msg> {
         match self.focus {
             Focus::None => None,
-            Focus::Row(index) => match rows(ctx).get(index)? {
-                Row::App(id) => Some(launch(id)),
-                _ => None,
-            },
+            Focus::Row(index) => rows(ctx, &self.open).get(index)?.msg(),
             Focus::Tile(index) => {
                 let (tiles, ..) = self.place(size.0, ctx);
                 let placed = tiles.get(index)?;
@@ -584,6 +613,7 @@ impl StartMenuLayout for Tiles {
         for (id, _) in catalog.shown() {
             ctx.app_icon(Some(id), self.options.icon_size);
         }
+        ctx.named_icon(FOLDER, self.options.icon_size);
         let store = ctx.store;
         for tile in store.groups.iter().flat_map(|group| &group.tiles) {
             ctx.app_icon(Some(&tile.app), tile_icon(tile.size));
@@ -652,7 +682,9 @@ impl StartMenuLayout for Tiles {
             StartMsg::Letters => self.letters = !self.letters,
             StartMsg::Letter(letter) => {
                 self.letters = false;
-                let row = rows(ctx).iter().position(|row| *row == Row::Letter(letter));
+                let row = rows(ctx, &self.open)
+                    .iter()
+                    .position(|row| *row == Row::Letter(letter));
                 if let Some(row) = row {
                     self.list_offset = row as f32 * self.options.row_height as f32;
                 }
@@ -664,6 +696,16 @@ impl StartMenuLayout for Tiles {
                     field.insert(&content.name);
                     self.renaming = Some((group, field));
                 }
+            }
+            StartMsg::Category(category) => {
+                toggle(&mut self.open, category);
+                // Las filas de abajo se corrieron: lo elegido pasa a ser la categoría.
+                if let (Focus::Row(_), Some(row)) =
+                    (self.focus, category_row(&rows(ctx, &self.open), category))
+                {
+                    self.focus = Focus::Row(row);
+                }
+                self.clamp(size, ctx);
             }
             // De otros diseños.
             StartMsg::Search
@@ -885,6 +927,7 @@ fn target(tiles: &[Placed], headers: &[Rect], dragged: (usize, usize), point: (f
 
 #[cfg(test)]
 mod tests {
+    use wlwm_config::ProgramList;
     use wlwm_theme::{Mode, Skin};
 
     use super::*;
@@ -908,6 +951,7 @@ mod tests {
         images: Images,
         user: User,
         system: System,
+        programs: ProgramList,
     }
 
     impl Fixture {
@@ -928,6 +972,7 @@ mod tests {
                 images: Images::default(),
                 user: User::default(),
                 system: System::default(),
+                programs: ProgramList::All,
             }
         }
 
@@ -941,6 +986,7 @@ mod tests {
                 user: &self.user,
                 system: &self.system,
                 recent: &[],
+                programs: self.programs,
                 now: 0,
                 pointer: None,
             }
@@ -987,6 +1033,32 @@ mod tests {
             Outcome::Do(Msg::PowerMenu)
         );
         assert_eq!(press(&mut menu, &[Key::Escape]), Outcome::Close);
+    }
+
+    #[test]
+    fn categories_open_in_place() {
+        let mut fixture = Fixture::new();
+        fixture.programs = ProgramList::Categories;
+        fixture.catalog = catalog(&[
+            ("a.desktop", "Name=app\nExec=a\nCategories=Game;"),
+            ("b.desktop", "Name=bpp\nExec=b\nCategories=Office;"),
+        ]);
+        let mut menu = tiles(&fixture);
+        let ctx = fixture.ctx();
+        let category = |category| Msg::Start(StartMsg::Category(category));
+        menu.key(Key::Down, SIZE, &ctx);
+        menu.key(Key::Down, SIZE, &ctx);
+        assert_eq!(
+            menu.key(Key::Enter, SIZE, &ctx),
+            Outcome::Do(category(Category::Office))
+        );
+        menu.handle(StartMsg::Category(Category::Office), SIZE, &ctx);
+        menu.handle(StartMsg::Category(Category::Games), SIZE, &ctx);
+        assert_eq!(menu.focus, Focus::Row(0));
+        menu.key(Key::Down, SIZE, &ctx);
+        assert_eq!(menu.key(Key::Enter, SIZE, &ctx), Outcome::Do(launch("a.desktop")));
+        menu.key(Key::End, SIZE, &ctx);
+        assert_eq!(menu.key(Key::Enter, SIZE, &ctx), Outcome::Do(launch("b.desktop")));
     }
 
     #[test]

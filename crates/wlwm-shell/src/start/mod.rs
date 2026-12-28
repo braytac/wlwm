@@ -10,7 +10,10 @@ mod tiles;
 use toml::Table;
 use wlwm_ui::{Fonts, Node};
 
+pub use common::{FOLDER, categories};
+
 use crate::{
+    catalog::Category,
     field::Edit,
     store::Store,
     view::{Ctx, Msg},
@@ -32,6 +35,8 @@ pub enum StartMsg {
     Home,
     AllApps,
     Recommended,
+    /// Despliega o pliega una categoría.
+    Category(Category),
     /// Página de anclados.
     PinPage(usize),
 }

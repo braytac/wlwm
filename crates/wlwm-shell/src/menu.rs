@@ -33,6 +33,8 @@ pub enum Icon {
     Symbol(Symbol),
     /// Ícono de una aplicación instalada.
     App(String),
+    /// Ícono del tema.
+    Named(&'static str),
     /// Lo que manda otro programa.
     Other(tray::Icon),
 }
@@ -115,6 +117,7 @@ impl Menu {
                 Icon::None => None,
                 Icon::Symbol(symbol) => Some(ctx.symbol(*symbol, 16, color(item))),
                 Icon::App(id) => Some(ctx.app_icon(Some(id), 16)),
+                Icon::Named(name) => Some(ctx.named_icon(name, 16)),
                 Icon::Other(icon) => Some(crate::tray::icon(icon, 16, color(item), ctx)),
             }
         };

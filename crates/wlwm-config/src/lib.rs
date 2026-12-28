@@ -43,6 +43,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub desktop: Desktop,
     pub taskbar: Taskbar,
+    pub start_menu: StartMenu,
     pub programs: Programs,
     pub keyboard: Keyboard,
     pub mouse: Mouse,
@@ -64,6 +65,7 @@ impl Default for Config {
             appearance: Appearance::default(),
             desktop: Desktop::default(),
             taskbar: Taskbar::default(),
+            start_menu: StartMenu::default(),
             programs: Programs::default(),
             keyboard: Keyboard::default(),
             mouse: Mouse::default(),
@@ -216,6 +218,23 @@ impl Default for Taskbar {
             group: true,
         }
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StartMenu {
+    pub programs: ProgramList,
+}
+
+/// Cómo se listan todos los programas en el menú inicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProgramList {
+    /// Agrupados según las categorías de sus `.desktop`.
+    #[default]
+    Categories,
+    /// Todos juntos, por orden alfabético.
+    All,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

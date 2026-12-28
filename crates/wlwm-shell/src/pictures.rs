@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use wlwm_config::Taskbar;
+use wlwm_config::{ProgramList, Taskbar};
 use wlwm_theme::{Color, Mode, Skin, TrayLayout};
 use wlwm_ui::{Fonts, Image, Node, Region, Scene};
 
@@ -19,14 +19,14 @@ use crate::{
         power::Power,
         tray::Icon,
     },
-    catalog::Catalog,
+    catalog::{Catalog, Category},
     flyout::{Flyout, Kind, Page},
     i18n::Texts,
     images::{Images, LOGO, Symbol},
     menu::{Item, Menu},
     notices::{self, Display},
     recent::Recent,
-    start,
+    start::{self, StartMsg},
     store::{Group, Store, Tile, TileSize},
     system::{Keyboard, Saved, System},
     tasks::{Task, Window},
@@ -116,6 +116,7 @@ struct Stage {
     user: User,
     recent: Vec<Recent>,
     system: System,
+    programs: ProgramList,
     /// El tema de íconos trae logotipo.
     logo: bool,
 }
@@ -203,6 +204,7 @@ impl Stage {
             }],
             logo: false,
             system: System::default(),
+            programs: ProgramList::All,
         }
     }
 
@@ -215,6 +217,7 @@ impl Stage {
             images: &mut self.images,
             user: &self.user,
             recent: &self.recent,
+            programs: self.programs,
             system: &self.system,
             now: 0,
             pointer: None,
@@ -370,6 +373,28 @@ fn start_menu() {
         });
         menu.insert("pp", &stage.ctx());
         stage.check(&format!("search-{name}"), size, |ctx, fonts| {
+            menu.view(size, ctx, fonts)
+        });
+    }
+}
+
+#[test]
+fn program_categories() {
+    // En la de XP son menús desplegables, que tienen su prueba.
+    for (skin, mode, name) in LOOKS.into_iter().filter(|(skin, ..)| *skin != "winxp") {
+        let mut stage = Stage::new(skin, mode);
+        stage.programs = ProgramList::Categories;
+        stage.catalog = catalog(&[
+            ("a.desktop", "Name=a\nExec=a\nIcon=a\nCategories=Office;"),
+            ("b.desktop", "Name=b\nExec=b\nIcon=b\nCategories=Office;Game;"),
+            ("c.desktop", "Name=c\nExec=c\nIcon=c"),
+        ]);
+        let mut menu = start::layout(&stage.skin.start_menu).unwrap();
+        let size = menu.size(None, (1280, 760));
+        menu.open();
+        menu.handle(StartMsg::AllApps, size, &stage.ctx());
+        menu.handle(StartMsg::Category(Category::Office), size, &stage.ctx());
+        stage.check(&format!("categories-{name}"), size, |ctx, fonts| {
             menu.view(size, ctx, fonts)
         });
     }

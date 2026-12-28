@@ -8,11 +8,13 @@ use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 use super::{
     Key, Outcome, StartMenuLayout, StartMsg, Traits,
     common::{
-        Row, Target, all_apps, launch, move_tile, neighbor, new_apps, outline, scrollbar, sized, view_letters,
+        FOLDER, INDENT, Row, Target, all_apps, category_row, chevron, launch, move_tile, neighbor, new_apps,
+        outline, scrollbar, sized, toggle, view_letters,
     },
     finder::Finder,
 };
 use crate::{
+    catalog::Category,
     images::Symbol,
     recent::Recent,
     view::{Ctx, Msg, area, editable, fill, text},
@@ -204,6 +206,8 @@ struct Grid {
     pins: usize,
     focus: Option<Spot>,
     letters: bool,
+    /// Categorías desplegadas.
+    open: Vec<Category>,
     offset: f32,
     drag: Option<Drag>,
 }
@@ -232,8 +236,8 @@ fn rows_for(height: i32, row: i32) -> i32 {
     (height + row - 1) / row
 }
 
-fn is_app(row: Option<&Row>) -> bool {
-    matches!(row, Some(Row::App(_)))
+fn is_choice(row: Option<&Row>) -> bool {
+    row.is_some_and(|row| row.msg().is_some())
 }
 
 impl Grid {
@@ -245,6 +249,7 @@ impl Grid {
             pins: 0,
             focus: None,
             letters: false,
+            open: Vec::new(),
             offset: 0.0,
             drag: None,
         }
@@ -268,6 +273,7 @@ impl Grid {
     fn go(&mut self, page: Page) {
         self.page = page;
         self.letters = false;
+        self.open.clear();
         self.offset = 0.0;
         self.focus = None;
     }
@@ -322,7 +328,7 @@ impl Grid {
     fn content_height(&self, shape: &Shape, ctx: &Ctx) -> f32 {
         match self.page {
             Page::Home => 0.0,
-            Page::All => (all_apps(ctx).len() as i32 * self.options.list.row_height) as f32,
+            Page::All => (all_apps(ctx, &self.open).len() as i32 * self.options.list.row_height) as f32,
             Page::More => {
                 let rows = suggestions(ctx).len().div_ceil(self.recommended_columns(shape));
                 (rows as i32 * self.options.recommended.cell_height) as f32
@@ -388,10 +394,7 @@ impl Grid {
             Spot::Switch if self.page == Page::Home => Msg::Start(StartMsg::AllApps),
             Spot::Switch => Msg::Start(StartMsg::Home),
             Spot::Pin(pin) => launch(pins(ctx).get(pin)?.1),
-            Spot::Row(row) => match all_apps(ctx).get(row)? {
-                Row::App(app) => launch(app),
-                _ => return None,
-            },
+            Spot::Row(row) => all_apps(ctx, &self.open).get(row)?.msg()?,
             Spot::More => Msg::Start(StartMsg::Recommended),
             Spot::Recommended(index) => suggestions(ctx).get(index)?.msg(),
             Spot::User => Msg::UserMenu,
@@ -404,8 +407,10 @@ impl Grid {
         match self.page {
             Page::Home => None,
             Page::All => {
-                let rows = all_apps(ctx);
-                (0..rows.len()).find(|row| is_app(rows.get(*row))).map(Spot::Row)
+                let rows = all_apps(ctx, &self.open);
+                (0..rows.len())
+                    .find(|row| is_choice(rows.get(*row)))
+                    .map(Spot::Row)
             }
             Page::More => (!suggestions(ctx).is_empty()).then_some(Spot::Recommended(0)),
         }
@@ -474,17 +479,23 @@ impl Grid {
     }
 
     fn move_row(&self, row: usize, key: Key, shape: &Shape, ctx: &Ctx) -> Option<Spot> {
-        let rows = all_apps(ctx);
+        let rows = all_apps(ctx, &self.open);
         let page = (self.view_height(shape) / self.options.list.row_height as f32) as usize;
-        let is_app = |row: &usize| is_app(rows.get(*row));
+        let is_choice = |row: &usize| is_choice(rows.get(*row));
         let last = rows.len().saturating_sub(1);
         match key {
-            Key::Up => return (0..row).rev().find(is_app).map(Spot::Row).or(Some(Spot::Switch)),
-            Key::Down => (row + 1..rows.len()).find(is_app),
-            Key::PageUp => (row.saturating_sub(page)..rows.len()).find(is_app),
-            Key::PageDown => (0..=(row + page).min(last)).rev().find(is_app),
-            Key::Home => (0..rows.len()).find(is_app),
-            Key::End => (0..rows.len()).rev().find(is_app),
+            Key::Up => {
+                return (0..row)
+                    .rev()
+                    .find(is_choice)
+                    .map(Spot::Row)
+                    .or(Some(Spot::Switch));
+            }
+            Key::Down => (row + 1..rows.len()).find(is_choice),
+            Key::PageUp => (row.saturating_sub(page)..rows.len()).find(is_choice),
+            Key::PageDown => (0..=(row + page).min(last)).rev().find(is_choice),
+            Key::Home => (0..rows.len()).find(is_choice),
+            Key::End => (0..rows.len()).rev().find(is_choice),
             _ => None,
         }
         .map(Spot::Row)
@@ -815,17 +826,22 @@ impl Grid {
         let icon_left = list.text_left as f32 - side - 20.0 - icon_size;
         let first = (self.offset / height).floor() as usize;
         let count = (self.view_height(shape) / height).ceil() as usize + 1;
-        let rows = all_apps(ctx);
+        let rows = all_apps(ctx, &self.open);
         let mut children = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(first).take(count) {
             let node = match row {
-                Row::App(id) => {
+                Row::App(id) | Row::Inside(id) => {
                     let name = ctx.catalog.apps.get(id).map_or("", |entry| entry.name.as_str());
                     let label = Label::new(name, colors.panel_text);
-                    let left = list.text_left as f32 - side;
+                    let shift = if matches!(row, Row::Inside(_)) {
+                        INDENT
+                    } else {
+                        0.0
+                    };
+                    let left = list.text_left as f32 - side + shift;
                     let icon = ctx.app_icon(Some(id), list.icon_size);
                     let parts = vec![
-                        ((icon_left, (height - icon_size) / 2.0), icon),
+                        ((icon_left + shift, (height - icon_size) / 2.0), icon),
                         ((left, 0.0), text(label, width - left - 8.0, height)),
                     ];
                     area(width, height, parts)
@@ -838,6 +854,20 @@ impl Grid {
                     area(width, height, vec![((icon_left, 0.0), label)])
                         .hover(Self::row_hover(ctx))
                         .on(Msg::Start(StartMsg::Letters))
+                }
+                Row::Category(category, open) => {
+                    let label = Label::new(ctx.texts.category(*category), colors.panel_text);
+                    let left = list.text_left as f32 - side;
+                    let icon = ctx.named_icon(FOLDER, list.icon_size);
+                    let arrow = ctx.symbol(chevron(*open), 12, colors.panel_text_secondary);
+                    let parts = vec![
+                        ((icon_left, (height - icon_size) / 2.0), icon),
+                        ((left, 0.0), text(label, width - left - 40.0, height)),
+                        ((width - 28.0, (height - 12.0) / 2.0), arrow),
+                    ];
+                    area(width, height, parts)
+                        .hover(Self::row_hover(ctx))
+                        .on(Msg::Start(StartMsg::Category(*category)))
                 }
                 Row::Recent => continue,
             };
@@ -912,6 +942,7 @@ impl StartMenuLayout for Grid {
         for (id, _) in catalog.shown() {
             ctx.app_icon(Some(id), self.options.list.icon_size);
         }
+        ctx.named_icon(FOLDER, self.options.list.icon_size);
         for (_, app) in pins(ctx) {
             ctx.app_icon(Some(app), self.options.pinned.icon_size);
         }
@@ -985,9 +1016,20 @@ impl StartMenuLayout for Grid {
             StartMsg::Letters => self.letters = !self.letters,
             StartMsg::Letter(letter) => {
                 self.letters = false;
-                let row = all_apps(ctx).iter().position(|row| *row == Row::Letter(letter));
+                let row = all_apps(ctx, &self.open)
+                    .iter()
+                    .position(|row| *row == Row::Letter(letter));
                 if let Some(row) = row {
                     self.offset = (row as i32 * self.options.list.row_height) as f32;
+                }
+            }
+            StartMsg::Category(category) => {
+                toggle(&mut self.open, category);
+                // Las filas de abajo se corrieron: lo elegido pasa a ser la categoría.
+                if let (Some(Spot::Row(_)), Some(row)) =
+                    (self.focus, category_row(&all_apps(ctx, &self.open), category))
+                {
+                    self.focus = Some(Spot::Row(row));
                 }
             }
             // De otros diseños.
@@ -1084,6 +1126,7 @@ impl StartMenuLayout for Grid {
 
 #[cfg(test)]
 mod tests {
+    use wlwm_config::ProgramList;
     use wlwm_theme::{Mode, Skin};
 
     use super::*;
@@ -1108,6 +1151,7 @@ mod tests {
         user: User,
         recent: Vec<Recent>,
         system: System,
+        programs: ProgramList,
     }
 
     impl Fixture {
@@ -1137,6 +1181,7 @@ mod tests {
                 images: Images::default(),
                 user: User::default(),
                 system: System::default(),
+                programs: ProgramList::All,
                 recent: vec![recent("/1"), recent("/2"), recent("/3")],
             }
         }
@@ -1151,6 +1196,7 @@ mod tests {
                 user: &self.user,
                 system: &self.system,
                 recent: &self.recent,
+                programs: self.programs,
                 now: 0,
                 pointer: None,
             }
@@ -1231,6 +1277,29 @@ mod tests {
             scene(&mut menu, SIZE, &mut fixture).at((200.0, 200.0)),
             Some(&launch("c.desktop"))
         );
+    }
+
+    #[test]
+    fn categories_open_in_place() {
+        let mut fixture = Fixture::new();
+        fixture.programs = ProgramList::Categories;
+        fixture.catalog = catalog(&[
+            ("a.desktop", "Name=app\nExec=a\nCategories=Game;"),
+            ("b.desktop", "Name=bpp\nExec=b\nCategories=Office;"),
+        ]);
+        let mut menu = grid(&fixture);
+        let ctx = fixture.ctx();
+        menu.handle(StartMsg::AllApps, SIZE, &ctx);
+        menu.key(Key::Down, SIZE, &ctx);
+        let games = StartMsg::Category(Category::Games);
+        assert_eq!(menu.key(Key::Enter, SIZE, &ctx), Outcome::Do(Msg::Start(games)));
+        menu.handle(games, SIZE, &ctx);
+        menu.key(Key::Down, SIZE, &ctx);
+        assert_eq!(menu.key(Key::Enter, SIZE, &ctx), app('a'));
+        // Al volver a entrar están plegadas.
+        menu.handle(StartMsg::Home, SIZE, &ctx);
+        menu.handle(StartMsg::AllApps, SIZE, &ctx);
+        assert_eq!(all_apps(&ctx, &menu.open).len(), 2);
     }
 
     #[test]
