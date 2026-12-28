@@ -83,6 +83,10 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 | | `clock_align`, `clock_lines` | `center` o `right`, y altura del centro de cada renglón |
 | | `preview` | miniaturas: `width`, `height`, `padding`, `gap` |
 | `start_menu` | `layout` | nombre del diseño: `tiles` o `pinned-grid` |
+| `lock_screen` | `centered` | hora arriba en el centro, o abajo a la izquierda |
+| | `margin` | desde el borde hasta la hora, `[a lo ancho, a lo alto]` |
+| | `time_size`, `date_size`, `name_size` | tamaño de la hora, la fecha y el nombre |
+| | `picture`, `field` | imagen del usuario, y `[ancho, alto]` del cuadro de la contraseña |
 | `overview` | `thumbnail_height` | alto de una ventana en Alt+Tab y en la vista de tareas |
 | | `padding`, `title_height`, `gap`, `margin` | espacios de cada tarjeta |
 | | `desktop_height` | alto de los escritorios virtuales |

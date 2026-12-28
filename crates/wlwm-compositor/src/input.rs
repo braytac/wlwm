@@ -361,9 +361,7 @@ impl Wlwm {
             _ if self.menu.is_some() || self.overview.is_some() => None,
             Under::Window(_, surface, origin)
             | Under::Layer(_, surface, origin)
-            | Under::Lock(surface, origin) => {
-                Some((surface.clone(), *origin))
-            }
+            | Under::Lock(surface, origin) => Some((surface.clone(), *origin)),
             _ => None,
         }
     }

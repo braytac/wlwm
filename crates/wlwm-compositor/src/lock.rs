@@ -158,7 +158,9 @@ impl Wlwm {
 
     /// Pide el bloqueo de la pantalla al programa configurado.
     pub fn lock_screen(&mut self) {
-        if !self.is_locked() {
+        if self.is_locked() {
+            self.broadcast(&Event::LockAgain);
+        } else {
             let command = self.config.lock.command.clone();
             self.spawn(&command);
         }
@@ -318,7 +320,11 @@ impl Wlwm {
         lock.surfaces.clear();
         // Que se caiga antes de confirmarse tampoco abre la sesión.
         let (falls, last) = lock.falls;
-        let falls = if last.is_none_or(|last| last.elapsed() > LONGEST) { 0 } else { falls };
+        let falls = if last.is_none_or(|last| last.elapsed() > LONGEST) {
+            0
+        } else {
+            falls
+        };
         let wait = match falls {
             0 => Duration::ZERO,
             falls => Duration::from_secs(1 << falls.min(5)).min(LONGEST),

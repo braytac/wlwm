@@ -80,6 +80,8 @@ pub enum Event {
     },
     /// La pantalla se bloqueó o se desbloqueó. Al suscribirse llega solo si lo está.
     Locked(bool),
+    /// Se pidió bloquear y ya estaba el protector: al salir, que pida la contraseña.
+    LockAgain,
     Outputs(Vec<Output>),
     Relay(Relay),
     /// No se pudo abrir algo.

@@ -57,7 +57,7 @@ const STORES: [&str; 9] = [
     "bauh.desktop",
 ];
 /// El que se ve si no se eligió ninguno.
-const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-desktop/assets/wallpaper.svg");
+const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-ui/assets/wallpaper.svg");
 /// Cuántas veces más grande que su vista previa es una pantalla común.
 const SCREENFUL: u32 = 5;
 const MAX_WALLPAPERS: usize = 300;

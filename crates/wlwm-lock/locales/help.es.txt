@@ -1,0 +1,7 @@
+Uso: wlwm-lock [--saver] [--config ARCHIVO]
+
+Bloquea la pantalla hasta que se escribe la contraseña del usuario.
+
+  --saver           empieza por el protector de pantalla elegido
+  --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
+  -h, --help        muestra esta ayuda

@@ -437,7 +437,7 @@ impl App {
         let (command, output) = match event {
             Event::Shell { command, output } => (command, output),
             Event::ClickedOutside | Event::Locked(true) => return self.close_popups(),
-            Event::Locked(false) => return,
+            Event::Locked(false) | Event::LockAgain => return,
             Event::Keyboard { layouts, active } => {
                 self.model.system.keyboard = Keyboard { layouts, active };
                 return self.redraw_bars();

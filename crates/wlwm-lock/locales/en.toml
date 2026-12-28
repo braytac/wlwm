@@ -1,0 +1,7 @@
+password = "Password"
+wrong = "The password is incorrect. Try again."
+checking = "One moment…"
+caps = "Caps Lock is on"
+months = "January,February,March,April,May,June,July,August,September,October,November,December"
+weekdays = "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday"
+date = "{weekday}, {month} {day}"

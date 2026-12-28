@@ -748,7 +748,11 @@ impl Wlwm {
                     .map(|layer| layer.wl_surface().clone())
             })
             .or_else(|| Some(self.active.as_ref()?.toplevel()?.wl_surface().clone()));
-        let target = if self.is_locked() { self.lock_focus() } else { target };
+        let target = if self.is_locked() {
+            self.lock_focus()
+        } else {
+            target
+        };
         if let Some(keyboard) = self.seat.get_keyboard()
             && keyboard.current_focus() != target
         {

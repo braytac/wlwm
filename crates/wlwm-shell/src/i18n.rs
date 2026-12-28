@@ -63,17 +63,7 @@ enum ClockStyle {
 impl Texts {
     /// Textos en el idioma de la sesión; inglés si no es español.
     pub fn from_env(format: Clock) -> Self {
-        let value = |names: &[&str]| {
-            names
-                .iter()
-                .filter_map(|name| std::env::var(name).ok())
-                .find(|value| !value.is_empty())
-                .unwrap_or_default()
-        };
-        let mut texts = Self::new(
-            Locale::from_env().language(),
-            &value(&["LC_ALL", "LC_TIME", "LANG"]),
-        );
+        let mut texts = Self::new(Locale::from_env().language(), &wlwm_config::time_locale());
         texts.format = format;
         texts
     }

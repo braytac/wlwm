@@ -144,6 +144,15 @@ height = 140
 vertical = true
 margin = 50
 
+[lock_screen]                           # propio; medidas de Windows 10 22H2 a ojo
+centered = false
+margin = [40, 60]
+time_size = 112
+date_size = 52
+picture = 192
+name_size = 40
+field = [296, 32]
+
 [overview]                              # propio
 thumbnail_height = 200
 padding = 8

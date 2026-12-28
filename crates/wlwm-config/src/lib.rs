@@ -304,6 +304,26 @@ pub enum DateOrder {
     YearFirst,
 }
 
+impl Clock {
+    /// Verdadero para mostrar 2:05 PM en vez de 14:05. `locale` es el de [`time_locale`].
+    pub fn twelve_hours(self, locale: &str) -> bool {
+        match self.hours {
+            Hours::Locale => locale.starts_with("en_US"),
+            Hours::Twelve => true,
+            Hours::TwentyFour => false,
+        }
+    }
+}
+
+/// Con qué costumbres se escriben la hora y la fecha, por ejemplo `es_AR.UTF-8`.
+pub fn time_locale() -> String {
+    ["LC_ALL", "LC_TIME", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|value| !value.is_empty())
+        .unwrap_or_default()
+}
+
 /// Qué hacer cuando nadie usa el equipo. Los tiempos van en minutos; 0 es nunca.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]

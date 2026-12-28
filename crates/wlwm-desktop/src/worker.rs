@@ -28,7 +28,6 @@ use wlwm_xdg::{
 
 use crate::folder::{self, File, Generic, IconRef};
 
-const OWN_WALLPAPER: &[u8] = include_bytes!("../assets/wallpaper.svg");
 const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
 const FILE: &[u8] = include_bytes!("../assets/file.svg");
 const APP: &[u8] = include_bytes!("../assets/app.svg");
@@ -260,23 +259,15 @@ fn new_folder(folder: &Path, name: &str) -> io::Result<()> {
 }
 
 fn draw_wallpaper(request: &Wallpaper) -> Option<Image> {
-    let (width, height) = request.pixels;
-    let path = &request.path;
-    if !path.as_os_str().is_empty() {
-        let fit = match request.fit {
-            Fit::Fill => Placement::Fill,
-            Fit::Contain => Placement::Contain,
-            Fit::Stretch => Placement::Stretch,
-            Fit::Center => Placement::Center,
-        };
-        match image::load(path, width, height, fit) {
-            Ok(image) => return Some(image),
-            Err(error) => warn!(%error, "no se pudo usar el fondo elegido; queda el de wlwm"),
-        }
-    }
-    image::decode(OWN_WALLPAPER, width, height, Placement::Fill)
-        .inspect_err(|error| warn!(%error, "no se pudo dibujar el fondo"))
-        .ok()
+    let fit = match request.fit {
+        Fit::Fill => Placement::Fill,
+        Fit::Contain => Placement::Contain,
+        Fit::Stretch => Placement::Stretch,
+        Fit::Center => Placement::Center,
+    };
+    image::wallpaper(&request.path, request.pixels, fit, |error| {
+        warn!(%error, "no se pudo usar el fondo elegido; queda el de wlwm");
+    })
 }
 
 #[cfg(test)]
@@ -311,7 +302,7 @@ mod tests {
 
     #[test]
     fn own_images_are_valid() {
-        for data in [OWN_WALLPAPER, FOLDER, FILE, APP] {
+        for data in [FOLDER, FILE, APP] {
             assert!(image::decode(data, 64, 64, Placement::Fill).is_ok());
         }
         // Un fondo que no se puede leer no deja la pantalla vacía.

@@ -1,0 +1,3 @@
+#%PAM-1.0
+# Arch y derivadas.
+auth include system-auth

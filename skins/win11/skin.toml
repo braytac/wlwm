@@ -154,6 +154,15 @@ height = 48
 vertical = false
 margin = 60
 
+[lock_screen]                           # win11React
+centered = true
+margin = [24, 160]
+time_size = 60
+date_size = 18
+picture = 200
+name_size = 24
+field = [296, 32]                       # propio
+
 [colors.dark]
 accent_text = "#000000"                 # win11React
 quick_tile = "#363638"

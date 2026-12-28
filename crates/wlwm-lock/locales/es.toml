@@ -1,0 +1,7 @@
+password = "Contraseña"
+wrong = "La contraseña no es correcta. Intentá de nuevo."
+checking = "Un momento…"
+caps = "Bloq Mayús está activado"
+months = "enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre"
+weekdays = "lunes,martes,miércoles,jueves,viernes,sábado,domingo"
+date = "{weekday}, {day} de {month}"
