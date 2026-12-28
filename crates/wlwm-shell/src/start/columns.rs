@@ -3,15 +3,17 @@
 
 use serde::Deserialize;
 use toml::Table;
+use wlwm_config::ProgramList;
 use wlwm_system::power::Power;
 use wlwm_ui::{Align, Fonts, Label, Node, Rect, Style};
 
 use super::{
     Key, Outcome, StartMenuLayout, StartMsg, Traits,
-    common::{launch, neighbor, sized},
+    common::{FOLDER, INDENT, Row, category_row, category_rows, launch, neighbor, sized, toggle},
     finder::Finder,
 };
 use crate::{
+    catalog::Category,
     images::Symbol,
     view::{CONTROL_PANEL, Ctx, Msg, area, editable, fill, text},
 };
@@ -44,6 +46,9 @@ struct Options {
     list: Rows,
     /// Alto de «Todos los programas».
     all_height: i32,
+    /// Las categorías se abren en menús desplegables, por fuera de este.
+    #[serde(default)]
+    cascade: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -161,6 +166,8 @@ struct Columns {
     finder: Finder,
     /// Muestra todos los programas.
     all: bool,
+    /// Categorías desplegadas.
+    open: Vec<Category>,
     focus: Option<Spot>,
     offset: f32,
 }
@@ -263,6 +270,7 @@ impl Columns {
             options,
             finder: Finder::default(),
             all: false,
+            open: Vec::new(),
             focus: None,
             offset: 0.0,
         }
@@ -297,8 +305,21 @@ impl Columns {
         room.floor().max(0.0) as usize
     }
 
+    /// Las categorías van en menús desplegables.
+    fn cascades(&self, ctx: &Ctx) -> bool {
+        self.options.cascade && ctx.programs == ProgramList::Categories
+    }
+
+    /// Filas de la lista de todos los programas.
+    fn rows<'a>(&self, ctx: &Ctx<'a>) -> Vec<Row<'a>> {
+        match ctx.programs {
+            ProgramList::Categories => category_rows(ctx, &self.open),
+            ProgramList::All => ctx.catalog.shown().map(|(id, _)| Row::App(id)).collect(),
+        }
+    }
+
     fn list_height(&self, ctx: &Ctx) -> f32 {
-        ctx.catalog.shown().count() as f32 * self.options.list.row_height as f32
+        self.rows(ctx).len() as f32 * self.options.list.row_height as f32
     }
 
     fn clamp(&mut self, shape: &Shape, ctx: &Ctx) {
@@ -381,7 +402,7 @@ impl Columns {
         let mut spots = Vec::new();
         if self.all {
             let row = self.options.list.row_height as f32;
-            spots.extend((0..ctx.catalog.shown().count()).map(|index| {
+            spots.extend((0..self.rows(ctx).len()).map(|index| {
                 let y = shape.list.y + index as f32 * row - self.offset;
                 (
                     Spot::Row(index),
@@ -426,8 +447,8 @@ impl Columns {
     fn msg(&self, spot: Spot, shape: &Shape, ctx: &Ctx) -> Option<Msg> {
         Some(match spot {
             Spot::App(index) => launch(main_apps(ctx, self.room(shape)).0.get(index)?),
-            Spot::Row(index) => launch(ctx.catalog.shown().nth(index)?.0),
-            Spot::Switch => self.switch(),
+            Spot::Row(index) => self.rows(ctx).get(index)?.msg()?,
+            Spot::Switch => self.switch(ctx),
             Spot::Place(index) => {
                 places(ctx, !self.options.search_field)
                     .into_iter()
@@ -443,18 +464,18 @@ impl Columns {
         })
     }
 
-    fn switch(&self) -> Msg {
-        Msg::Start(if self.all {
-            StartMsg::Home
-        } else {
-            StartMsg::AllApps
-        })
+    fn switch(&self, ctx: &Ctx) -> Msg {
+        match self.all {
+            true => Msg::Start(StartMsg::Home),
+            false if self.cascades(ctx) => Msg::ProgramMenus,
+            false => Msg::Start(StartMsg::AllApps),
+        }
     }
 
     fn move_focus(&mut self, key: Key, shape: &Shape, ctx: &Ctx) {
         let spots = self.spots(shape, ctx);
         let has = |spot: Spot| spots.iter().any(|(other, _)| *other == spot);
-        let count = ctx.catalog.shown().count();
+        let count = self.rows(ctx).len();
         let page = (shape.list.height / self.options.list.row_height as f32) as usize;
         let first = spots[0].0;
         let row = |index: usize| Some(Spot::Row(index.min(count.saturating_sub(1))));
@@ -512,20 +533,32 @@ impl Columns {
     fn view_app(
         &self,
         app: &str,
-        (width, height): (f32, f32),
-        (icon_size, text_size): (i32, u16),
+        size: (f32, f32),
+        sizes: (i32, u16),
         chosen: bool,
         ctx: &mut Ctx,
     ) -> Node<Msg> {
         let name = ctx.catalog.apps.get(app).map_or("", |entry| entry.name.as_str());
+        let icon = ctx.app_icon(Some(app), sizes.0);
+        self.view_entry((icon, name, launch(app)), size, sizes, chosen, ctx)
+    }
+
+    /// Fila con un ícono y un nombre.
+    fn view_entry(
+        &self,
+        (icon, name, msg): (Node<Msg>, &str, Msg),
+        (width, height): (f32, f32),
+        (icon_size, text_size): (i32, u16),
+        chosen: bool,
+        ctx: &Ctx,
+    ) -> Node<Msg> {
         let label = Label::new(name, ctx.skin.colors.panel_text).size(text_size);
         let left = 2.0 * MARGIN + icon_size as f32;
-        let icon = ctx.app_icon(Some(app), icon_size);
         let parts = vec![
             ((MARGIN, ((height - icon_size as f32) / 2.0).round()), icon),
             ((left, 0.0), text(label, width - left - MARGIN, height)),
         ];
-        lit(area(width, height, parts), row_style(ctx), chosen).on(launch(app))
+        lit(area(width, height, parts), row_style(ctx), chosen).on(msg)
     }
 
     fn view_left(&self, shape: &Shape, ctx: &mut Ctx) -> Vec<((f32, f32), Node<Msg>)> {
@@ -557,20 +590,29 @@ impl Columns {
             return children;
         }
         if self.all {
-            let apps: Vec<&str> = ctx.catalog.shown().map(|(id, _)| id).collect();
-            let height = self.list_height(ctx);
-            let rows = apps.iter().enumerate().map(|(index, app)| {
+            let rows = self.rows(ctx);
+            let height = rows.len() as f32 * row;
+            let sizes = (list.icon_size, self.options.left.text_size);
+            let mut nodes = Vec::new();
+            for (index, entry) in rows.iter().enumerate() {
                 let chosen = self.focus == Some(Spot::Row(index));
-                let node = self.view_app(
-                    app,
-                    (width, row),
-                    (list.icon_size, self.options.left.text_size),
-                    chosen,
-                    ctx,
-                );
-                ((0.0, index as f32 * row), node)
-            });
-            let content = area(width, height, rows.collect());
+                let (left, node) = match entry {
+                    Row::App(app) => (0.0, self.view_app(app, (width, row), sizes, chosen, ctx)),
+                    Row::Inside(app) => {
+                        let size = (width - INDENT, row);
+                        (INDENT, self.view_app(app, size, sizes, chosen, ctx))
+                    }
+                    Row::Category(category, _) => {
+                        let icon = ctx.named_icon(FOLDER, list.icon_size);
+                        let open = Msg::Start(StartMsg::Category(*category));
+                        let entry = (icon, ctx.texts.category(*category), open);
+                        (0.0, self.view_entry(entry, (width, row), sizes, chosen, ctx))
+                    }
+                    Row::Recent | Row::Letter(_) => continue,
+                };
+                nodes.push(((left, index as f32 * row), node));
+            }
+            let content = area(width, height, nodes);
             let scroll = sized(Node::scroll(content, self.offset), width, shape.list.height);
             children.push((at, scroll));
             return children;
@@ -677,7 +719,7 @@ impl Columns {
         let msg = if self.finder.active() {
             Msg::Start(StartMsg::Home)
         } else {
-            self.switch()
+            self.switch(ctx)
         };
         lit(area(width, height, parts), row_style(ctx), chosen).on(msg)
     }
@@ -839,6 +881,7 @@ impl StartMenuLayout for Columns {
         for app in apps {
             ctx.app_icon(Some(app), self.options.list.icon_size);
         }
+        ctx.named_icon(FOLDER, self.options.list.icon_size);
         for app in main_apps(
             ctx,
             self.room(&self.shape((self.options.width, self.options.height))),
@@ -907,9 +950,16 @@ impl StartMenuLayout for Columns {
             .on(Msg::Nothing)
     }
 
-    fn handle(&mut self, msg: StartMsg, _: (i32, i32), _: &Ctx) {
+    fn handle(&mut self, msg: StartMsg, size: (i32, i32), ctx: &Ctx) {
         match msg {
             StartMsg::Search => self.finder.asked = true,
+            // Los menús los abre la barra: acá queda marcada la fila.
+            StartMsg::AllApps if self.cascades(ctx) => self.focus = Some(Spot::Switch),
+            StartMsg::Category(category) => {
+                toggle(&mut self.open, category);
+                self.focus = category_row(&self.rows(ctx), category).map(Spot::Row);
+                self.clamp(&self.shape(size), ctx);
+            }
             StartMsg::Home | StartMsg::AllApps => {
                 self.open();
                 self.all = msg == StartMsg::AllApps;
@@ -958,6 +1008,7 @@ impl StartMenuLayout for Columns {
 
 #[cfg(test)]
 mod tests {
+    use wlwm_config::ProgramList;
     use wlwm_theme::{Mode, Skin};
     use wlwm_ui::Scene;
 
@@ -972,6 +1023,7 @@ mod tests {
         images: Images,
         user: User,
         system: System,
+        programs: ProgramList,
     }
 
     impl Fixture {
@@ -1003,6 +1055,7 @@ mod tests {
                     power,
                     ..System::default()
                 },
+                programs: ProgramList::All,
             }
         }
 
@@ -1016,6 +1069,7 @@ mod tests {
                 user: &self.user,
                 system: &self.system,
                 recent: &[],
+                programs: self.programs,
                 now: 0,
                 pointer: None,
             }
@@ -1081,6 +1135,60 @@ mod tests {
             assert_eq!(press(&[End, Down, Enter]), home);
             assert_eq!(press(&[Escape]), Outcome::Close);
         }
+    }
+
+    /// `a` y `b` son de oficina, `b` también de multimedia, y `c` de nada.
+    fn with_categories(skin: &str) -> Fixture {
+        let mut fixture = Fixture::new(skin, vec![Power::SignOut]);
+        fixture.programs = ProgramList::Categories;
+        fixture.catalog = crate::testing::catalog(&[
+            ("a.desktop", "Name=app\nExec=a\nCategories=Office;"),
+            ("b.desktop", "Name=bpp\nExec=b\nCategories=Office;Audio;"),
+            ("c.desktop", "Name=cpp\nExec=c"),
+        ]);
+        fixture
+    }
+
+    #[test]
+    fn categories_open_in_place() {
+        use Key::{Down, End, Enter, Escape, Home, Tab, Up};
+        let mut fixture = with_categories("win7");
+        let mut menu = fixture.menu();
+        let mut press = |keys: &[Key]| press(&mut menu, keys, &mut fixture);
+        let start = |msg| Outcome::Do(Msg::Start(msg));
+        let category = |category| start(StartMsg::Category(category));
+        assert_eq!(press(&[Down, Tab, Enter]), start(StartMsg::AllApps));
+        // Multimedia, Oficina y Otros.
+        assert_eq!(press(&[Down, Enter]), category(Category::Multimedia));
+        assert_eq!(press(&[Down, Enter]), app('b'));
+        assert_eq!(press(&[Down, Enter]), category(Category::Office));
+        assert_eq!(press(&[Down, Enter]), app('a'));
+        assert_eq!(press(&[Down, Enter]), app('b'));
+        assert_eq!(press(&[Down, Enter]), category(Category::Other));
+        assert_eq!(press(&[End, Enter]), app('c'));
+        // Al plegar una de arriba, lo elegido es ella.
+        assert_eq!(press(&[Home, Enter]), category(Category::Multimedia));
+        assert_eq!(press(&[Down, Enter]), category(Category::Office));
+        assert_eq!(press(&[Down, Down, Up, Enter]), category(Category::Other));
+        assert_eq!(press(&[End, Down, Enter]), start(StartMsg::Home));
+        assert_eq!(press(&[Escape]), Outcome::Close);
+    }
+
+    #[test]
+    fn the_old_menu_opens_categories_beside_it() {
+        let mut fixture = with_categories("winxp");
+        let mut menu = fixture.menu();
+        let size = menu.size(None, (1280, 760));
+        assert_eq!(
+            press(&mut menu, &[Key::Up, Key::Enter], &mut fixture),
+            Outcome::Do(Msg::ProgramMenus)
+        );
+        menu.handle(StartMsg::AllApps, size, &fixture.ctx());
+        assert!(!menu.all && menu.focus == Some(Spot::Switch));
+        // Con todos juntos, la lista va adentro como siempre.
+        fixture.programs = ProgramList::All;
+        menu.handle(StartMsg::AllApps, size, &fixture.ctx());
+        assert!(menu.all);
     }
 
     #[test]

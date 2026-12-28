@@ -9,6 +9,8 @@ use serde::Deserialize;
 use wlwm_config::{Clock, DateOrder, Hours};
 use wlwm_xdg::locale::Locale;
 
+use crate::catalog::Category;
+
 const ES: &str = include_str!("../locales/es.toml");
 const EN: &str = include_str!("../locales/en.toml");
 
@@ -38,6 +40,10 @@ texts! {
     start: Start {
         title, recent, best, apps, app, nothing, hint, documents, pictures, power, group_name,
         pinned, all, back, recommended, more, new, no_recommended, button, all_programs, home, music, computer,
+    }
+    categories: Categories {
+        accessories, development, education, games, graphics, internet, multimedia, office, science,
+        settings, system, other,
     }
     power: Power { lock, sign_out, suspend, shut_down, restart }
     leave: Leave { open, more, sign_out, restart, shut_down, cancel }
@@ -89,6 +95,24 @@ impl Texts {
             texts.clock = ClockStyle::UnitedStates;
         }
         texts
+    }
+
+    pub fn category(&self, category: Category) -> &str {
+        let names = &self.categories;
+        match category {
+            Category::Accessories => &names.accessories,
+            Category::Development => &names.development,
+            Category::Education => &names.education,
+            Category::Games => &names.games,
+            Category::Graphics => &names.graphics,
+            Category::Internet => &names.internet,
+            Category::Multimedia => &names.multimedia,
+            Category::Office => &names.office,
+            Category::Science => &names.science,
+            Category::Settings => &names.settings,
+            Category::System => &names.system,
+            Category::Other => &names.other,
+        }
     }
 
     /// Hace cuánto pasó algo.

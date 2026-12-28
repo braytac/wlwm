@@ -101,7 +101,13 @@ other_color = "Otro color:"
 
 [bar]
 taskbar = "Barra de tareas"
+start = "Menú de inicio"
 icons = "Área de notificación"
+programs = "Al hacer clic en «Todos los programas»"
+all_programs = "Ver todos los programas"
+all_programs_note = "Una sola lista, por orden alfabético."
+categories = "Ver categorías"
+categories_note = "Oficina, Multimedia, Internet… Cada una muestra sus programas."
 look = "Apariencia de la barra de tareas"
 autohide = "Ocultar automáticamente la barra de tareas"
 group = "Agrupar los botones similares de la barra de tareas"

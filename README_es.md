@@ -83,6 +83,8 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 - Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
+- «Todos los programas» los agrupa por categoría. Para verlos todos juntos: Panel de control, «Barra de tareas y menú
+  Inicio», pestaña «Menú de inicio».
 
 | Atajo | Acción |
 |---|---|

@@ -86,6 +86,8 @@ The lock screen needs the PAM rules, which the package installs.
 - Hover over the maximize button to see the snap layouts, with the Windows 11 skin.
 - In the Start menu, type to search. Windows 10 tiles can be dragged and resized with a right-click, and clicking a
   group's name changes it. Drag the menu's edge to resize it.
+- "All programs" groups them by category. To see them in a single list: Control Panel, "Taskbar and Start Menu",
+  "Start menu" tab.
 
 | Shortcut | Action |
 |---|---|

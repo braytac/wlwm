@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use wlwm_config::ProgramList;
 use wlwm_theme::{Color, Fill, Skin};
 use wlwm_ui::{Fonts, Image, Label, Length, Node, Style};
 use wlwm_xdg::dirs::Dirs;
@@ -67,6 +68,8 @@ pub enum Msg {
     System(Do),
     Terminal,
     Start(StartMsg),
+    /// Abre los programas en menús desplegables, al costado del menú inicio.
+    ProgramMenus,
 }
 
 impl User {
@@ -113,6 +116,8 @@ pub struct Ctx<'a> {
     pub user: &'a User,
     pub system: &'a System,
     pub recent: &'a [Recent],
+    /// Cómo se listan todos los programas.
+    pub programs: ProgramList,
     /// Segundos desde 1970.
     pub now: i64,
     /// Puntero, si está sobre el panel que se dibuja.

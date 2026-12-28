@@ -374,10 +374,11 @@ impl App {
     }
 
     /// Como [`App::open_menu`], sin cerrar los que ya están.
-    pub fn show_menu(&mut self, menu: Menu, output: &WlOutput, at: (i32, i32), above: bool) {
+    pub fn show_menu(&mut self, mut menu: Menu, output: &WlOutput, at: (i32, i32), above: bool) {
         self.stop_hovering();
-        let size = menu.list.size(&self.model.skin.panel_menu, &mut self.fonts);
         let room = self.room(output);
+        menu.list.room = room.1;
+        let size = menu.list.size(&self.model.skin.panel_menu, &mut self.fonts);
         let y = if above { at.1.min(room.1) - size.1 } else { at.1 };
         let x = at.0.min(room.0 - size.0).max(0);
         let y = y.min(room.1 - size.1).max(0);

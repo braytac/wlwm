@@ -64,6 +64,7 @@ left = { width = 188, top = 6, row_height = 40, icon_size = 32, text_size = 11 }
 right = { width = 0, top = 6, row_height = 32, icon_size = 24, text_size = 11 }
 list = { row_height = 22, icon_size = 16 }
 all_height = 34
+cascade = true
 
 [window]
 titlebar_height = 30

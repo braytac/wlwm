@@ -136,8 +136,9 @@ impl App {
                 return false;
             };
             let selected = menu.list.selected.filter(|index| *index < items.len());
-            let opened = menu.opened;
+            let (opened, room) = (menu.opened, menu.list.room);
             *menu = Menu::new(items.to_vec());
+            menu.list.room = room;
             menu.list.selected = selected;
             menu.opened = opened;
             let size = menu.list.size(&metrics, fonts);
@@ -195,6 +196,7 @@ impl App {
         if keyboard {
             menu.list.step(true);
         }
+        menu.list.room = self.room(&output).1;
         let metrics = &self.model.skin.panel_menu;
         let wide = menu.list.size(metrics, &mut self.fonts).0;
         let right = origin.0 + size.0 - 4;

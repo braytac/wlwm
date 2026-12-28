@@ -29,6 +29,20 @@ home = "Home folder"
 music = "Music"
 computer = "Computer"
 
+[categories]
+accessories = "Accessories"
+development = "Development"
+education = "Education"
+games = "Games"
+graphics = "Graphics"
+internet = "Internet"
+multimedia = "Multimedia"
+office = "Office"
+science = "Science"
+settings = "Settings"
+system = "System"
+other = "Other"
+
 [power]
 lock = "Lock"
 sign_out = "Sign out"
