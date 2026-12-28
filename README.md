@@ -1,10 +1,10 @@
 # wlwm
 
-Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10 y 11.
+Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows 10, 11, 7 o XP.
 
-**Estado: Fase 8, sesión y paquetes.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
-inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10 o de
-Windows 11, y el panel de control, el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
+**Estado: las nueve fases terminadas.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
+inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10, 11, 7
+o XP, y el panel de control, siempre el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
 una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Instalarlo
@@ -83,7 +83,7 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 
 `wlwmctl` maneja wlwm desde una terminal: `wlwmctl --help`.
 
-El aspecto, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
+El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
 control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
 editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 

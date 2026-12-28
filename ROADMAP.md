@@ -13,15 +13,14 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 | 6 | Systray, flyouts y notificaciones | terminada |
 | 7 | Panel de control XP | terminada |
 | 8 | Sesión, bloqueo, portales y paquetes | terminada |
-| 9 | Optimización y prueba con una skin de Windows 7 | siguiente |
+| 9 | Optimización, skins de Windows 7 y XP, y temas de íconos y de GTK a elección | terminada |
 
-## Lo que las fases terminadas dejan para después
+## Lo que queda para después
 
-**Fase 9**
-- Barra y menú translúcidos con desenfoque, apagado por defecto. Hoy son de color sólido.
-
-**Sin fase asignada**
 - Imagen del usuario en el menú inicio.
+- Reordenar los anclados del menú de Windows 7 y XP arrastrándolos, y submenús con los archivos recientes.
+- Paneles propios de Windows 7 y XP: volumen vertical, reloj de agujas y globos de aviso. Hoy usan los de Windows 10.
+- Temas de GTK y de íconos de Windows 7 y XP en `wlwm-themes`. Hoy usan los que ya tengas instalados.
 - Crear y borrar cuentas, y cambiar la contraseña.
 - Tema del cursor y velocidad de su parpadeo.
 - Programas predeterminados por tipo de archivo, y configurar IP y DNS.

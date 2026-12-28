@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado: las Fases 1 a 8 están implementadas. Falta la 9: optimización y una skin de Windows 7.
+Estado: las nueve fases están implementadas. Lo que queda fuera está en la [hoja de ruta](../ROADMAP.md).
 
 ## Procesos
 
@@ -88,7 +88,7 @@ Una skin es un directorio con `skin.toml` y SVG propios. La carga es:
 4. Entregar un `Skin` inmutable compartido.
 
 El código consulta tokens (`skin.taskbar.indicator`) y pide los diseños a un registro por
-nombre (`tiles`, `pinned-grid`). Una prueba busca nombres de skin en el código y falla si aparece
+nombre (`tiles`, `pinned-grid`, `two-column`). Una prueba busca nombres de skin en el código y falla si aparece
 alguno.
 
 **Cambio en caliente.** Compositor, barra y escritorio vigilan el archivo de configuración y las
@@ -240,4 +240,19 @@ Se acepta si:
 - Una captura se guarda y se puede pegar, y un programa puede compartir la pantalla.
 - Los paquetes se instalan y se desinstalan limpios.
 - El escritorio queda usable en 1,5 s o menos, o se muestran la medición y la causa.
+- `fmt`, `clippy` y `test` pasan.
+
+## Plan y criterios de la Fase 9
+
+Plan: medir y bajar el consumo, desenfoque opcional, skins de Windows 7 y XP con el menú de dos columnas, y
+pestañas para elegir los temas de íconos y de GTK.
+
+Se acepta si:
+
+- Cada objetivo de rendimiento tiene su medición y, si no se cumple, su causa.
+- Las skins nuevas aparecen solas en el panel de control y se cambian sin cerrar ventanas.
+- Su menú sale de los programas instalados y se maneja entero con el teclado.
+- El compositor y el panel de control no tienen código que nombre a una skin.
+- Las capturas comparadas informan sus diferencias. No se inventa un modo oscuro.
+- Los temas de íconos y de GTK se eligen, se aplican y se puede volver a los de la skin.
 - `fmt`, `clippy` y `test` pasan.
