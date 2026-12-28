@@ -55,6 +55,8 @@ pub struct Toolkit {
     offsets: HashMap<Id, f32>,
     fields: HashMap<Id, Field>,
     last_click: Option<(Id, usize, Instant)>,
+    /// Lo que se viene tecleando para buscar en una lista.
+    typed: Option<(String, Instant)>,
     /// Tiempo máximo entre los dos clics de un doble clic.
     pub double_click: Duration,
 }
@@ -642,7 +644,7 @@ impl Toolkit {
     pub fn key(&mut self, key: Keysym, text: Option<&str>, modifiers: Modifiers) -> Vec<Event> {
         self.outlined = true;
         if self.popup.is_some() {
-            return self.popup_key(key);
+            return self.popup_key(key, text);
         }
         match key {
             Keysym::Tab if modifiers.ctrl => return self.step_tab(1),
@@ -665,7 +667,7 @@ impl Toolkit {
                 let title = self.controls.iter().map(|control| control.id);
                 if let Some(id) = title.clone().find(|id| self.is_title(*id)) {
                     self.open(id);
-                    self.popup_key(Keysym::Down);
+                    self.popup_key(Keysym::Down, None);
                 }
                 return Vec::new();
             }
@@ -705,8 +707,9 @@ impl Toolkit {
                     Keysym::Home => return one(Value::Pick(0)),
                     Keysym::End => return one(Value::Pick(last)),
                     _ => {
-                        let found = text
-                            .and_then(|text| next_with(items.iter().map(String::as_str), *selected, text));
+                        let found = self
+                            .typing(text)
+                            .and_then(|text| next_with(items.iter().map(String::as_str), *selected, &text));
                         if let Some(index) = found {
                             return one(Value::Pick(index));
                         }
@@ -771,7 +774,7 @@ impl Toolkit {
             }
             Kind::Menu { .. } if enter || matches!(key, Keysym::space | Keysym::Down) => {
                 self.open(id);
-                self.popup_key(Keysym::Down);
+                self.popup_key(Keysym::Down, None);
                 return Vec::new();
             }
             Kind::Category { .. }
@@ -927,14 +930,30 @@ impl Toolkit {
                     .rows
                     .iter()
                     .map(|row| row.cells.first().map_or("", String::as_str));
-                next_with(names, at, text?)?
+                next_with(names, at, &self.typing(text)?)?
             }
         };
         self.reveal(id, next);
         Some(vec![(id, Value::Pick(next))])
     }
 
-    fn popup_key(&mut self, key: Keysym) -> Vec<Event> {
+    /// Suma `text` a lo que se tecleó recién. Repetir una letra pasa por todo lo que empieza así.
+    fn typing(&mut self, text: Option<&str>) -> Option<String> {
+        let text = text?.to_lowercase();
+        let now = Instant::now();
+        let recent = self
+            .typed
+            .take()
+            .filter(|(_, when)| now - *when < Duration::from_secs(1));
+        let mut all = recent.map(|(typed, _)| typed).unwrap_or_default();
+        if all != text {
+            all.push_str(&text);
+        }
+        self.typed = Some((all.clone(), now));
+        Some(all)
+    }
+
+    fn popup_key(&mut self, key: Keysym, text: Option<&str>) -> Vec<Event> {
         let Some(mut popup) = self.popup else {
             return Vec::new();
         };
@@ -963,10 +982,22 @@ impl Toolkit {
                 let at = titles.iter().position(|id| *id == popup.id).unwrap_or_default();
                 let step = if key == Keysym::Left { titles.len() - 1 } else { 1 };
                 self.open(titles[(at + step) % titles.len()]);
-                self.popup_key(Keysym::Down);
+                self.popup_key(Keysym::Down, None);
                 return Vec::new();
             }
-            _ => return Vec::new(),
+            _ => {
+                let typed = self.typing(text);
+                let found = match (&control.kind, typed) {
+                    (Kind::Combo { items, .. }, Some(typed)) => {
+                        next_with(items.iter().map(String::as_str), popup.lit, &typed)
+                    }
+                    _ => None,
+                };
+                match found {
+                    Some(found) => found,
+                    None => return Vec::new(),
+                }
+            }
         };
         let view = self.popup_rect(&control).height - 2.0 * margin;
         let top = lit as f32 * row;
@@ -977,18 +1008,23 @@ impl Toolkit {
     }
 }
 
-/// Próximo elemento, después del elegido, que empieza con lo que se tecleó.
+/// Próximo elemento que empieza con lo que se tecleó, o que lo hace después de un paréntesis o una
+/// barra, como las zonas horarias. Con una sola letra se busca después del elegido.
 fn next_with<'a>(
     names: impl Iterator<Item = &'a str> + Clone,
     at: Option<usize>,
-    text: &str,
+    wanted: &str,
 ) -> Option<usize> {
-    let wanted = text.to_lowercase();
     if wanted.trim().is_empty() {
         return None;
     }
-    let matching = |(_, name): &(usize, &str)| name.to_lowercase().starts_with(&wanted);
-    let after = at.map_or(0, |at| at + 1);
+    let matching = |(_, name): &(usize, &str)| {
+        let name = name.to_lowercase();
+        let mut starts = std::iter::once(0).chain(name.match_indices([')', '/']).map(|(at, _)| at + 1));
+        starts.any(|at| name[at..].trim_start().starts_with(wanted))
+    };
+    let single = usize::from(wanted.chars().count() == 1);
+    let after = at.map_or(0, |at| at + single);
     let mut all = names.enumerate();
     let first = all.clone().find(matching);
     all.find(|item| item.0 >= after && matching(item))
