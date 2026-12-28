@@ -16,6 +16,7 @@ mod preview;
 mod recent;
 mod run;
 mod search;
+mod setup;
 mod start;
 mod store;
 mod system;
@@ -50,6 +51,11 @@ fn main() -> anyhow::Result<()> {
         match arg.to_str() {
             Some("-h" | "--help") => {
                 print!("{}", help());
+                return Ok(());
+            }
+            // Lo que falta instalar, una línea por cada cosa. Lo usa la prueba de los paquetes.
+            Some("--check") => {
+                setup::check(&wlwm_xdg::dirs::Dirs::from_env());
                 return Ok(());
             }
             Some("--config") => match args.next() {

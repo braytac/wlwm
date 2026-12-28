@@ -46,9 +46,9 @@ Version: $version
 Architecture: $arch
 Maintainer: braytac <braytac@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN "$tree" | cut -f1)
-Depends: $libraries, dbus-bin | dbus, libegl1, libgles2, libpam-runtime
-Recommends: gnome-icon-theme | adwaita-icon-theme-legacy, curl, dbus-user-session, foot, fonts-inter, git, libgl1-mesa-dri, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs
-Suggests: accountsservice, bluez, greetd, pcmanfm, sassc, unzip
+Depends: $libraries, adwaita-icon-theme, curl, dbus-bin | dbus, dconf-gsettings-backend, fonts-inter, git, gnome-icon-theme | adwaita-icon-theme-legacy, gnome-themes-extra, gsettings-desktop-schemas, libegl1, libgles2, libglib2.0-bin, libpam-runtime, unzip
+Recommends: dbus-user-session, foot, libgl1-mesa-dri, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs
+Suggests: accountsservice, bluez, greetd, pcmanfm, sassc
 Section: x11
 Priority: optional
 Homepage: https://github.com/braytac/wlwm

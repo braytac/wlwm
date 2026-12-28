@@ -41,3 +41,4 @@ done
 mkdir -p "$dest/usr/share/icons"
 cp -a icons/wlwm-win10 "$dest/usr/share/icons/"
 chmod -R u=rwX,go=rX "$dest/usr/share/icons/wlwm-win10"
+(cd themes && find wlwm-dark -type f) | while read -r path; do file "themes/$path" "usr/share/themes/$path"; done

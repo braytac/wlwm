@@ -274,11 +274,11 @@ fn parse_palette(style: &str) -> Option<Palette> {
     })
 }
 
-/// Los que vienen dentro de GTK 3 no tienen un archivo para leer.
+/// Los que vienen dentro de GTK 3 no tienen un archivo para leer, y los oscuros lo importan de ahí.
 fn builtin_palette(id: &str) -> Option<Palette> {
     let [background, text, field, selection] = match id {
         "Adwaita" => ["#f6f5f4", "#2e3436", "#ffffff", "#3584e4"],
-        "Adwaita-dark" => ["#353535", "#eeeeec", "#2d2d2d", "#15539e"],
+        "Adwaita-dark" | "wlwm-dark" => ["#353535", "#eeeeec", "#2d2d2d", "#15539e"],
         "HighContrast" => ["#ffffff", "#000000", "#ffffff", "#000000"],
         _ => return None,
     }
@@ -931,7 +931,7 @@ mod tests {
         // Colores que se nombran en círculo.
         let looped = style.replace("#ffffff", "@theme_base_color");
         assert_eq!(parse_palette(&looped), None);
-        for id in ["Adwaita", "Adwaita-dark", "HighContrast"] {
+        for id in ["Adwaita", "Adwaita-dark", "wlwm-dark", "HighContrast"] {
             assert!(builtin_palette(id).is_some(), "{id}");
         }
     }

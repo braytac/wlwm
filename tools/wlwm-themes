@@ -30,22 +30,28 @@ esac
 usage() {
     say "Uso: wlwm-themes winxp|win7|win10|win11|all
      wlwm-themes --icons TEMA...
+     wlwm-themes --gtk Windows-10
 
 Descarga en $DATA los temas de ventanas, íconos, cursor y letra que usa cada
 aspecto de wlwm; para winxp y win7, los íconos y la letra. Son de otros proyectos, con sus propias
 licencias. Lo que ya está no se toca.
 
   --icons TEMA...  solo los íconos: el primero de esos temas que sepa descargar, si no está
-                   instalado. Es lo que usa el Panel de control al cambiar de aspecto" \
+                   instalado. Es lo que usa el Panel de control al cambiar de aspecto
+  --gtk Windows-10      solo el tema de ventanas, el cursor y la letra de Windows 10
+  --force          antes de lo demás: descarga aunque ya esté, y lo pisa" \
         "Usage: wlwm-themes winxp|win7|win10|win11|all
        wlwm-themes --icons THEME...
+       wlwm-themes --gtk Windows-10
 
 Downloads to $DATA the window, icon, cursor and font themes used by each wlwm
 look; for winxp and win7, the icons and the font. They come from other projects, under their own
 licenses. Existing ones are kept.
 
   --icons THEME...  only the icons: the first of those themes it knows how to download, unless
-                    it is installed. This is what Control Panel uses when the look changes"
+                    it is installed. This is what Control Panel uses when the look changes
+  --gtk Windows-10      only the Windows 10 window theme, cursor and font
+  --force          before anything else: download even if present, and overwrite"
 }
 
 fail() {
@@ -95,6 +101,7 @@ installed() (
 
 # Verdadero si falta alguno de esos temas.
 missing() {
+    [ -z "$FORCE" ] || return 0
     kind="$1"
     shift
     for name in "$@"; do
@@ -107,13 +114,14 @@ missing() {
 # keep TIPO ORIGEN NOMBRE: lo deja en su lugar, de una sola vez.
 keep() {
     target="$DATA/$1/$3"
-    [ -e "$target" ] && return 0
+    [ -z "$FORCE" ] && [ -e "$target" ] && return 0
     mkdir -p "$DATA/$1"
     rm -rf "$2/.git"
     # Con un punto adelante: mientras se copia no es un tema que se pueda elegir.
     PARTIAL="$DATA/$1/.$3.wlwm-$$"
     cp -a "$2" "$PARTIAL"
     # Otra descarga pudo terminar antes, y `mv` lo pondría adentro.
+    [ -z "$FORCE" ] || rm -rf "$target"
     if [ -e "$target" ]; then
         rm -rf "$PARTIAL"
     else
@@ -173,7 +181,7 @@ only_icons() {
     done
 }
 
-win10() {
+gtk10() {
     if missing themes Windows-10; then
         fetch "$GTK_10" "$WORK/gtk-10"
         keep themes "$WORK/gtk-10" Windows-10
@@ -182,6 +190,10 @@ win10() {
         fetch "$GTK_10_DARK" "$WORK/gtk-10-dark"
         keep themes "$WORK/gtk-10-dark" Windows-10-Dark
     fi
+}
+
+win10() {
+    gtk10
     icons_10
 }
 
@@ -220,9 +232,18 @@ font() {
     fi
 }
 
+FORCE=""
+if [ "${1:-}" = --force ]; then
+    FORCE=1
+    shift
+fi
 case "${1:-}" in
 winxp | win7 | win10 | win11 | all) ;;
 --icons) [ $# -gt 1 ] || {
+    usage >&2
+    exit 2
+} ;;
+--gtk) [ "${2:-}" = Windows-10 ] || {
     usage >&2
     exit 2
 } ;;
@@ -244,6 +265,12 @@ case "$1" in
 --icons)
     shift
     only_icons "$@"
+    exit
+    ;;
+--gtk)
+    gtk10
+    cursors
+    font
     exit
     ;;
 winxp) icons_xp ;;

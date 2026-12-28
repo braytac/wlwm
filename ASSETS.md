@@ -15,6 +15,7 @@ como referencia.
 | `crates/wlwm-shell/assets/windows_11.svg` | logotipo del botón inicio en la skin de Windows 11 ([ADR 0034](docs/adr/0034-logotipo-del-tema.md)) | `src/status/32/start-here.svg` de [Win11-icon-theme](https://github.com/braytac/Win11-icon-theme), de yeyushengfan258, sin cambios | GPL-3.0 |
 | `crates/wlwm-control/icons/*.svg` | ícono del panel de control y de sus vistas | dibujados para wlwm | GPL-3.0-or-later |
 | `icons/wlwm-win10/**/*.svg` | íconos que le faltan a `Windows-10-Icons`: archivo sin tipo, Markdown, documento, código, base de datos, certificado, libro, biblioteca y carpeta de recientes | dibujados para wlwm | GPL-3.0-or-later |
+| `themes/wlwm-dark/**` | tema GTK de una línea que nombra al Adwaita oscuro incluido en GTK ([ADR 0041](docs/adr/0041-oscuro-sin-preferencia.md)) | escrito para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-shell/tests/images/*.png`, `crates/wlwm-control/tests/images/*.png` | capturas de wlwm sin textos ni íconos, para las pruebas | generadas por las pruebas | GPL-3.0-or-later |
 
 Los botones de las ventanas, y el marco y los controles del panel de control, se dibujan por código. Los temas de íconos y GTK y las tipografías se

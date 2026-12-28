@@ -64,6 +64,15 @@ for name in wlwm wlwm-session wlwm-shell wlwm-desktop wlwm-control wlwm-lock wlw
     echo "arranca: $name"
 done
 
+# Con las dependencias del paquete no puede faltar nada de lo que se avisa en el primer inicio.
+if command -v dnf >/dev/null || command -v apt-get >/dev/null || command -v pacman >/dev/null; then
+    missing="$(wlwm-shell --check)"
+    [ -z "$missing" ] || {
+        echo "faltan con el paquete instalado: $missing" >&2
+        exit 1
+    }
+fi
+
 remove
 left="$(echo "$files" | grep wlwm | while read -r path; do
     if [ -e "$path" ]; then echo "$path"; fi

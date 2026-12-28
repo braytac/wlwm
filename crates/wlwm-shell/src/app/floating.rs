@@ -18,6 +18,7 @@ use wlwm_ui::Image;
 use wlwm_xdg::matching;
 
 use super::{App, panels::Content, system::Waiting};
+use crate::setup;
 use crate::{
     bus::{
         self,
@@ -318,6 +319,46 @@ impl App {
         if !ids.is_empty() {
             self.forget_notices(&ids);
         }
+    }
+
+    /// Lo que va pasando con las descargas del primer inicio.
+    pub fn setup_event(&mut self, event: setup::Event) {
+        let texts = self.model.texts.setup.clone();
+        match event {
+            setup::Event::Missing(names) => self.ask_to_install(names),
+            setup::Event::Downloading => self.warn(texts.downloading, texts.downloading_body),
+            setup::Event::Changed => {
+                self.scan();
+                self.dress_programs();
+            }
+            setup::Event::Ready => {
+                self.unwarn(&texts.downloading);
+                self.warn(texts.ready, texts.ready_body);
+            }
+            setup::Event::Failed => {
+                self.unwarn(&texts.downloading);
+                self.warn(texts.failed, texts.failed_body);
+            }
+        }
+    }
+
+    /// Cuadro con lo que falta instalar, en el medio de la pantalla.
+    fn ask_to_install(&mut self, names: Vec<String>) {
+        let Some(output) = self.current_output() else {
+            return;
+        };
+        let room = self.room(&output);
+        let size = setup::size(&names);
+        let origin = ((room.0 - size.0) / 2, (room.1 - size.1) / 2);
+        let popup = self.popup(
+            Content::Missing(names),
+            &output,
+            origin,
+            size,
+            Layer::Overlay,
+            false,
+        );
+        self.floating.push(popup);
     }
 
     /// La configuración tiene un error, o dejó de tenerlo.

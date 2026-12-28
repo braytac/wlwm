@@ -67,6 +67,11 @@ fn fetch(wanted: &Wallpaper) -> Result<(), String> {
     if wanted.file.is_file() {
         return Ok(());
     }
+    replace(wanted)
+}
+
+/// Lo descarga aunque ya esté, y pisa lo que haya.
+pub fn replace(wanted: &Wallpaper) -> Result<(), String> {
     let folder = wanted.file.parent().ok_or("falta la carpeta")?;
     fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     // Con otro nombre hasta que esté completo, y distinto en cada proceso.
