@@ -68,6 +68,15 @@ pub trait NamedCursor {
     ) -> Result<Vec<Element>, GlesError>;
 }
 
+/// Qué puntero se dibuja.
+pub enum Cursor<'a> {
+    /// Ninguno, en una captura que no lo quiere.
+    Hidden,
+    /// Solo el que dibuja un programa: los que tienen nombre los pone el escritorio de afuera.
+    Client,
+    All(&'a mut dyn NamedCursor),
+}
+
 struct View<'a> {
     renderer: &'a mut GlesRenderer,
     fonts: &'a mut wlwm_ui::Fonts,
@@ -83,7 +92,7 @@ pub fn elements(
     renderer: &mut GlesRenderer,
     state: &mut Wlwm,
     output: &Output,
-    cursor: Option<&mut dyn NamedCursor>,
+    cursor: Cursor,
 ) -> Result<Vec<Shown>, GlesError> {
     let mut fonts = state
         .fonts
@@ -103,8 +112,35 @@ pub fn elements(
     result.map(|()| elements)
 }
 
+/// `window` entera, con su marco, en la esquina de un cuadro propio de `size`.
+pub fn window_elements(
+    renderer: &mut GlesRenderer,
+    state: &mut Wlwm,
+    window: &Window,
+    output: &Output,
+    size: Size<i32, Logical>,
+) -> Result<Vec<Element>, GlesError> {
+    let mut fonts = state
+        .fonts
+        .take()
+        .unwrap_or_else(|| wlwm_ui::Fonts::new(&state.skin.fonts));
+    let mut view = View {
+        renderer,
+        fonts: &mut fonts,
+        output,
+        rect: Rect::from_size(size),
+        scale: output.current_scale().fractional_scale(),
+        elements: Vec::new(),
+    };
+    let content = state.content(window);
+    let frame = frame_rect(content, state.shape(window).trim);
+    let result = view.window(state, window, content.loc - frame.loc, content.size);
+    state.fonts = Some(fonts);
+    result
+}
+
 impl View<'_> {
-    fn collect(&mut self, state: &mut Wlwm, cursor: Option<&mut dyn NamedCursor>) -> Result<(), GlesError> {
+    fn collect(&mut self, state: &mut Wlwm, cursor: Cursor) -> Result<(), GlesError> {
         self.pointer(state, cursor)?;
         if state.is_locked() {
             if let Some(surface) = state.protocols.lock.surface_on(self.output) {
@@ -132,9 +168,14 @@ impl View<'_> {
         (loc - self.rect.loc).to_physical_precise_round(self.scale)
     }
 
-    fn pointer(&mut self, state: &Wlwm, cursor: Option<&mut dyn NamedCursor>) -> Result<(), GlesError> {
+    fn pointer(&mut self, state: &Wlwm, cursor: Cursor) -> Result<(), GlesError> {
         let Some(pointer) = state.seat.get_pointer() else {
             return Ok(());
+        };
+        let named = match cursor {
+            Cursor::Hidden => return Ok(()),
+            Cursor::Client => None,
+            Cursor::All(named) => Some(named),
         };
         let position = pointer.current_location() - self.rect.loc.to_f64();
         match state.cursor() {
@@ -149,7 +190,7 @@ impl View<'_> {
                 self.surface(&surface, position - hotspot.to_f64(), Kind::Cursor);
             }
             CursorImageStatus::Named(icon) => {
-                if let Some(cursor) = cursor {
+                if let Some(cursor) = named {
                     let position = position.to_physical(self.scale);
                     let elements = cursor.elements(self.renderer, icon, position, self.scale)?;
                     self.push(elements);

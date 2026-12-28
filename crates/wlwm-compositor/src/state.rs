@@ -65,10 +65,17 @@ use crate::{
     window,
 };
 
+/// Algo que dibuja fuera de la pantalla, por ejemplo una captura.
+pub type Drawing<'a> =
+    &'a mut dyn FnMut(&mut GlesRenderer, &mut Wlwm, Option<&mut dyn crate::render::NamedCursor>);
+
 /// Destino del dibujo.
 pub trait Backend {
     /// Dibuja lo que se ve en `output`. Se llama solo cuando hubo cambios.
     fn render(&mut self, state: &mut Wlwm, output: &Output) -> Rendered;
+
+    /// Presta el renderizador, con los cursores si los dibuja este backend.
+    fn with_renderer(&mut self, _state: &mut Wlwm, _draw: Drawing) {}
 
     /// Aplica la configuración de mouse, touchpad y monitores.
     fn configure(&mut self, _state: &mut Wlwm) {}
@@ -506,6 +513,7 @@ impl Wlwm {
         screen.last_frame = Some(Instant::now());
         if self.screens_off {
             self.cover(output, true);
+            self.serve_captures();
             return;
         }
         let rendered = self
@@ -525,6 +533,7 @@ impl Wlwm {
             }
         }
         self.send_frames(output);
+        self.serve_captures();
     }
 
     /// El último cuadro de `output` ya está en pantalla.

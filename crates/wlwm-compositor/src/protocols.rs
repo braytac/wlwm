@@ -45,7 +45,9 @@ use smithay::{
 };
 use tracing::debug;
 
-use crate::{Wlwm, foreign::ForeignState, lock::LockState, preview::PreviewState, state::Under};
+use crate::{
+    Wlwm, capture::CaptureState, foreign::ForeignState, lock::LockState, preview::PreviewState, state::Under,
+};
 
 /// Validez de un permiso de activación.
 const TOKEN_LIFETIME: Duration = Duration::from_secs(10);
@@ -57,6 +59,7 @@ pub struct Protocols {
     pub kde_decoration: KdeDecorationState,
     pub foreign: ForeignState,
     pub previews: PreviewState,
+    pub capture: CaptureState,
     pub shm: ShmState,
     pub dmabuf: DmabufState,
     pub seat: SeatState<Wlwm>,
@@ -97,6 +100,7 @@ impl Protocols {
             kde_decoration: KdeDecorationState::new::<Wlwm>(display, KdeMode::Server),
             foreign: ForeignState::new(display),
             previews: PreviewState::new(display),
+            capture: CaptureState::new(display),
             shm: ShmState::new::<Wlwm>(display, vec![]),
             dmabuf: DmabufState::new(),
             seat,
