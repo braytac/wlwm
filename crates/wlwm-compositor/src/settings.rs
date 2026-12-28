@@ -61,12 +61,13 @@ impl Wlwm {
                     let refresh = f64::from(mode.refresh) / 1000.0;
                     format!("{}x{}@{refresh}", mode.size.w, mode.size.h)
                 });
-                let configured = self.config.output(&name).map_or(1.0, |config| config.scale);
+                let configured = self.config.output(&name);
                 Output {
                     settings: OutputSettings {
                         enabled: on.is_some(),
                         mode,
-                        scale: configured,
+                        scale: configured.map_or(1.0, |config| config.scale),
+                        rotation: configured.map_or(0, |config| config.rotation),
                         position: rect.map(|rect| [rect.loc.x, rect.loc.y]),
                         name,
                     },
@@ -91,6 +92,7 @@ impl Wlwm {
                     name: output.name,
                     enabled: output.enabled,
                     scale: output.scale,
+                    rotation: output.rotation,
                     position: output.position,
                 })
             })

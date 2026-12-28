@@ -47,7 +47,7 @@ wlwm-lock, wlwm-screenshot  →  wlwm-ui, wlwm-theme, wlwm-config, wlwm-xdg
 | Lista de ventanas, activar, minimizar, cerrar | wlr-foreign-toplevel-management |
 | Miniaturas en vivo | `wlwm-preview-v1`, propio ([ADR 0012](adr/0012-miniaturas.md)) |
 | Lugar de la barra y paneles | wlr-layer-shell |
-| Monitores, resolución y escala | IPC, con prueba de 15 s ([ADR 0020](adr/0020-prueba-de-monitores.md)) |
+| Monitores, resolución, escala y rotación | IPC, con prueba de 15 s ([ADR 0020](adr/0020-prueba-de-monitores.md), [0039](adr/0039-rotacion-de-monitores.md)) |
 | Bloquear | ext-session-lock |
 | Capturar y compartir la pantalla | ext-image-copy-capture y wlr-screencopy ([ADR 0023](adr/0023-capturas.md)) |
 | Monitores desde otros programas | wlr-output-management ([ADR 0025](adr/0025-otros-programas.md)) |

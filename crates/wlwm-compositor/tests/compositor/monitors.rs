@@ -46,6 +46,31 @@ fn placement_and_scale_come_from_the_configuration() {
 }
 
 #[test]
+fn a_turned_monitor_is_taller_than_wide() {
+    let turned = |rotation| format!("[[outputs]]\nname = \"test-0\"\nrotation = {rotation}\n");
+    let server = Server::start_with(&turned(90), &[(1280, 800), (1000, 600)]);
+    // El que sigue se corre para quedar pegado.
+    assert_eq!(outputs(&server), [rect(0, 0, 800, 1280), rect(800, 0, 1000, 600)]);
+    let mut client = TestClient::new(&server);
+    server.motion(100, 100);
+    let window = client.open_window(true, 400, 300);
+    server.shortcut(&[SUPER, UP]);
+    client.follow_size(&window);
+    assert_eq!(server.all()[0].frame, rect(0, 0, 800, 1280));
+
+    let change = |rotation| {
+        let config = Config::parse(&turned(rotation)).unwrap();
+        server.run(|state| state.apply_config(config));
+        outputs(&server)[0]
+    };
+    assert_eq!(change(180), rect(0, 0, 1280, 800));
+    client.follow_size(&window);
+    assert_eq!(server.all()[0].frame, rect(0, 0, 1280, 800));
+    assert_eq!(change(270), rect(0, 0, 800, 1280));
+    assert_eq!(change(0), rect(0, 0, 1280, 800));
+}
+
+#[test]
 fn windows_open_and_snap_on_the_monitor_with_the_pointer() {
     let server = Server::start_with("", &[(1280, 800), (1000, 600)]);
     server.motion(1500, 300);

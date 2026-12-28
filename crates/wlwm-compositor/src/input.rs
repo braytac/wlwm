@@ -17,7 +17,7 @@ use smithay::{
         },
     },
     reexports::calloop::timer::{TimeoutAction, Timer},
-    utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial},
+    utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         pointer_constraints::{PointerConstraint, with_pointer_constraint},
         shell::wlr_layer::KeyboardInteractivity,
@@ -69,8 +69,14 @@ impl Wlwm {
                 // Una tableta o un puntero virtual abarca todos los monitores.
                 let area = self.output_rects().into_iter().reduce(|a, b| a.merge(b));
                 if let Some(area) = area {
-                    let position = event.position_transformed(area.size) + area.loc.to_f64();
-                    self.pointer_motion(position, event.time());
+                    // Con uno solo, las posiciones son sobre el monitor sin girar.
+                    let turn = match &self.screens[..] {
+                        [screen] => screen.turn,
+                        _ => Transform::Normal,
+                    };
+                    let size = turn.invert().transform_size(area.size);
+                    let position = turn.transform_point_in(event.position_transformed(size), &size.to_f64());
+                    self.pointer_motion(position + area.loc.to_f64(), event.time());
                 }
             }
             InputEvent::PointerButton { event } => {

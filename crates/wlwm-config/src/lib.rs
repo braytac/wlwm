@@ -501,6 +501,9 @@ pub struct Output {
     pub mode: Option<Mode>,
     #[serde(default = "one")]
     pub scale: f64,
+    /// Cuánto se gira la imagen hacia la derecha, en grados: 0, 90, 180 o 270.
+    #[serde(default, skip_serializing_if = "upright")]
+    pub rotation: u16,
     /// Esquina superior izquierda, en píxeles lógicos.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<[i32; 2]>,
@@ -541,6 +544,11 @@ fn yes() -> bool {
 
 fn one() -> f64 {
     1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // Así la pide serde.
+fn upright(rotation: &u16) -> bool {
+    *rotation == 0
 }
 
 fn mode<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Mode>, D::Error> {
@@ -628,6 +636,12 @@ impl Config {
                 return Err(format!(
                     "outputs, {}: scale = {} tiene que estar entre 0.5 y 4",
                     output.name, output.scale
+                ));
+            }
+            if !matches!(output.rotation, 0 | 90 | 180 | 270) {
+                return Err(format!(
+                    "outputs, {}: rotation = {} tiene que ser 0, 90, 180 o 270",
+                    output.name, output.rotation
                 ));
             }
             if output
@@ -734,6 +748,7 @@ mod tests {
             ("[mouse]\nspeed = 3.0", "mouse.speed"),
             ("[mouse]\nsped = 0.1", "sped"),
             ("[[outputs]]\nname = \"X\"\nscale = 0", "scale"),
+            ("[[outputs]]\nname = \"X\"\nrotation = 45", "rotation"),
             ("[[outputs]]\nname = \"X\"\nmode = \"grande\"", "grande"),
             ("[shortcuts]\n\"Super+\" = \"close\"", "Super+"),
             ("[shortcuts]\n\"Hiper+A\" = \"close\"", "Hiper"),

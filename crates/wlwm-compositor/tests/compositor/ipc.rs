@@ -279,7 +279,16 @@ fn monitors_can_be_tried_and_put_back() {
     ask(Request::TryOutputs(vec![wanted.clone()]));
     assert_eq!(scales(&ask(Request::EndTrial { keep: true })), [1.0, 1.5]);
 
+    // Girado mide al revés, y el modo sigue siendo el del monitor.
+    let mut turned = wanted.clone();
+    turned.rotation = 90;
+    let tried = ask(Request::TryOutputs(vec![turned.clone()]));
+    assert_eq!((&tried[1].settings, tried[1].size), (&turned, (720, 1280)));
+    assert_eq!(ask(Request::EndTrial { keep: false })[1].size, (1280, 720));
+
     // Nada de esto se aplica.
+    let mut crooked = wanted.clone();
+    crooked.rotation = 45;
     let mut bad = wanted.clone();
     bad.scale = 1000.0;
     let mut unknown = wanted.clone();
@@ -288,7 +297,7 @@ fn monitors_can_be_tried_and_put_back() {
         enabled: false,
         ..output.settings.clone()
     });
-    for outputs in [vec![bad], vec![unknown], off.collect()] {
+    for outputs in [vec![bad], vec![unknown], vec![crooked], off.collect()] {
         assert_eq!(scales(&ask(Request::TryOutputs(outputs))), [1.0, 1.5]);
     }
 }

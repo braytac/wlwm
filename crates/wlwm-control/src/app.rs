@@ -304,6 +304,7 @@ fn saved(output: OutputSettings) -> wlwm_config::Output {
         enabled: output.enabled,
         mode: output.mode.and_then(|mode| mode.parse().ok()),
         scale: output.scale,
+        rotation: output.rotation,
         position: output.position,
     }
 }

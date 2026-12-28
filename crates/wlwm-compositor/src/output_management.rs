@@ -24,7 +24,7 @@ use tracing::{debug, info};
 use wlwm_config::Mode;
 use wlwm_ipc::{Output, OutputSettings};
 
-use crate::Wlwm;
+use crate::{Wlwm, outputs::turn};
 
 const VERSION: u32 = 4;
 
@@ -71,7 +71,7 @@ struct Draft {
 
 struct Wanted {
     settings: OutputSettings,
-    /// Pide algo que wlwm no hace, como girar la imagen.
+    /// Pide algo que wlwm no hace, como espejar la imagen.
     impossible: bool,
 }
 
@@ -245,8 +245,8 @@ impl Head {
         if before.is_none_or(|before| before.scale != now.scale) {
             self.resource.scale(now.scale);
         }
-        if before.is_none() {
-            self.resource.transform(Transform::Normal);
+        if before.is_none_or(|before| before.rotation != now.rotation) {
+            self.resource.transform(turn(now.rotation).into());
         }
     }
 }
@@ -380,6 +380,7 @@ impl Dispatch2<ZwlrOutputConfigurationV1, Wlwm> for ConfigurationData {
                     enabled: true,
                     mode: None,
                     scale: 1.0,
+                    rotation: 0,
                     position: None,
                 },
                 |output| output.settings.clone(),
@@ -461,7 +462,11 @@ impl Dispatch2<ZwlrOutputConfigurationHeadV1, Wlwm> for ConfigHeadData {
             }
             Request::SetPosition { x, y } => settings.position = Some([x, y]),
             Request::SetTransform { transform } => match transform {
-                WEnum::Value(transform) => wanted.impossible |= transform != Transform::Normal,
+                WEnum::Value(Transform::Normal) => settings.rotation = 0,
+                WEnum::Value(Transform::_90) => settings.rotation = 270,
+                WEnum::Value(Transform::_180) => settings.rotation = 180,
+                WEnum::Value(Transform::_270) => settings.rotation = 90,
+                WEnum::Value(_) => wanted.impossible = true,
                 WEnum::Unknown(_) => resource.post_error(Error::InvalidTransform, "giro desconocido"),
             },
             Request::SetScale { scale } if scale > 0.0 => settings.scale = scale,
