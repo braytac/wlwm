@@ -179,7 +179,7 @@ impl Clock {
     }
 
     fn calendar(&self, moment: DateTime, enabled: bool, cx: &Cx) -> Element {
-        let (width, height) = (161.0, 132.0);
+        let (width, height) = (160.0, 129.0);
         let paper = Style::fill(color::WHITE).border(1.0, color::FIELD_BORDER);
         let mut parts = vec![
             place(
@@ -221,7 +221,7 @@ impl Clock {
         let moment = self.now(cx);
         // Con el ajuste automático, el servicio no deja cambiarla.
         let free = cx.data.clock.ready().is_some() && !self.is_automatic(cx);
-        ui.group(11.0, 5.0, 187.0, 202.0, cx.t("clock.date"));
+        ui.group(10.0, 5.0, 183.0, 202.0, cx.t("clock.date"));
         ui.enable(free);
         let months = MONTHS.map(|name| cx.t(name).to_owned()).to_vec();
         ui.combo(
@@ -232,11 +232,11 @@ impl Clock {
             months,
             Some(moment.month() as usize - 1),
         );
-        ui.spin("year", (116.0, 30.0, 70.0), moment.year().into(), YEARS, 4);
+        ui.spin("year", (114.0, 30.0, 69.0), moment.year().into(), YEARS, 4);
         let calendar = self.calendar(moment, free, cx);
-        ui.add("day", Rect::new(23.0, 62.0, 161.0, 132.0), Kind::Canvas(calendar));
+        ui.add("day", Rect::new(22.0, 62.0, 160.0, 129.0), Kind::Canvas(calendar));
         ui.enable(true);
-        ui.group(202.0, 5.0, 171.0, 202.0, cx.t("clock.time"));
+        ui.group(202.0, 5.0, 170.0, 202.0, cx.t("clock.time"));
         ui.draw(Rect::new(220.0, 26.0, 134.0, 134.0), face(moment));
         ui.enable(free);
         let parts = [
@@ -250,14 +250,14 @@ impl Clock {
         }
         ui.enable(true);
         let zone = self.zone_id(cx).replace('_', " ");
-        ui.text(11.0, 216.0, 362.0, &cx.texts.with("clock.current_zone", &zone));
+        ui.text(11.0, 213.0, 362.0, &cx.texts.with("clock.current_zone", &zone));
         if !free {
             let note = if cx.data.clock.ready().is_some() {
                 "clock.is_automatic"
             } else {
                 "clock.missing"
             };
-            ui.paragraph(11.0, 234.0, 362.0, 1, cx.t(note));
+            ui.paragraph(11.0, 230.0, 362.0, 1, cx.t(note));
         }
     }
 

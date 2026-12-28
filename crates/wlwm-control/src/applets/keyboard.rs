@@ -5,7 +5,7 @@ use wlwm_ui::Rect;
 
 use crate::{
     applets::Applet,
-    control::{Id, List, Row, Ui, Value},
+    control::{Id, Kind, List, Row, Ui, Value},
     data::{Found, Layout, Need},
     dialogs::Pages,
     view::{Action, Cx, Draft},
@@ -107,7 +107,7 @@ impl Pages for Keyboard {
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx) {
         let settings = &self.draft.value;
         if tab == "keys.speed" {
-            ui.group(15.0, 12.0, 356.0, 236.0, cx.t("keys.repeat"));
+            ui.group(15.0, 12.0, 356.0, 238.0, cx.t("keys.repeat"));
             for (index, (id, name, ends, value, most)) in [
                 (
                     "delay",
@@ -127,18 +127,24 @@ impl Pages for Keyboard {
             .into_iter()
             .enumerate()
             {
-                let y = 41.0 + 75.0 * index as f32;
+                let y = 45.0 + 75.0 * index as f32;
                 let icon = ui.icons.find(Applet::Keyboard.icons(), None, 32, ui.scale);
                 if index == 0 {
-                    ui.image(Rect::new(32.0, 42.0, 32.0, 32.0), icon);
+                    ui.image(Rect::new(32.0, 46.0, 32.0, 32.0), icon);
                 }
                 ui.text(88.0, y, 200.0, cx.t(name));
                 ui.text(88.0, y + 22.0, 40.0, cx.t(ends[0]));
                 ui.slider(id, 125.0, y + 22.0, 190.0, value, most as i32 - 1);
                 ui.text(319.0, y + 22.0, 48.0, cx.t(ends[1]));
             }
-            ui.paragraph(36.0, 181.0, 320.0, 2, cx.t("keys.test"));
-            ui.field("test", 36.0, 214.0, 314.0, &self.test, false);
+            ui.text(36.0, 187.0, 334.0, cx.t("keys.test"));
+            // Un renglón más alto que los demás campos, como en XP.
+            let field = Kind::Field {
+                text: self.test.clone(),
+                password: false,
+                bare: false,
+            };
+            ui.add("test", Rect::new(36.0, 205.0, 314.0, 23.0), field);
             return;
         }
         let known = cx.data.layouts.ready().map_or(&[][..], Vec::as_slice);

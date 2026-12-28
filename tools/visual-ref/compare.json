@@ -116,5 +116,49 @@
    {"name": "día de hoy, ancho", "axis": "x", "line": [797, 801], "at": [1479, 1520], "mine": {"at": [1621, 1661], "line": [881, 885]}},
    {"name": "día de hoy, alto", "axis": "y", "line": [1498, 1501], "at": [779, 820], "mine": {"at": [863, 903], "line": [1640, 1643]}}],
   "colors": [
-   {"name": "fondo del calendario", "rect": [1345, 684, 1660, 700]}]}
+   {"name": "fondo del calendario", "rect": [1345, 684, 1660, 700]}]},
+ {"image": "xp-menu.png", "reference": "winxp/luna/menu-1-1.png",
+  "edges": [
+   {"name": "menú, herramientas y dirección, y", "axis": "y", "line": [560, 575], "at": [30, 53, 94, 116], "tol": 1},
+   {"name": "panel azul: derecha", "axis": "x", "line": [480, 505], "at": [4, 680]},
+   {"name": "caja, x", "axis": "x", "line": [180, 190], "at": [17, 202, 215], "tol": 1},
+   {"name": "cajas, y", "axis": "y", "line": [165, 180], "at": [135, 160, 197, 212, 294], "tol": 1},
+   {"name": "campo de dirección, x", "axis": "x", "line": [108, 111], "at": [54, 622], "tol": 1, "mine": {"at": [58, 626]}},
+   {"name": "borde inferior", "axis": "y", "line": [500, 560], "at": [509, 511]}],
+  "colors": [
+   {"name": "fondo de las categorías", "rect": [600, 440, 670, 500]},
+   {"name": "panel azul, abajo", "rect": [20, 490, 200, 500]},
+   {"name": "panel azul, arriba", "rect": [20, 120, 200, 124]},
+   {"name": "cuerpo de la primera caja", "rect": [180, 170, 196, 192]},
+   {"name": "cuerpo de la segunda caja", "rect": [180, 245, 196, 285]},
+   {"name": "barra de menús", "rect": [300, 35, 420, 48]},
+   {"name": "barra de título", "rect": [200, 12, 500, 14]}]},
+ {"image": "xp-classic.png", "reference": "winxp/luna/menu-1-2.png",
+  "colors": [
+   {"name": "fondo de la vista clásica", "rect": [230, 440, 660, 500]}]},
+ {"image": "xp-mouse.png", "reference": "winxp/luna/mouse-1-1.png",
+  "edges": [
+   {"name": "título, solapas, página y botones, y", "axis": "y", "line": [172, 180], "at": [29, 57, 413, 424, 443, 452], "tol": 1},
+   {"name": "botones, x", "axis": "x", "line": [426, 428], "at": [159, 232, 240, 313, 322, 393], "tol": 2},
+   {"name": "página y grupo, x", "axis": "x", "line": [150, 160], "at": [10, 25, 380, 392], "tol": 2},
+   {"name": "grupos, y", "axis": "y", "line": [250, 260], "at": [75, 183], "tol": 1}],
+  "colors": [
+   {"name": "fondo del diálogo", "rect": [20, 425, 140, 445]},
+   {"name": "página", "rect": [20, 402, 360, 410]},
+   {"name": "barra de título", "rect": [200, 12, 330, 14]},
+   {"name": "zona del dibujo", "rect": [275, 172, 340, 176]}]},
+ {"image": "xp-keyboard.png", "reference": "winxp/luna/keyboard-1-1.png",
+  "edges": [
+   {"name": "grupo y campo de prueba, y", "axis": "y", "line": [200, 240], "at": [75, 262, 283, 306], "tol": 2}]},
+ {"image": "xp-clock.png", "reference": "winxp/luna/timedate-1-1.png",
+  "edges": [
+   {"name": "página, grupo y botones, y", "axis": "y", "line": [190, 205], "at": [57, 68, 306, 317, 336], "tol": 2},
+   {"name": "grupos, x", "axis": "x", "line": [250, 255], "at": [10, 20, 202, 212, 381, 392], "tol": 2},
+   {"name": "calendario, x", "axis": "x", "line": [150, 155], "at": [32, 191], "tol": 1},
+   {"name": "calendario, y", "axis": "y", "line": [172, 176], "at": [119, 138], "tol": 2},
+   {"name": "calendario: abajo", "axis": "y", "line": [172, 176], "at": [247], "tol": 2}]},
+ {"image": "xp-display.png", "reference": "winxp/luna/appearance-1-1.png",
+  "edges": [
+   {"name": "lista de fondos, y", "axis": "y", "line": [200, 250], "at": [265, 377], "tol": 2},
+   {"name": "lista y botón, x", "axis": "x", "line": [270, 274], "at": [25, 295, 307, 380], "tol": 2}]}
 ]

@@ -53,7 +53,7 @@ fn drawing(left_handed: bool) -> String {
         ("#3a6fd0", "#fff")
     };
     format!(
-        r##"<g transform="scale(.837)"><rect width="98" height="86" fill="#ece9d8"/><path d="M49 6c0 8-14 4-14 12" fill="none" stroke="#555" stroke-width="2"/><path d="M30 38c0-12 8-20 18-20v24H30z" fill="{left}" stroke="#222"/><path d="M68 38c0-12-8-20-18-20v24h18z" fill="{right}" stroke="#222"/><path d="M30 43h38v14c0 13-8 23-19 23s-19-10-19-23z" fill="#fff" stroke="#222"/><rect x="46" y="24" width="6" height="12" rx="3" fill="#ccc" stroke="#222"/></g>"##
+        r##"<rect width="98" height="101" fill="#ece9d8"/><g transform="translate(0 7)"><path d="M49 6c0 8-14 4-14 12" fill="none" stroke="#555" stroke-width="2"/><path d="M30 38c0-12 8-20 18-20v24H30z" fill="{left}" stroke="#222"/><path d="M68 38c0-12-8-20-18-20v24h18z" fill="{right}" stroke="#222"/><path d="M30 43h38v14c0 13-8 23-19 23s-19-10-19-23z" fill="#fff" stroke="#222"/><rect x="46" y="24" width="6" height="12" rx="3" fill="#ccc" stroke="#222"/></g>"##
     )
 }
 
@@ -82,7 +82,7 @@ impl Pages for Mouse {
                 ui.group(15.0, 12.0, 356.0, 114.0, cx.t("mouse.configuration"));
                 ui.check("swap", 24.0, 34.0, cx.t("mouse.swap"), mouse.left_handed);
                 ui.paragraph(24.0, 56.0, 230.0, 4, cx.t("mouse.swap_note"));
-                ui.draw(Rect::new(280.0, 34.0, 82.0, 72.0), drawing(mouse.left_handed));
+                ui.draw(Rect::new(264.0, 23.0, 98.0, 101.0), drawing(mouse.left_handed));
                 ui.group(15.0, 130.0, 356.0, 104.0, cx.t("mouse.double_click"));
                 ui.paragraph(24.0, 148.0, 240.0, 3, cx.t("mouse.double_click_note"));
                 let value = SLOW.saturating_sub(mouse.double_click) / STEP;
