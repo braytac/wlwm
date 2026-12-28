@@ -2,6 +2,7 @@
 //!
 //! El binario `wlwm` usa esta biblioteca; las pruebas la corren sin pantalla.
 
+mod capture;
 mod cursor;
 pub mod drm;
 mod foreign;
@@ -12,10 +13,13 @@ mod handlers;
 mod i18n;
 mod icons;
 mod input;
+mod input_method;
 mod ipc;
 mod layers;
 mod layout;
+mod lock;
 mod menu;
+mod output_management;
 mod outputs;
 mod overview;
 mod paint;

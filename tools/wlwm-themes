@@ -1,0 +1,157 @@
+#!/bin/sh
+# Descarga los temas de otros proyectos que usan las skins de wlwm, solo para este usuario.
+#
+# Cada uno se pide por su revisión exacta: git comprueba que lo que llega sea eso y no otra cosa.
+set -eu
+
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+GTK_10="https://github.com/B00merang-Project/Windows-10.git 3a4116603b66a9adcb78f3987d7ea6f01de1cbce"
+GTK_10_DARK="https://github.com/B00merang-Project/Windows-10-Dark.git 10e4bd54b8ca14f5efb741c891d19090493ff476"
+ICONS_10="https://gitlab.com/kalilinux/packages/kali-undercover.git 9dbe4a8ba818548c285209f0e3f2202f889e7d16"
+GTK_11="https://github.com/vinceliuice/Fluent-gtk-theme.git 781a4b267faf55935141bdbd86af6a726c24ffaf"
+ICONS_11="https://github.com/yeyushengfan258/Win11-icon-theme.git a5b460a407da143b32f19a503d7fcebb3edf2371"
+CURSORS="https://github.com/vinceliuice/Fluent-icon-theme.git c8a244f571ef8fb47812bdc9dbce76546cedce69"
+FONT_URL="https://github.com/microsoft/selawik/releases/download/1.01/Selawik_Release.zip"
+FONT_SHA="3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423"
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+es*) say() { printf '%s\n' "$1"; } ;;
+*) say() { printf '%s\n' "$2"; } ;;
+esac
+
+usage() {
+    say "Uso: wlwm-themes win10|win11|all
+
+Descarga en $DATA los temas de ventanas, íconos, cursor y letra que usa cada
+aspecto de wlwm. Son de otros proyectos, con sus propias licencias. Lo que ya está no se toca." \
+        "Usage: wlwm-themes win10|win11|all
+
+Downloads to $DATA the window, icon, cursor and font themes used by each wlwm
+look. They come from other projects, under their own licenses. Existing ones are kept."
+}
+
+fail() {
+    say "$1" "$2" >&2
+    exit 1
+}
+
+need() {
+    for program in "$@"; do
+        command -v "$program" >/dev/null || fail "Falta instalar «$program»." "Please install \"$program\"."
+    done
+}
+
+# fetch "DIRECCIÓN REVISIÓN" CARPETA
+fetch() {
+    url="${1% *}"
+    revision="${1#* }"
+    say "Descargando $url…" "Downloading $url…"
+    git init -q "$2"
+    GIT_TERMINAL_PROMPT=0 git -C "$2" fetch -q --depth 1 "$url" "$revision" &&
+        git -C "$2" checkout -q FETCH_HEAD ||
+        fail "No se pudo descargar $url." "Could not download $url."
+}
+
+# Verdadero si falta alguno de esos temas.
+missing() {
+    kind="$1"
+    shift
+    for name in "$@"; do
+        [ -e "$DATA/$kind/$name" ] || return 0
+    done
+    say "Ya están: $*" "Already there: $*"
+    return 1
+}
+
+# keep TIPO ORIGEN NOMBRE: lo deja en su lugar, de una sola vez.
+keep() {
+    target="$DATA/$1/$3"
+    [ -e "$target" ] && return 0
+    mkdir -p "$DATA/$1"
+    rm -rf "$2/.git"
+    cp -a "$2" "$target.wlwm-tmp"
+    mv "$target.wlwm-tmp" "$target"
+    say "Listo: $target" "Done: $target"
+}
+
+win10() {
+    if missing themes Windows-10; then
+        fetch "$GTK_10" "$WORK/gtk-10"
+        keep themes "$WORK/gtk-10" Windows-10
+    fi
+    if missing themes Windows-10-Dark; then
+        fetch "$GTK_10_DARK" "$WORK/gtk-10-dark"
+        keep themes "$WORK/gtk-10-dark" Windows-10-Dark
+    fi
+    if missing icons Windows-10-Icons; then
+        fetch "$ICONS_10" "$WORK/icons-10"
+        keep icons "$WORK/icons-10/share/icons/Windows-10-Icons" Windows-10-Icons
+    fi
+}
+
+win11() {
+    if missing themes Fluent-Light Fluent-Dark; then
+        need sassc
+        fetch "$GTK_11" "$WORK/gtk-11"
+        mkdir "$WORK/themes"
+        (cd "$WORK/gtk-11" && HOME="$WORK" bash ./install.sh -d "$WORK/themes" --tweaks solid >/dev/null)
+        keep themes "$WORK/themes/Fluent-Light" Fluent-Light
+        keep themes "$WORK/themes/Fluent-Dark" Fluent-Dark
+    fi
+    if missing icons Win11 Win11-dark; then
+        fetch "$ICONS_11" "$WORK/icons-11"
+        mkdir "$WORK/icons"
+        (cd "$WORK/icons-11" && HOME="$WORK" bash ./install.sh -d "$WORK/icons" -n Win11 -t default >/dev/null)
+        # El oscuro apunta al claro: van los dos o ninguno.
+        keep icons "$WORK/icons/Win11" Win11
+        keep icons "$WORK/icons/Win11-dark" Win11-dark
+    fi
+}
+
+common() {
+    if missing icons Fluent-cursors Fluent-dark-cursors; then
+        fetch "$CURSORS" "$WORK/cursors"
+        keep icons "$WORK/cursors/cursors/dist" Fluent-cursors
+        keep icons "$WORK/cursors/cursors/dist-dark" Fluent-dark-cursors
+    fi
+    if missing fonts selawik; then
+        need curl unzip sha256sum
+        say "Descargando la letra Selawik…" "Downloading the Selawik font…"
+        curl -fsSL -o "$WORK/font.zip" "$FONT_URL"
+        echo "$FONT_SHA  $WORK/font.zip" | sha256sum -c - >/dev/null ||
+            fail "Selawik no es la esperada: no se instala." "Selawik is not the expected file: not installed."
+        unzip -q -j "$WORK/font.zip" '*.ttf' -d "$WORK/selawik"
+        keep fonts "$WORK/selawik" selawik
+        if command -v fc-cache >/dev/null; then
+            fc-cache "$DATA/fonts"
+        fi
+    fi
+}
+
+case "${1:-}" in
+win10 | win11 | all) ;;
+-h | --help)
+    usage
+    exit
+    ;;
+*)
+    usage >&2
+    exit 2
+    ;;
+esac
+need git bash
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+trap 'exit 1' HUP INT TERM
+case "$1" in
+win10) win10 ;;
+win11) win11 ;;
+all)
+    win10
+    win11
+    ;;
+esac
+common
+say "Para usarlos, elegí el aspecto en Panel de control > Apariencia." \
+    "To use them, pick the look in Control Panel > Appearance."

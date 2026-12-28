@@ -49,7 +49,7 @@ use wlwm_config::Config;
 
 pub const BTN_LEFT: u32 = 0x110;
 pub const BTN_RIGHT: u32 = 0x111;
-const TIMEOUT: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_secs(3);
 
 type Task = Box<dyn FnOnce(&mut Wlwm) + Send>;
 
@@ -211,9 +211,15 @@ pub struct Events {
     pub states: Vec<xdg_toplevel::State>,
     pub has_keyboard: bool,
     pub keys: Vec<(u32, bool)>,
+    /// Largo del mapa de teclado.
+    pub keymap: u32,
     pub press_serial: u32,
     pub pointer_inside: bool,
     pub shell: crate::shell::ShellEvents,
+    pub lock: crate::lock::LockEvents,
+    pub capture: crate::capture::CaptureEvents,
+    pub method: crate::input_method::MethodEvents,
+    pub monitors: crate::output_management::OutputEvents,
 }
 
 pub struct TestClient {
@@ -264,10 +270,15 @@ impl TestClient {
         self.queue.roundtrip(&mut self.events).is_ok()
     }
 
+    #[track_caller]
     pub fn wait(&mut self, condition: impl Fn(&Events) -> bool) {
         let start = Instant::now();
         while !condition(&self.events) {
-            assert!(start.elapsed() < TIMEOUT, "el evento esperado no llegó");
+            assert!(
+                start.elapsed() < TIMEOUT,
+                "el evento esperado no llegó: {:?}",
+                self.events.keys
+            );
             self.sync();
         }
     }
@@ -405,6 +416,7 @@ impl Dispatch<WlKeyboard, ()> for Events {
     ) {
         match event {
             wl_keyboard::Event::Enter { .. } => state.has_keyboard = true,
+            wl_keyboard::Event::Keymap { size, .. } => state.keymap = size,
             wl_keyboard::Event::Leave { .. } => state.has_keyboard = false,
             wl_keyboard::Event::Key {
                 key,

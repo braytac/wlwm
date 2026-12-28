@@ -1,11 +1,12 @@
 //! Abre aplicaciones y archivos.
 
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     io,
     os::unix::{fs::PermissionsExt, process::CommandExt},
     path::Path,
     process::{Command, Stdio},
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 use crate::{
@@ -30,12 +31,15 @@ pub struct How {
     pub terminal: Vec<String>,
     /// Permiso de `xdg-activation`: deja que una ventana ya abierta pase al frente.
     pub token: Option<String>,
+    /// Variables que se suman a las de quien lo abre.
+    pub env: Vec<(&'static str, OsString)>,
 }
 
 /// Abre `entry` con `targets`.
 pub fn open(entry: &Entry, targets: &[Target], how: &How) -> Result<(), Error> {
     for command in commands(entry, targets, &how.terminal)? {
-        spawn(&command.0, command.1, how.token.as_deref())?;
+        let id = entry.file.file_stem().unwrap_or(OsStr::new(&entry.name));
+        start(&command.0, command.1, how, &id.to_string_lossy())?;
     }
     Ok(())
 }
@@ -84,18 +88,41 @@ fn commands<'a>(
 /// Ejecuta un comando directo, sin shell, en `folder` o en la carpeta personal. No espera a que
 /// termine.
 pub fn spawn(command: &[OsString], folder: Option<&Path>, token: Option<&str>) -> Result<(), Error> {
+    let name = command.first().and_then(|program| Path::new(program).file_name());
+    let how = How {
+        token: token.map(str::to_owned),
+        ..How::default()
+    };
+    start(command, folder, &how, &name.unwrap_or_default().to_string_lossy())
+}
+
+/// `id` identifica a la aplicación ante systemd.
+fn start(command: &[OsString], folder: Option<&Path>, how: &How, id: &str) -> Result<(), Error> {
     let Some((program, arguments)) = command.split_first() else {
         return Ok(());
     };
-    let mut process = Command::new(program);
+    // `systemd-run` no avisa si el programa falta: en ese caso se intenta sin él, y se sabe.
+    let scoped = has_systemd() && is_installed(&program.to_string_lossy());
+    let mut process = if scoped {
+        let mut process = Command::new("systemd-run");
+        process
+            .args(["--user", "--scope", "--quiet", "--collect", "--slice=app.slice"])
+            .arg(format!("--unit={}", scope_name(id)))
+            .arg("--")
+            .arg(program);
+        process
+    } else {
+        Command::new(program)
+    };
     process
         .args(arguments)
+        .envs(how.env.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         // Grupo propio: cortar a quien lo abrió no lo corta a él.
         .process_group(0);
     // GTK 3 todavía lee la segunda. Una heredada sería de otro programa.
     for name in ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"] {
-        match token {
+        match &how.token {
             Some(token) => process.env(name, token),
             None => process.env_remove(name),
         };
@@ -116,6 +143,30 @@ pub fn spawn(command: &[OsString], folder: Option<&Path>, token: Option<&str>) -
             source,
         }),
     }
+}
+
+/// Verdadero si hay un systemd de usuario. Cada programa va entonces en su propio grupo, y el
+/// sistema puede medirlo o cortarlo sin tocar a los demás.
+fn has_systemd() -> bool {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .is_some_and(|folder| Path::new(&folder).join("systemd/private").exists())
+        && is_installed("systemd-run")
+}
+
+/// Nombre que piden las normas de systemd para escritorios, distinto en cada llamada.
+fn scope_name(id: &str) -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // systemd no acepta nombres de más de 255 bytes, y cada uno puede ocupar cuatro.
+    let id: String = id
+        .bytes()
+        .take(48)
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'.' => char::from(byte).to_string(),
+            _ => format!("\\x{byte:02x}"),
+        })
+        .collect();
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("app-wlwm-{id}-{}.{next}.scope", std::process::id())
 }
 
 /// Verdadero si `program` existe y se puede ejecutar, en una ruta o en `$PATH`.
@@ -170,6 +221,15 @@ mod tests {
         open(&entry, &[file], &How::default()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(!trap.exists());
+    }
+
+    #[test]
+    fn scopes_have_valid_and_different_names() {
+        let name = scope_name("org.x-y é");
+        assert!(name.starts_with(r"app-wlwm-org.x\x2dy\x20\xc3\xa9-"), "{name}");
+        assert!(name.ends_with(".scope"));
+        assert_ne!(name, scope_name("org.x-y é"));
+        assert!(scope_name(&"-".repeat(500)).len() < 255);
     }
 
     #[test]

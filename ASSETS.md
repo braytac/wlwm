@@ -5,10 +5,11 @@ como referencia.
 
 | Archivo | Contenido | Origen | Licencia |
 |---|---|---|---|
-| `crates/wlwm-desktop/assets/wallpaper.svg` | fondo de pantalla predeterminado | dibujado para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-ui/assets/wallpaper.svg` | fondo de pantalla predeterminado | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/folder.svg` | ícono de carpeta, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/file.svg` | ícono de archivo, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/app.svg` | ícono de aplicación, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-lock/assets/*.svg` | símbolos de la pantalla de bloqueo | dibujados para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-shell/assets/*.svg` | símbolos de la barra y los menús; el del botón inicio es propio, no el logotipo de Windows | dibujados para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-control/icons/*.svg` | ícono del panel de control y de sus vistas | dibujados para wlwm | GPL-3.0-or-later |
 | `icons/wlwm-win10/**/*.svg` | íconos que le faltan a `Windows-10-Icons`: archivo sin tipo, Markdown, documento, código, base de datos, certificado, libro, biblioteca y carpeta de recientes | dibujados para wlwm | GPL-3.0-or-later |
@@ -17,3 +18,8 @@ como referencia.
 Los botones de las ventanas, y el marco y los controles del panel de control, se dibujan por código. Los temas de íconos y GTK y las tipografías se
 toman del sistema: no se incluyen ni se redistribuyen
 ([ADR 0003](docs/adr/0003-temas-externos.md)).
+
+## Lo que baja `wlwm-themes`
+
+No viene en el repositorio ni en los paquetes. Las revisiones exactas están en
+[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en el [ADR 0026](docs/adr/0026-descarga-de-temas.md).

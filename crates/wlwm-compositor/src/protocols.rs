@@ -18,6 +18,7 @@ use smithay::{
         fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState},
         idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
+        input_method::InputMethodManagerState,
         output::OutputManagerState,
         pointer_constraints::{
             ConstraintRemove, PointerConstraintsHandler, PointerConstraintsState, with_pointer_constraint,
@@ -37,7 +38,9 @@ use smithay::{
         },
         shm::ShmState,
         single_pixel_buffer::SinglePixelBufferState,
+        text_input::TextInputManagerState,
         viewporter::ViewporterState,
+        virtual_keyboard::VirtualKeyboardManagerState,
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
         },
@@ -45,7 +48,10 @@ use smithay::{
 };
 use tracing::debug;
 
-use crate::{Wlwm, foreign::ForeignState, preview::PreviewState, state::Under};
+use crate::{
+    Wlwm, capture::CaptureState, foreign::ForeignState, lock::LockState, output_management::ManagementState,
+    preview::PreviewState, state::Under,
+};
 
 /// Validez de un permiso de activación.
 const TOKEN_LIFETIME: Duration = Duration::from_secs(10);
@@ -57,6 +63,8 @@ pub struct Protocols {
     pub kde_decoration: KdeDecorationState,
     pub foreign: ForeignState,
     pub previews: PreviewState,
+    pub capture: CaptureState,
+    pub management: ManagementState,
     pub shm: ShmState,
     pub dmabuf: DmabufState,
     pub seat: SeatState<Wlwm>,
@@ -65,6 +73,7 @@ pub struct Protocols {
     pub ext_data_control: ext_control::DataControlState,
     pub wlr_data_control: wlr_control::DataControlState,
     pub activation: XdgActivationState,
+    pub lock: LockState,
     pub idle_notifier: IdleNotifierState<Wlwm>,
     /// Superficies que piden que la pantalla no se apague.
     pub idle_inhibitors: Vec<WlSurface>,
@@ -86,6 +95,9 @@ impl Protocols {
         RelativePointerManagerState::new::<Wlwm>(display);
         PointerConstraintsState::new::<Wlwm>(display);
         IdleInhibitManagerState::new::<Wlwm>(display);
+        TextInputManagerState::new::<Wlwm>(display);
+        InputMethodManagerState::new::<Wlwm, _>(display, |_| true);
+        VirtualKeyboardManagerState::new::<Wlwm, _>(display, |_| true);
         PresentationState::new::<Wlwm>(display, Clock::<Monotonic>::new().id() as u32);
 
         let primary_selection = PrimarySelectionState::new::<Wlwm>(display);
@@ -96,6 +108,8 @@ impl Protocols {
             kde_decoration: KdeDecorationState::new::<Wlwm>(display, KdeMode::Server),
             foreign: ForeignState::new(display),
             previews: PreviewState::new(display),
+            capture: CaptureState::new(display),
+            management: ManagementState::new(display),
             shm: ShmState::new::<Wlwm>(display, vec![]),
             dmabuf: DmabufState::new(),
             seat,
@@ -112,6 +126,7 @@ impl Protocols {
             ),
             primary_selection,
             activation: XdgActivationState::new::<Wlwm>(display),
+            lock: LockState::new(display),
             idle_notifier: IdleNotifierState::new(display, loop_handle.clone()),
             idle_inhibitors: Vec::new(),
         }

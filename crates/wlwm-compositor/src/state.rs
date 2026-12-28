@@ -11,7 +11,7 @@ use std::{
 use anyhow::Context;
 use smithay::{
     backend::{
-        allocator::dmabuf::Dmabuf,
+        allocator::{Fourcc, dmabuf::Dmabuf},
         egl::EGLDevice,
         renderer::{ImportDma, gles::GlesRenderer},
     },
@@ -56,6 +56,7 @@ use crate::{
     grab::Dropped,
     i18n::Texts,
     icons::Icons,
+    input_method::ReplacedKeymap,
     ipc::{Ipc, KeyboardLayouts},
     menu::SystemMenu,
     overview::Overview,
@@ -65,10 +66,17 @@ use crate::{
     window,
 };
 
+/// Algo que dibuja fuera de la pantalla, por ejemplo una captura.
+pub type Drawing<'a> =
+    &'a mut dyn FnMut(&mut GlesRenderer, &mut Wlwm, Option<&mut dyn crate::render::NamedCursor>);
+
 /// Destino del dibujo.
 pub trait Backend {
     /// Dibuja lo que se ve en `output`. Se llama solo cuando hubo cambios.
     fn render(&mut self, state: &mut Wlwm, output: &Output) -> Rendered;
+
+    /// Presta el renderizador, con los cursores si los dibuja este backend.
+    fn with_renderer(&mut self, _state: &mut Wlwm, _draw: Drawing) {}
 
     /// Aplica la configuración de mouse, touchpad y monitores.
     fn configure(&mut self, _state: &mut Wlwm) {}
@@ -120,6 +128,8 @@ pub enum Under {
     /// Contenido de una ventana: la superficie y su posición global.
     Window(Window, WlSurface, Point<f64, Logical>),
     Frame(Window, FramePart),
+    /// La pantalla está bloqueada: lo del bloqueador.
+    Lock(WlSurface, Point<f64, Logical>),
     /// Barra, panel o fondo.
     Layer(LayerSurface, WlSurface, Point<f64, Logical>),
     Nothing,
@@ -219,6 +229,7 @@ pub struct Wlwm {
 
     pub(crate) ipc: Ipc,
     pub(crate) keyboard_layouts: KeyboardLayouts,
+    pub(crate) replaced_keymap: ReplacedKeymap,
     /// Tecla de volumen o brillo que se mantiene apretada.
     pub(crate) repeating: Option<(Keycode, RegistrationToken)>,
     pub(crate) protocols: Protocols,
@@ -284,6 +295,7 @@ impl Wlwm {
             logo_alone: None,
             ipc: Ipc::default(),
             keyboard_layouts: KeyboardLayouts::default(),
+            replaced_keymap: None,
             repeating: None,
             trial: None,
             screens_off: false,
@@ -295,6 +307,7 @@ impl Wlwm {
     /// Aplica una configuración ya validada.
     pub fn apply_config(&mut self, mut config: Config) {
         self.keep_trial(&mut config);
+        self.restore_keymap();
         if let Some(keyboard) = self.seat.get_keyboard() {
             let new = &config.keyboard;
             keyboard.change_repeat_info(new.repeat_rate.into(), new.repeat_delay.into());
@@ -450,6 +463,7 @@ impl Wlwm {
             self.menu = None;
             self.queue_redraw();
         }
+        self.watch_lock();
         self.place_overview();
         self.update_scales();
         self.update_idle_inhibition();
@@ -502,25 +516,33 @@ impl Wlwm {
         screen.redraw = Redraw::Idle;
         screen.last_frame = Some(Instant::now());
         if self.screens_off {
+            self.cover(output, true);
+            self.serve_captures();
             return;
         }
         let rendered = self
             .with_backend(|backend, state| backend.render(state, output))
             .unwrap_or(Rendered::Skipped);
         match rendered {
-            Rendered::Skipped => return,
-            Rendered::Done => {}
+            Rendered::Skipped => {
+                self.cover(output, true);
+                return;
+            }
+            Rendered::Done => self.cover(output, true),
             Rendered::Pending => {
+                self.cover(output, false);
                 if let Some(screen) = self.screen_mut(output) {
                     screen.redraw = Redraw::Waiting { again: false };
                 }
             }
         }
         self.send_frames(output);
+        self.serve_captures();
     }
 
     /// El último cuadro de `output` ya está en pantalla.
     pub fn frame_shown(&mut self, output: &Output) {
+        self.cover_shown(output);
         let Some(screen) = self.screen_mut(output) else {
             return;
         };
@@ -549,17 +571,22 @@ impl Wlwm {
     fn send_frames(&self, output: &Output) {
         let time = self.start_time.elapsed();
         let once = Some(Duration::ZERO);
-        for window in self.space.elements_for_output(output) {
-            window.send_frame(output, time, once, |_, _| Some(output.clone()));
-        }
-        for layer in layer_map_for_output(output).layers() {
-            layer.send_frame(output, time, once, |_, _| Some(output.clone()));
+        let locked = self.is_locked();
+        // Lo que está tapado no necesita dibujarse.
+        if !locked {
+            for window in self.space.elements_for_output(output) {
+                window.send_frame(output, time, once, |_, _| Some(output.clone()));
+            }
+            for layer in layer_map_for_output(output).layers() {
+                layer.send_frame(output, time, once, |_, _| Some(output.clone()));
+            }
         }
         let cursor = match &self.client_cursor {
             CursorImageStatus::Surface(surface) => Some(surface),
             _ => None,
         };
-        for surface in cursor.into_iter().chain(&self.drag_icon) {
+        let lock = self.protocols.lock.surface_on(output);
+        for surface in cursor.into_iter().chain(&self.drag_icon).chain(lock) {
             smithay::desktop::utils::send_frames_surface_tree(surface, output, time, once, |_, _| {
                 Some(output.clone())
             });
@@ -569,6 +596,9 @@ impl Wlwm {
     /// Pedidos de aviso de presentación de todo lo que se ve en `output`.
     pub(crate) fn presentation_feedback(&self, output: &Output) -> OutputPresentationFeedback {
         let mut feedback = OutputPresentationFeedback::new(output);
+        if self.is_locked() {
+            return feedback;
+        }
         for window in self.space.elements_for_output(output) {
             window.take_presentation_feedback(
                 &mut feedback,
@@ -589,6 +619,8 @@ impl Wlwm {
     /// Ofrece a los clientes los formatos de búfer de GPU que entiende el renderizador.
     pub(crate) fn enable_dmabuf(&mut self, renderer: &GlesRenderer) {
         let formats = renderer.dmabuf_formats();
+        let mut writable = renderer.egl_context().dmabuf_render_formats().iter();
+        self.protocols.capture.gpu = writable.any(|format| format.code == Fourcc::Xrgb8888);
         let device = EGLDevice::device_for_display(renderer.egl_context().display())
             .and_then(|device| device.try_get_render_node())
             .ok()
@@ -628,6 +660,11 @@ impl Wlwm {
     }
 
     pub fn under(&self, point: Point<f64, Logical>) -> Under {
+        if self.is_locked() {
+            return self
+                .lock_under(point)
+                .map_or(Under::Nothing, |(surface, origin)| Under::Lock(surface, origin));
+        }
         let Some(output) = self.output_at(point) else {
             return Under::Nothing;
         };
@@ -726,6 +763,11 @@ impl Wlwm {
                     .map(|layer| layer.wl_surface().clone())
             })
             .or_else(|| Some(self.active.as_ref()?.toplevel()?.wl_surface().clone()));
+        let target = if self.is_locked() {
+            self.lock_focus()
+        } else {
+            target
+        };
         if let Some(keyboard) = self.seat.get_keyboard()
             && keyboard.current_focus() != target
         {

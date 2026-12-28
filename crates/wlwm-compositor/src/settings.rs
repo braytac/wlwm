@@ -77,8 +77,11 @@ impl Wlwm {
             .collect()
     }
 
-    /// Aplica `outputs` por un rato. Si nadie confirma, vuelve lo anterior.
-    pub fn try_outputs(&mut self, outputs: Vec<OutputSettings>) -> Result<(), String> {
+    /// La configuración con `outputs`, o por qué no se puede usar.
+    pub(crate) fn check_outputs(
+        &mut self,
+        outputs: Vec<OutputSettings>,
+    ) -> Result<wlwm_config::Config, String> {
         let parsed: Result<Vec<Config>, String> = outputs
             .into_iter()
             .map(|output| {
@@ -105,6 +108,12 @@ impl Wlwm {
         if lit == 0 {
             return Err("tiene que quedar un monitor encendido".into());
         }
+        Ok(config)
+    }
+
+    /// Aplica `outputs` por un rato. Si nadie confirma, vuelve lo anterior.
+    pub fn try_outputs(&mut self, outputs: Vec<OutputSettings>) -> Result<(), String> {
+        let config = self.check_outputs(outputs)?;
         let before = match self.trial.take() {
             Some(trial) => {
                 self.loop_handle.remove(trial.timer);

@@ -110,6 +110,7 @@ pub struct Skin {
     pub calendar: Calendar,
     pub notification: Notification,
     pub on_screen_display: OnScreenDisplay,
+    pub lock_screen: LockScreen,
     pub start_menu: StartMenu,
     pub colors: Colors,
 }
@@ -464,6 +465,23 @@ pub struct OnScreenDisplay {
     pub margin: i32,
 }
 
+/// Pantalla de bloqueo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockScreen {
+    /// Hora y fecha centradas arriba. Si no, abajo a la izquierda.
+    pub centered: bool,
+    /// Del borde a la hora y la fecha.
+    pub margin: [i32; 2],
+    pub time_size: u16,
+    pub date_size: u16,
+    /// Lado de la imagen del usuario.
+    pub picture: i32,
+    pub name_size: u16,
+    /// Ancho y alto del campo de la contraseña.
+    pub field: [i32; 2],
+}
+
 macro_rules! colors {
     ($($(#[$doc:meta])* $name:ident,)*) => {
         /// Colores del modo elegido. Todos son obligatorios.
@@ -667,6 +685,7 @@ impl Skin {
             calendar: field(&mut table, "calendar")?,
             notification: field(&mut table, "notification")?,
             on_screen_display: field(&mut table, "on_screen_display")?,
+            lock_screen: field(&mut table, "lock_screen")?,
             start_menu: field(&mut table, "start_menu")?,
             colors: {
                 let mut both: BTreeMap<String, BTreeMap<String, String>> = field(&mut table, "colors")?;
@@ -704,7 +723,15 @@ impl Skin {
     fn panel_sizes(&self) -> Vec<(&'static str, i32, i32)> {
         let (tray, calendar) = (&self.tray, &self.calendar);
         let (toast, display) = (&self.notification, &self.on_screen_display);
+        let lock = &self.lock_screen;
         let mut sizes = vec![
+            ("lock_screen.margin", lock.margin[0].min(lock.margin[1]), 0),
+            ("lock_screen.time_size", lock.time_size.into(), 8),
+            ("lock_screen.date_size", lock.date_size.into(), 8),
+            ("lock_screen.picture", lock.picture, 16),
+            ("lock_screen.name_size", lock.name_size.into(), 8),
+            ("lock_screen.field.width", lock.field[0], 120),
+            ("lock_screen.field.height", lock.field[1], 20),
             ("tray.cell", tray.cell, 16),
             ("tray.icon_size", tray.icon_size, 8),
             ("tray.chevron_width", tray.chevron_width, 8),

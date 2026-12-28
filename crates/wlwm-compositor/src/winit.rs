@@ -19,7 +19,12 @@ use smithay::{
 };
 use tracing::error;
 
-use crate::{Backend, Rendered, Wlwm, paint::solid, render, state::frame_time};
+use crate::{
+    Backend, Rendered, Wlwm,
+    paint::solid,
+    render::{self, Cursor},
+    state::{Drawing, frame_time},
+};
 
 struct WinitBackend {
     graphics: WinitGraphicsBackend<GlesRenderer>,
@@ -68,6 +73,10 @@ impl Backend for WinitBackend {
         Rendered::Done
     }
 
+    fn with_renderer(&mut self, state: &mut Wlwm, draw: Drawing) {
+        draw(self.graphics.renderer(), state, None);
+    }
+
     fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         self.graphics.renderer().import_dmabuf(dmabuf, None).is_ok()
     }
@@ -77,7 +86,7 @@ impl WinitBackend {
     fn try_render(&mut self, state: &mut Wlwm, output: &Output) -> anyhow::Result<()> {
         self.update_cursor(state);
         let background = solid(state.skin().colors.desktop_background);
-        let elements = render::elements(self.graphics.renderer(), state, output, None)?;
+        let elements = render::elements(self.graphics.renderer(), state, output, Cursor::Client)?;
         // La edad del búfer solo se puede leer con la superficie activa, y smithay no lo permite
         // mientras presta el renderizador. Con 0 se repinta todo en cada cuadro pedido.
         let age = 0;

@@ -58,5 +58,6 @@ pub fn notice(id: u32, title: &str) -> Notice {
         resident: false,
         transient: false,
         timeout: None,
+        file: None,
     }
 }

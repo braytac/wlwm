@@ -35,7 +35,7 @@ use crate::{
 /// Nombre de este escritorio en los archivos del estándar.
 pub const DESKTOP: &str = "wlwm";
 /// De mayor a menor preferencia: un tema de XP si está instalado, y si no, los que usan las skins.
-const ICON_THEMES: [&str; 7] = [
+const ICON_THEMES: [&str; 8] = [
     "Windows XP",
     "Windows-XP",
     "WinXP",
@@ -43,6 +43,7 @@ const ICON_THEMES: [&str; 7] = [
     "Windows-10-Icons",
     "Win11",
     "Adwaita",
+    "gnome",
 ];
 /// Gestores de software, en orden.
 const STORES: [&str; 9] = [
@@ -57,7 +58,7 @@ const STORES: [&str; 9] = [
     "bauh.desktop",
 ];
 /// El que se ve si no se eligió ninguno.
-const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-desktop/assets/wallpaper.svg");
+const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-ui/assets/wallpaper.svg");
 /// Cuántas veces más grande que su vista previa es una pantalla común.
 const SCREENFUL: u32 = 5;
 const MAX_WALLPAPERS: usize = 300;

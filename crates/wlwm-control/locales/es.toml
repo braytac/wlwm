@@ -73,6 +73,7 @@ empty = "No hay carpetas ni imágenes."
 open = "Abrir"
 
 [look]
+gtk = "Dar este aspecto también a los programas GTK"
 themes = "Temas"
 colors = "Colores"
 choose = "Apariencia:"
@@ -322,6 +323,13 @@ november = "noviembre"
 december = "diciembre"
 
 [screen]
+saver = "Protector de pantalla"
+no_saver = "(Ninguno)"
+blank = "En blanco"
+clock = "Hora"
+wait = "Esperar:"
+password = "Pedir la contraseña al volver"
+on_suspend = "Bloquear la pantalla antes de suspender el equipo"
 desktop = "Escritorio"
 settings = "Configuración"
 background = "Fondo:"

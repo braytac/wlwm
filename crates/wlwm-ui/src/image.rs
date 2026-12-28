@@ -16,6 +16,8 @@ use crate::Image;
 
 /// Tamaño máximo de un archivo de imagen.
 const MAX_BYTES: u64 = 128 << 20;
+/// El fondo de pantalla de wlwm.
+const WALLPAPER: &[u8] = include_bytes!("../assets/wallpaper.svg");
 /// Lado máximo de una imagen, en píxeles.
 const MAX_SIDE: u32 = 16_384;
 /// Memoria máxima al decodificar.
@@ -77,6 +79,23 @@ pub fn decode(data: &[u8], width: u32, height: u32, fit: Fit) -> Result<Image, E
     } else {
         svg(data, width, height, fit)
     }
+}
+
+/// Fondo de pantalla de `path`. Si está vacía o no se puede usar, el de wlwm; de por qué no se pudo
+/// se entera `failed`.
+pub fn wallpaper(
+    path: &Path,
+    (width, height): (u32, u32),
+    fit: Fit,
+    failed: impl Fn(Error),
+) -> Option<Image> {
+    if !path.as_os_str().is_empty() {
+        match load(path, width, height, fit) {
+            Ok(image) => return Some(image),
+            Err(error) => failed(error),
+        }
+    }
+    decode(WALLPAPER, width, height, Fit::Fill).map_err(failed).ok()
 }
 
 /// Imagen de píxeles RGBA sueltos, achicada si un lado pasa de `most`.
@@ -188,6 +207,13 @@ fn premultiply(pixels: &mut image::RgbaImage) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn there_is_always_a_wallpaper() {
+        let failures = std::cell::Cell::new(0);
+        let image = wallpaper(Path::new("/no/existe"), (64, 36), Fit::Fill, |_| failures.set(1));
+        assert_eq!((image.unwrap().size(), failures.get()), ((64, 36), 1));
+    }
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let image = image::RgbaImage::from_fn(width, height, |x, _| {

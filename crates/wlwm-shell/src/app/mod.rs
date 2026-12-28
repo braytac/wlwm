@@ -4,6 +4,7 @@ mod energy;
 mod floating;
 mod handlers;
 mod hover;
+mod leave;
 mod panels;
 mod system;
 mod tray;
@@ -47,6 +48,7 @@ use self::{
     energy::{Energy, IdleData},
     handlers::{Input, Previews},
     hover::Hovering,
+    leave::Leaving,
     panels::{Bar, Content, Popup},
     system::Waiting,
     tray::TrayMenu,
@@ -55,6 +57,7 @@ use crate::{
     audio,
     bus::{self, Bus, power::Power},
     catalog::Catalog,
+    flyout::Kind,
     gtk,
     i18n::Texts,
     images::{Images, Symbol},
@@ -154,6 +157,7 @@ struct App {
     /// Hilo que cambia el aspecto de los programas GTK.
     gtk: Option<Sender<gtk::Request>>,
     hovering: Hovering,
+    leaving: Leaving,
 }
 
 pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
@@ -247,6 +251,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         warnings: 0,
         start,
         hovering: Hovering::default(),
+        leaving: Leaving::default(),
     };
     receive(&handle, receiver, |app, response| app.respond(response))?;
     receive(&handle, bus_receiver, App::system_changed)?;
@@ -436,7 +441,8 @@ impl App {
     fn command(&mut self, event: Event) {
         let (command, output) = match event {
             Event::Shell { command, output } => (command, output),
-            Event::ClickedOutside => return self.close_popups(),
+            Event::ClickedOutside | Event::Locked(true) => return self.close_popups(),
+            Event::Locked(false) | Event::LockAgain => return,
             Event::Keyboard { layouts, active } => {
                 self.model.system.keyboard = Keyboard { layouts, active };
                 return self.redraw_bars();
@@ -444,6 +450,7 @@ impl App {
             Event::Outputs(_) => return,
             Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
+            Event::Captured(path) => return self.worker.ask(Request::Captured(path)),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
         let output = output
@@ -624,6 +631,7 @@ impl App {
                 }
             }
             Response::NotOpened(name) => self.warn_not_opened(&name),
+            Response::Captured(path, picture) => self.show_captured(path, picture),
         }
     }
 
@@ -642,6 +650,7 @@ impl App {
     }
 
     fn refresh_tasks(&mut self) {
+        self.refresh_leaving();
         let windows = self.toplevels.windows();
         let catalog = &self.model.catalog;
         // Lo desinstalado sigue anclado, por si vuelve, pero no se muestra.
@@ -720,13 +729,13 @@ impl App {
                 self.close_popups();
             }
             Msg::PowerMenu | Msg::UserMenu => self.open_power_menu(&msg),
-            Msg::Power(power) => {
+            Msg::Power(power) => self.leave(power),
+            Msg::Lock => {
                 self.close_popups();
-                match power {
-                    Power::SignOut => self.tell(&IpcRequest::Quit),
-                    power => self.bus.ask(bus::Request::Power(power)),
-                }
+                self.tell(&IpcRequest::Lock);
             }
+            Msg::Leave(true) => self.leave_now(),
+            Msg::Leave(false) => self.stay(),
             Msg::RunDialog => {
                 if let Some(output) = self.current_output() {
                     self.open_run(&output);
@@ -804,6 +813,7 @@ impl App {
         let how = How {
             terminal: self.terminal(),
             token,
+            ..How::default()
         };
         self.worker.ask(Request::Start(start, how));
     }
@@ -908,14 +918,18 @@ impl App {
             }
             Msg::Nothing if on_bar => {
                 let mut items = vec![Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop)];
-                let settings = Msg::Launch {
-                    app: CONTROL_PANEL.into(),
-                    action: Some("taskbar".into()),
-                };
-                let mut actions = self.action_items(CONTROL_PANEL).into_iter();
-                items.extend(actions.find(|item| item.msg == settings).map(Item::separated));
+                items.extend(self.settings_items(&["taskbar"]).into_iter().map(Item::separated));
                 Some(items)
             }
+            Msg::Layouts => Some(self.settings_items(&["keyboard"])),
+            Msg::Flyout(kind, _) => Some(self.settings_items(match kind {
+                Kind::Volume => &["sound"],
+                Kind::Network => &["network"],
+                Kind::Battery => &["power", "display"],
+                Kind::Quick => &["network", "sound", "power"],
+                Kind::Calendar => &["clock", "taskbar"],
+                Kind::Hidden | Kind::Center | Kind::Notices | Kind::Bluetooth => &["taskbar"],
+            })),
             Msg::TrayIcon(key) => return self.open_tray_menu(key),
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
@@ -927,7 +941,7 @@ impl App {
             }
             _ => None,
         };
-        if let Some(items) = items {
+        if let Some(items) = items.filter(|items| !items.is_empty()) {
             self.open_menu(Menu::new(items), output, at, on_bar);
         }
     }
@@ -957,6 +971,17 @@ impl App {
                 )
             })
             .collect()
+    }
+
+    /// Partes del panel de control, si está instalado.
+    fn settings_items(&self, applets: &[&str]) -> Vec<Item> {
+        let items = self.action_items(CONTROL_PANEL);
+        let named = |applet: &&str| {
+            let mut items = items.iter();
+            let wanted = |item: &&Item| matches!(&item.msg, Msg::Launch { action, .. } if action.as_deref() == Some(applet));
+            items.find(wanted).cloned()
+        };
+        applets.iter().filter_map(named).collect()
     }
 
     fn task_items(&self, task: &Task) -> Vec<Item> {
@@ -1015,9 +1040,9 @@ impl App {
 
     fn power_items(&self) -> Vec<Item> {
         let texts = &self.model.texts.power;
-        self.power
-            .iter()
-            .map(|power| {
+        let lock = Item::new(&*texts.lock, Msg::Lock).symbol(Symbol::Lock);
+        std::iter::once(lock)
+            .chain(self.power.iter().map(|power| {
                 let (label, symbol) = match power {
                     Power::SignOut => (&texts.sign_out, Symbol::SignOut),
                     Power::Suspend => (&texts.suspend, Symbol::Suspend),
@@ -1025,11 +1050,11 @@ impl App {
                     Power::Restart => (&texts.restart, Symbol::Restart),
                 };
                 Item::new(&**label, Msg::Power(*power)).symbol(symbol)
-            })
+            }))
             .collect()
     }
 
-    /// Como en Windows, cerrar sesión va en el menú del usuario y el resto en el de energía.
+    /// Como en Windows, bloquear y cerrar sesión van en el menú del usuario y el resto en el de energía.
     fn open_power_menu(&mut self, button: &Msg) {
         let Some(popup) = self
             .popups
@@ -1047,7 +1072,7 @@ impl App {
         let items = self
             .power_items()
             .into_iter()
-            .filter(|item| alone || (item.msg == Msg::Power(Power::SignOut)) == user)
+            .filter(|item| alone || matches!(item.msg, Msg::Lock | Msg::Power(Power::SignOut)) == user)
             .collect();
         self.open_menu(Menu::new(items), &output, at, true);
     }

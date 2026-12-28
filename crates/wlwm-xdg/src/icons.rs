@@ -80,7 +80,7 @@ struct Theme {
 pub struct Icons {
     bases: Vec<PathBuf>,
     pixmaps: Vec<PathBuf>,
-    /// Tema elegido, sus padres y `hicolor`.
+    /// Temas elegidos, cada uno con sus padres, y `hicolor`.
     themes: Vec<Theme>,
     /// Archivos de cada carpeta leída.
     listed: HashMap<PathBuf, HashSet<String>>,
@@ -88,7 +88,7 @@ pub struct Icons {
 }
 
 impl Icons {
-    /// Usa el primer tema de `preferred` que esté instalado.
+    /// Busca en los temas de `preferred` que estén instalados, en ese orden.
     pub fn new(dirs: &Dirs, preferred: &[String]) -> Self {
         let mut bases = vec![dirs.home.join(".icons")];
         bases.extend(dirs.data.iter().map(|folder| folder.join("icons")));
@@ -104,9 +104,6 @@ impl Icons {
         let mut seen = HashSet::new();
         for name in preferred {
             icons.add_theme(name, &mut seen);
-            if !icons.themes.is_empty() {
-                break;
-            }
         }
         icons.add_theme(FALLBACK, &mut seen);
         icons

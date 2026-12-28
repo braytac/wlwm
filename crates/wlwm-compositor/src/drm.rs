@@ -414,7 +414,12 @@ impl Hardware {
         };
         let background = solid(state.skin().colors.desktop_background);
         self.cursors.set_themes(&state.skin().themes.cursor);
-        let elements = render::elements(&mut self.renderer, state, output, Some(&mut self.cursors))?;
+        let elements = render::elements(
+            &mut self.renderer,
+            state,
+            output,
+            render::Cursor::All(&mut self.cursors),
+        )?;
         let frame =
             monitor
                 .surface
@@ -502,6 +507,12 @@ impl Backend for DrmBackend {
                 warn!(%error, monitor = monitor.output.name(), "no se pudo apagar un monitor");
             }
         }
+    }
+
+    fn with_renderer(&mut self, state: &mut Wlwm, draw: crate::state::Drawing) {
+        let hardware = &mut *self.0.borrow_mut();
+        hardware.cursors.set_themes(&state.skin().themes.cursor);
+        draw(&mut hardware.renderer, state, Some(&mut hardware.cursors));
     }
 
     fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {

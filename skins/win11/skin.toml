@@ -9,12 +9,12 @@ inherits = "win10"
 
 [themes.light]                          # los de winlook-xfce; Adwaita si no están instalados
 gtk = ["Fluent-Light", "Adwaita"]
-icons = ["Win11", "Adwaita"]
+icons = ["Win11", "Adwaita", "gnome"]
 cursor = ["Fluent-cursors", "Adwaita"]
 
 [themes.dark]
 gtk = ["Fluent-Dark", "Adwaita-dark"]
-icons = ["Win11-dark", "Adwaita"]
+icons = ["Win11-dark", "Adwaita", "gnome"]
 cursor = ["Fluent-dark-cursors", "Adwaita"]
 
 [opacity]                               # propio; solo con la transparencia activada
@@ -153,6 +153,15 @@ width = 192
 height = 48
 vertical = false
 margin = 60
+
+[lock_screen]                           # win11React
+centered = true
+margin = [24, 160]
+time_size = 60
+date_size = 18
+picture = 200
+name_size = 24
+field = [296, 32]                       # propio
 
 [colors.dark]
 accent_text = "#000000"                 # win11React

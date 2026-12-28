@@ -25,10 +25,19 @@ new = "Agregada recientemente"
 no_recommended = "Los archivos que uses y los programas que instales van a aparecer acá."
 
 [power]
+lock = "Bloquear"
 sign_out = "Cerrar sesión"
 suspend = "Suspender"
 shut_down = "Apagar"
 restart = "Reiniciar"
+
+[leave]
+open = "Estos programas siguen abiertos:"
+more = "y {} más"
+sign_out = "Cerrar sesión igual"
+restart = "Reiniciar igual"
+shut_down = "Apagar igual"
+cancel = "Cancelar"
 
 [menu]
 open = "Abrir"
@@ -105,6 +114,7 @@ minutes = "{} min"
 keyboard = "Teclado: {}"
 outputs = "Salida de sonido"
 mixer = "Mezclador de volumen"
+all_settings = "Configuración"
 
 [notices]
 title = "Notificaciones"
@@ -116,6 +126,8 @@ do_not_disturb = "No molestar"
 bad_config = "La configuración tiene un error"
 bad_config_body = "Se mantiene la anterior.\n{}"
 bad_skin = "No se pudo usar la apariencia elegida"
+captured = "Captura de pantalla guardada"
+captured_body = "Ya la podés pegar. Tocá acá para abrirla."
 not_opened = "No se pudo abrir «{}»"
 not_opened_body = "Fijate que el programa esté instalado."
 

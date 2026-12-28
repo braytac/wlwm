@@ -39,15 +39,16 @@ texts! {
         title, recent, best, apps, app, nothing, hint, documents, pictures, power, group_name,
         pinned, all, back, recommended, more, new, no_recommended,
     }
-    power: Power { sign_out, suspend, shut_down, restart }
+    power: Power { lock, sign_out, suspend, shut_down, restart }
+    leave: Leave { open, more, sign_out, restart, shut_down, cancel }
     menu: Menu {
         open, pin_start, unpin_start, pin_taskbar, unpin_taskbar, open_location, move_front, close,
         close_all, small, medium, wide, terminal, files, search, run, desktop,
     }
     ago: Ago { now, minutes, hours, yesterday, days }
     run: Run { title, help, label, ok, cancel, failed }
-    tray: Tray { hidden, volume, percent, muted, speakers, no_sound, network, wired, wifi, connected, connected_secure, connected_open, connecting, disconnected, limited, wifi_off, no_networks, connect, disconnect, password, next, cancel, rejected, enterprise, bluetooth, bluetooth_off, no_devices, device_on, device_off, device_battery, battery_left, charging, full, time_left, time_to_full, hours, minutes, keyboard, outputs, mixer }
-    notices: Notices { title, center, none, clear, clear_long, do_not_disturb, bad_config, bad_config_body, bad_skin, not_opened, not_opened_body }
+    tray: Tray { hidden, volume, percent, muted, speakers, no_sound, network, wired, wifi, connected, connected_secure, connected_open, connecting, disconnected, limited, wifi_off, no_networks, connect, disconnect, password, next, cancel, rejected, enterprise, bluetooth, bluetooth_off, no_devices, device_on, device_off, device_battery, battery_left, charging, full, time_left, time_to_full, hours, minutes, keyboard, outputs, mixer, all_settings }
+    notices: Notices { title, center, none, clear, clear_long, do_not_disturb, bad_config, bad_config_body, bad_skin, captured, captured_body, not_opened, not_opened_body }
     calendar: Calendar { months, weekdays, short_weekdays, long, no_year, month }
 }
 
@@ -63,17 +64,7 @@ enum ClockStyle {
 impl Texts {
     /// Textos en el idioma de la sesión; inglés si no es español.
     pub fn from_env(format: Clock) -> Self {
-        let value = |names: &[&str]| {
-            names
-                .iter()
-                .filter_map(|name| std::env::var(name).ok())
-                .find(|value| !value.is_empty())
-                .unwrap_or_default()
-        };
-        let mut texts = Self::new(
-            Locale::from_env().language(),
-            &value(&["LC_ALL", "LC_TIME", "LANG"]),
-        );
+        let mut texts = Self::new(Locale::from_env().language(), &wlwm_config::time_locale());
         texts.format = format;
         texts
     }

@@ -12,24 +12,10 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 | 5 | Skin de Windows 11 y cambio en caliente | terminada |
 | 6 | Systray, flyouts y notificaciones | terminada |
 | 7 | Panel de control XP | terminada |
-| 8 | Sesión, bloqueo, portales y paquetes | siguiente |
-| 9 | Optimización y prueba con una skin de Windows 7 | |
+| 8 | Sesión, bloqueo, portales y paquetes | terminada |
+| 9 | Optimización y prueba con una skin de Windows 7 | siguiente |
 
 ## Lo que las fases terminadas dejan para después
-
-**Fase 8**
-- Restaurar los temas GTK con un botón. Hoy, desde el archivo.
-- Abrir al iniciar los programas de «Inicio automático». Hoy el panel guarda cuáles, pero nadie los abre.
-- Protector de pantalla y bloqueo, en el applet «Pantalla».
-- Descargar los temas de GTK, íconos y cursor con revisión fija. Hoy se instalan a mano.
-- Bloquear, en el menú inicio, y un acceso a la configuración en los paneles.
-- Elegir qué programas pueden notificar, y configurar redes empresariales (802.1X).
-- Cambiar los monitores desde otro programa (`wlr-output-management`). Hoy, desde el panel.
-- Métodos de entrada (`text-input`, `input-method`), captura de pantalla y bloqueo de sesión.
-- Que la sesión abra `wlwm-desktop` y `wlwm-shell` sola y los reinicie si caen. Hoy se le
-  indican a wlwm al arrancar.
-- Un grupo de systemd por programa abierto, y activación por D-Bus (`DBusActivatable`).
-- Arrancar con greetd, GDM o SDDM.
 
 **Fase 9**
 - Barra y menú translúcidos con desenfoque, apagado por defecto. Hoy son de color sólido.
@@ -52,3 +38,11 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - «Mover» y «Tamaño» con el teclado en el menú de sistema.
 - Miniaturas de imágenes en los íconos del escritorio.
 - Cursores animados: se muestra el primer cuadro.
+- Elegir qué programas pueden notificar, y configurar redes empresariales (802.1X).
+- Métodos de entrada en los campos de wlwm, como la búsqueda y Ejecutar. Hoy, solo en los otros programas.
+- Compartir una sola ventana. Depende del portal.
+- Avisarle a logind que la pantalla está bloqueada (`LockedHint`).
+- Girar monitores y usar frecuencia variable.
+- Límites para programas aislados (`security-context`).
+- Entrar desde GDM y SDDM: usan la misma entrada que greetd, pero solo se probó con greetd.
+- Compilar el paquete en Arch: la receta se armó con lo compilado en Ubuntu.

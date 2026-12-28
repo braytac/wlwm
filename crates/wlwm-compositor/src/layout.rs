@@ -183,6 +183,7 @@ impl Wlwm {
 
     /// Quita una ventana que se cerró o dejó de tener contenido.
     pub(crate) fn unmap_window(&mut self, window: &Window) {
+        self.end_captures(window);
         self.space.unmap_elem(window);
         self.recent.retain(|w| w != window);
         self.cleared.retain(|w| w != window);

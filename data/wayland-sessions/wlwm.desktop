@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=wlwm
+Comment=Lightweight Wayland desktop
+Comment[es]=Escritorio Wayland liviano
+Exec=wlwm-session
+TryExec=wlwm-session
+Type=Application
+DesktopNames=wlwm

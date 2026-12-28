@@ -196,8 +196,10 @@ impl Pages for Appearance {
                 selected,
                 ..List::default()
             };
-            ui.list("skins", Rect::new(15.0, 214.0, 354.0, 90.0), list);
-            ui.paragraph(15.0, 312.0, 354.0, 2, cx.t("look.skins_note"));
+            ui.list("skins", Rect::new(15.0, 214.0, 354.0, 74.0), list);
+            ui.paragraph(15.0, 294.0, 354.0, 2, cx.t("look.skins_note"));
+            let gtk = settings.gtk != Some(false);
+            ui.check("gtk", 15.0, 330.0, cx.t("look.gtk"), gtk);
             return;
         }
         ui.text(15.0, 196.0, 60.0, cx.t("look.mode"));
@@ -255,6 +257,11 @@ impl Pages for Appearance {
                 if let Some((installed, _)) = skins.and_then(|skins| skins.get(row)) {
                     settings.skin.clone_from(&installed.id);
                 }
+                return;
+            }
+            ("gtk", Value::On(on)) => {
+                // Sin valor los cambia, salvo dentro de otro escritorio.
+                settings.gtk = (!on).then_some(false);
                 return;
             }
             ("mode", _) => {

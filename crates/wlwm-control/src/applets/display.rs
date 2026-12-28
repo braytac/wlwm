@@ -2,14 +2,17 @@
 
 use std::path::{Path, PathBuf};
 
-use wlwm_config::{Desktop, Fit};
+use wlwm_config::{Desktop, Fit, Lock, Saver};
 use wlwm_ipc::{Output, OutputSettings, Request as IpcRequest};
 use wlwm_ui::{Align, Node, Rect, Style};
 
 use crate::{
-    applets::Applet,
+    applets::{
+        Applet,
+        power::{time_name, times},
+    },
     art::color,
-    control::{Element, Id, Kind, List, Row, Ui, Value, label, place},
+    control::{Element, Id, Kind, List, Row, Ui, Value, fill, label, place},
     data::{Need, Preview},
     dialogs::{Chooser, Pages, missing, monitor},
     screens::{self, Area},
@@ -22,6 +25,11 @@ const FITS: [(Fit, &str); 4] = [
     (Fit::Contain, "screen.contain"),
     (Fit::Stretch, "screen.stretch"),
     (Fit::Center, "screen.center"),
+];
+const SAVERS: [(Saver, &str); 3] = [
+    (Saver::None, "screen.no_saver"),
+    (Saver::Blank, "screen.blank"),
+    (Saver::Clock, "screen.clock"),
 ];
 /// Escalas que se ofrecen, en porcentaje.
 const SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 300, 350];
@@ -71,6 +79,7 @@ struct Drag {
 
 pub struct Display {
     desktop: Draft<Desktop>,
+    lock: Draft<Lock>,
     /// Vacío hasta que contesta el compositor.
     screens: Draft<Vec<OutputSettings>>,
     selected: usize,
@@ -86,6 +95,13 @@ fn wallpapers(cx: &Cx, chosen: &Path) -> Vec<PathBuf> {
     }
     all.extend_from_slice(found);
     all
+}
+
+/// Esperas que se ofrecen. «Nunca» es no tener protector.
+fn waits(now: u16) -> Vec<u16> {
+    let mut waits = times(now);
+    waits.retain(|time| *time > 0);
+    waits
 }
 
 fn percent(scale: f64) -> u32 {
@@ -106,6 +122,7 @@ impl Display {
     pub fn new(cx: &mut Cx) -> Self {
         let display = Self {
             desktop: Draft::new(cx.config.desktop.clone()),
+            lock: Draft::new(cx.config.lock.clone()),
             screens: Draft::new(Vec::new()),
             selected: 0,
             drag: None,
@@ -190,6 +207,40 @@ impl Display {
         let at = FITS.iter().position(|(fit, _)| *fit == settings.fit);
         ui.combo("fit", 297.0, 257.0, 75.0, names, at);
         ui.check("icons", 15.0, 332.0, cx.t("screen.icons"), settings.icons);
+    }
+
+    fn saver_page(&self, ui: &mut Ui, cx: &Cx) {
+        let lock = &self.lock.value;
+        let whole = Rect::new(0.0, 0.0, 173.0, 121.0);
+        let mut screen = vec![];
+        if lock.saver != Saver::None {
+            screen.push(fill(whole, color::BLACK));
+        }
+        if lock.saver == Saver::Clock {
+            let mut time = label("12:30", color::WHITE).align(Align::Center).size(30);
+            time.lines = 1;
+            screen.push(place(whole, Node::label(time)));
+        }
+        monitor(ui, 14.0, Node::stack(screen));
+        ui.group(15.0, 188.0, 354.0, 84.0, cx.t("screen.saver"));
+        let names = SAVERS.map(|(_, name)| cx.t(name).to_owned()).to_vec();
+        let at = SAVERS.iter().position(|(saver, _)| *saver == lock.saver);
+        ui.combo("saver", 27.0, 210.0, 170.0, names, at);
+        ui.enable(lock.saver != Saver::None);
+        ui.text(209.0, 213.0, 50.0, cx.t("screen.wait"));
+        let waits = waits(lock.wait);
+        let names = waits.iter().map(|time| time_name(*time, cx)).collect();
+        let at = waits.iter().position(|time| *time == lock.wait);
+        ui.combo("wait", 259.0, 210.0, 98.0, names, at);
+        ui.check("password", 27.0, 243.0, cx.t("screen.password"), lock.password);
+        ui.enable(true);
+        ui.check(
+            "on_suspend",
+            15.0,
+            284.0,
+            cx.t("screen.on_suspend"),
+            lock.on_suspend,
+        );
     }
 
     fn board(&self, ui: &mut Ui, outputs: &[Output]) {
@@ -385,14 +436,14 @@ impl Pages for Display {
     }
 
     fn tabs(&self, _: &Cx) -> Vec<&'static str> {
-        vec!["screen.desktop", "screen.settings"]
+        vec!["screen.desktop", "screen.saver", "screen.settings"]
     }
 
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx) {
-        if tab == "screen.desktop" {
-            self.desktop_page(ui, cx);
-        } else {
-            self.settings_page(ui, cx);
+        match tab {
+            "screen.desktop" => self.desktop_page(ui, cx),
+            "screen.saver" => self.saver_page(ui, cx),
+            _ => self.settings_page(ui, cx),
         }
     }
 
@@ -402,6 +453,7 @@ impl Pages for Display {
         }
         let outputs = self.outputs(cx);
         let desktop = &mut self.desktop.value;
+        let lock = &mut self.lock.value;
         match (id.0, &value) {
             ("wallpapers", Value::Pick(row)) => {
                 if let Some(path) = wallpapers(cx, &desktop.wallpaper).get(*row) {
@@ -419,6 +471,26 @@ impl Pages for Display {
             }
             ("icons", Value::On(on)) => {
                 desktop.icons = *on;
+                return;
+            }
+            ("saver", Value::Pick(row)) => {
+                if let Some((saver, _)) = SAVERS.get(*row) {
+                    lock.saver = *saver;
+                }
+                return;
+            }
+            ("wait", Value::Pick(row)) => {
+                if let Some(time) = waits(lock.wait).get(*row) {
+                    lock.wait = *time;
+                }
+                return;
+            }
+            ("password", Value::On(on)) => {
+                lock.password = *on;
+                return;
+            }
+            ("on_suspend", Value::On(on)) => {
+                lock.on_suspend = *on;
                 return;
             }
             ("browse", _) => {
@@ -478,12 +550,16 @@ impl Pages for Display {
     }
 
     fn is_dirty(&self, _: &Cx) -> bool {
-        self.desktop.is_dirty() || self.screens.is_dirty()
+        self.desktop.is_dirty() || self.lock.is_dirty() || self.screens.is_dirty()
     }
 
     fn apply(&mut self, cx: &mut Cx) {
         let desktop = self.desktop.value.clone();
-        cx.configure(|config| config.desktop = desktop);
+        let lock = self.lock.value.clone();
+        cx.configure(|config| {
+            config.desktop = desktop;
+            config.lock = lock;
+        });
         if self.screens.is_dirty() {
             // Se guarda recién cuando el usuario confirma que se ve bien.
             let outputs = self.screens.value.clone();
@@ -493,6 +569,7 @@ impl Pages for Display {
 
     fn changed(&mut self, cx: &mut Cx) {
         self.desktop.sync(&cx.config.desktop);
+        self.lock.sync(&cx.config.lock);
         if let Some(outputs) = cx.data.outputs.ready() {
             let now: Vec<OutputSettings> = outputs.iter().map(|output| output.settings.clone()).collect();
             // Si cambió cuáles hay, lo que se estaba editando ya no sirve.

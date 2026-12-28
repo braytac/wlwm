@@ -1,0 +1,65 @@
+#!/bin/sh
+# Arma el paquete para Debian, Ubuntu y derivadas con lo que esté compilado.
+#
+#   cargo build --release --workspace
+#   packaging/debian/build.sh [SALIDA] [BINARIOS]
+#
+# El paquete pide las versiones de las bibliotecas de este sistema: sirve en esta distribución y en
+# las posteriores, no en las anteriores.
+set -eu
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+out="$(realpath -m "${1:-$root/target}")"
+bin="$(realpath "${2:-$root/target/release}")"
+version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")"
+arch="$(dpkg --print-architecture)"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# Con esta forma dpkg-shlibdeps sabe de qué paquete son los programas.
+tree="$work/debian/wlwm"
+"$root/packaging/install.sh" "$tree" debian "$bin"
+
+install -Dm644 /dev/stdin "$tree/usr/share/doc/wlwm/copyright" <<EOF
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: wlwm
+Source: https://github.com/braytac/wlwm
+
+Files: *
+Copyright: The wlwm authors
+License: GPL-3+
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+ The origin and license of each resource is in ASSETS.md, next to this file.
+EOF
+
+# Las bibliotecas que enlazan los programas, con el paquete y la versión que las trae.
+mkdir -p "$tree/DEBIAN"
+printf 'Source: wlwm\n\nPackage: wlwm\nArchitecture: any\n' >"$work/debian/control"
+libraries="$(cd "$work" && dpkg-shlibdeps -O "$tree"/usr/bin/wlwm "$tree"/usr/bin/wlwm-[!t]* \
+    "$tree/usr/bin/wlwmctl" | sed -n 's/^shlibs:Depends=//p')"
+[ -n "$libraries" ]
+
+# EGL y OpenGL ES se cargan al arrancar, así que no aparecen entre las enlazadas.
+cat >"$tree/DEBIAN/control" <<EOF
+Package: wlwm
+Version: $version
+Architecture: $arch
+Maintainer: braytac <braytac@users.noreply.github.com>
+Installed-Size: $(du -sk --exclude=DEBIAN "$tree" | cut -f1)
+Depends: $libraries, dbus-bin | dbus, libegl1, libgles2, libpam-runtime
+Recommends: gnome-icon-theme | adwaita-icon-theme-legacy, dbus-user-session, foot, fonts-inter, libgl1-mesa-dri, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs
+Suggests: accountsservice, bluez, curl, git, greetd, pcmanfm, sassc, unzip
+Section: x11
+Priority: optional
+Homepage: https://github.com/braytac/wlwm
+Description: lightweight Wayland desktop that looks like Windows 10 and 11
+ wlwm is a Wayland compositor with its own taskbar, start menu, desktop,
+ notifications, screen locker, screenshot tool and control panel. Choose
+ "wlwm" on the login screen to start it. It does not change the desktops
+ that are already installed.
+EOF
+(cd "$tree" && find etc -type f | sed 's|^|/|' >DEBIAN/conffiles)
+(cd "$tree" && find usr -type f -exec md5sum {} + >DEBIAN/md5sums)
+
+mkdir -p "$out"
+dpkg-deb --root-owner-group -Zxz --build "$tree" "$out/wlwm_${version}_$arch.deb"

@@ -36,8 +36,16 @@ suspend_battery = 20
 button = "system"       # botón de encendido: system (lo que diga systemd-logind), nothing,
 lid = "system"          # suspend o shut-down. Lo mismo para la tapa
 
+[lock]
+saver = "none"          # protector de pantalla: none, blank (en negro) o clock (la hora)
+wait = 10               # minutos sin uso hasta que aparece
+password = true         # pide la contraseña al salir del protector
+on_suspend = true       # bloquea antes de suspender
+command = ["wlwm-lock"] # otro bloqueador, por ejemplo ["swaylock"]
+
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
+polkit_agent = []       # pide la contraseña para los permisos; vacío: el primero instalado
 
 [keyboard]
 layout = "latam"        # varias, separadas por coma: "latam,us"
@@ -70,7 +78,7 @@ position = [1920, 0]
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
 # snap-layouts, previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
 # run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, next-layout, volume-up, volume-down, mute,
-# brightness-up, brightness-down, power-button, quit, none.
+# brightness-up, brightness-down, power-button, lock, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

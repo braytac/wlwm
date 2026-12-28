@@ -1,0 +1,4 @@
+# Al compartir la pantalla se elige con un clic qué monitor. Un comentario va en su propio renglón.
+[screencast]
+chooser_type=simple
+chooser_cmd=wlwm-screenshot --choose-monitor

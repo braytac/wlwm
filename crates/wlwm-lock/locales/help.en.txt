@@ -1,0 +1,7 @@
+Usage: wlwm-lock [--saver] [--config FILE]
+
+Locks the screen until the user's password is typed.
+
+  --saver        start with the chosen screen saver
+  --config FILE  configuration; ~/.config/wlwm/config.toml by default
+  -h, --help     show this help

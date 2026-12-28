@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, bail};
 use smithay::reexports::calloop::{EventLoop, channel};
@@ -22,6 +25,7 @@ struct Options {
     help: bool,
     config: Option<PathBuf>,
     socket: Option<String>,
+    print_socket: bool,
     command: Vec<String>,
 }
 
@@ -38,6 +42,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Options> {
                 Some(name) => options.socket = Some(name),
                 None => bail!("{arg}\n\n{}", help()),
             },
+            "--print-socket" => options.print_socket = true,
             "--" => {
                 options.command = args.collect();
                 break;
@@ -75,7 +80,11 @@ fn run(options: Options) -> anyhow::Result<()> {
     }
     init_backend(&event_loop, &mut state)?;
     let _watcher = path.and_then(|path| watch(&event_loop, path));
-    state.listen(options.socket.as_deref())?;
+    let socket = state.listen(options.socket.as_deref())?;
+    if options.print_socket {
+        writeln!(std::io::stdout(), "{}", socket.to_string_lossy())
+            .context("no se pudo contar el nombre del socket")?;
+    }
     state.spawn(&options.command);
     state.run(&mut event_loop)
 }

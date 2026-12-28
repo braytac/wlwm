@@ -54,9 +54,15 @@ impl Client {
         self.stream.write_all(&line)
     }
 
-    /// Pedidos que llegaron. `None` si se cortó la conexión.
-    fn read(&mut self) -> Option<Vec<Request>> {
+    /// Pedidos que llegaron, y si la conexión sigue. Quien manda uno y corta también se atiende.
+    fn read(&mut self) -> (Vec<Request>, bool) {
         let mut requests = Vec::new();
+        let open = self.read_into(&mut requests).is_some();
+        (requests, open)
+    }
+
+    /// `None` si se cortó la conexión.
+    fn read_into(&mut self, requests: &mut Vec<Request>) -> Option<()> {
         let mut buffer = [0; 4096];
         loop {
             match self.stream.read(&mut buffer) {
@@ -69,7 +75,7 @@ impl Client {
                         }
                     }
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Some(requests),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Some(()),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(_) => return None,
             }
@@ -157,24 +163,22 @@ impl Wlwm {
 
     /// Falso si la conexión terminó.
     fn read_ipc(&mut self, id: u64) -> bool {
-        let Some(index) = self.ipc.clients.iter().position(|client| client.id == id) else {
+        let Some(client) = self.ipc.clients.iter_mut().find(|client| client.id == id) else {
             return false;
         };
-        let Some(requests) = self.ipc.clients[index].read() else {
-            self.ipc.clients.remove(index);
-            return false;
-        };
+        let (requests, open) = client.read();
         for request in requests {
             debug!(?request, "pedido");
             match request {
                 Request::Subscribe => {
                     let keyboard = &self.keyboard_layouts;
-                    if let Some(client) = self.ipc.clients.get_mut(index) {
+                    let keyboard = (keyboard.0.len() > 1).then(|| keyboard_event(keyboard));
+                    let locked = self.is_locked().then_some(Event::Locked(true));
+                    if let Some(client) = self.ipc.clients.iter_mut().find(|client| client.id == id) {
                         client.subscribed = true;
-                        if keyboard.0.len() > 1 && client.send(&keyboard_event(keyboard)).is_err() {
-                            self.ipc.clients.remove(index);
-                            return false;
-                        }
+                    }
+                    for event in locked.into_iter().chain(keyboard) {
+                        self.answer(id, &event);
                     }
                 }
                 Request::ShowDesktop => self.toggle_show_desktop(),
@@ -182,30 +186,35 @@ impl Wlwm {
                 Request::KeyboardLayout(index) => self.set_keyboard_layout(index),
                 Request::Relay(relay) => self.broadcast(&Event::Relay(relay)),
                 Request::NotOpened(name) => self.broadcast(&Event::NotOpened(name)),
+                Request::Captured(path) => self.broadcast(&Event::Captured(path)),
                 Request::Outputs => {
                     let event = Event::Outputs(self.describe_outputs());
-                    if let Some(client) = self.ipc.clients.get_mut(index)
-                        && client.send(&event).is_err()
-                    {
-                        self.ipc.clients.remove(index);
-                        return false;
-                    }
+                    self.answer(id, &event);
                 }
                 Request::TryOutputs(outputs) => {
-                    if let Err(error) = self.try_outputs(outputs)
-                        && let Some(client) = self.ipc.clients.get_mut(index)
-                        && client.send(&Event::Error(error)).is_err()
-                    {
-                        self.ipc.clients.remove(index);
-                        return false;
+                    if let Err(error) = self.try_outputs(outputs) {
+                        self.answer(id, &Event::Error(error));
                     }
                 }
                 Request::EndTrial { keep } => self.end_trial(keep),
                 Request::ScreensOff => self.turn_screens_off(),
+                Request::Lock => self.lock_screen(),
+                Request::Saver => self.start_saver(),
                 Request::Quit => self.stop(),
             }
         }
-        true
+        if !open {
+            self.ipc.clients.retain(|client| client.id != id);
+        }
+        // Pudo irse también por no leer una respuesta.
+        self.ipc.clients.iter().any(|client| client.id == id)
+    }
+
+    /// Le contesta a un programa. Si no lee, se corta la conexión.
+    fn answer(&mut self, id: u64, event: &Event) {
+        self.ipc
+            .clients
+            .retain_mut(|client| client.id != id || client.send(event).is_ok());
     }
 
     /// Le pasa un atajo a la barra. Si no hay ninguna, no hace nada.
@@ -230,6 +239,7 @@ impl Wlwm {
         };
         let clicked = match under {
             Under::Window(_, surface, _) | Under::Layer(_, surface, _) => Some(surface),
+            Under::Lock(..) => None,
             Under::Frame(..) | Under::Nothing => None,
         };
         if clicked.is_none_or(|surface| !surface.id().same_client_as(&panel.id())) {

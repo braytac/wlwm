@@ -42,6 +42,8 @@ pub enum Request {
     KeyboardLayout(usize),
     /// Contarle a la barra que no se pudo abrir algo, para que lo avise.
     NotOpened(String),
+    /// Contarle a la barra que se guardó una captura de pantalla.
+    Captured(PathBuf),
     /// Los monitores conectados. Se contesta con [`Event::Outputs`].
     Outputs,
     /// Probar otros ajustes de monitores. Vuelven solos a los [`TRIAL`] segundos.
@@ -52,6 +54,10 @@ pub enum Request {
     ScreensOff,
     /// Un recado para la barra o de ella: les llega a todos los que escuchan.
     Relay(Relay),
+    /// Bloquear la pantalla.
+    Lock,
+    /// Mostrar el protector de pantalla.
+    Saver,
     /// Terminar wlwm.
     Quit,
 }
@@ -74,10 +80,16 @@ pub enum Event {
         layouts: Vec<String>,
         active: usize,
     },
+    /// La pantalla se bloqueó o se desbloqueó. Al suscribirse llega solo si lo está.
+    Locked(bool),
+    /// Se pidió bloquear y ya estaba el protector: al salir, que pida la contraseña.
+    LockAgain,
     Outputs(Vec<Output>),
     Relay(Relay),
     /// No se pudo abrir algo.
     NotOpened(String),
+    /// Se guardó una captura de pantalla.
+    Captured(PathBuf),
     /// El pedido no se entendió.
     Error(String),
 }
@@ -224,9 +236,13 @@ pub struct Client {
 impl Client {
     /// Se conecta al compositor de `$WAYLAND_DISPLAY`.
     pub fn connect() -> io::Result<Self> {
+        Self::connect_to(&std::env::var_os("WAYLAND_DISPLAY").unwrap_or_default())
+    }
+
+    /// Se conecta al compositor que atiende el socket Wayland `display`.
+    pub fn connect_to(display: &OsStr) -> io::Result<Self> {
         let missing = || io::Error::new(io::ErrorKind::NotFound, "WAYLAND_DISPLAY no está definida");
-        let display = std::env::var_os("WAYLAND_DISPLAY").ok_or_else(missing)?;
-        let path = socket_path(&display).ok_or_else(missing)?;
+        let path = socket_path(display).ok_or_else(missing)?;
         Ok(Self {
             stream: UnixStream::connect(path)?,
         })

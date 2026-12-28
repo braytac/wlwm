@@ -1,0 +1,19 @@
+Uso: wlwmctl ORDEN
+
+Le da una orden al wlwm de $WAYLAND_DISPLAY.
+
+  lock            bloquea la pantalla
+  saver           muestra el protector de pantalla
+  screens-off     apaga las pantallas hasta que se use el teclado o el mouse
+  show-desktop    minimiza todo, o lo deshace
+  task-view       abre o cierra la vista de tareas
+  keyboard N      cambia a la distribución de teclado N, desde 1
+  outputs         muestra los monitores conectados, en JSON
+  events          muestra lo que pasa, un objeto JSON por línea, hasta Ctrl+C
+  quit            termina wlwm ya, sin preguntar por las ventanas abiertas
+  activate APP [DIRECCIÓN…]
+                  abre una aplicación por D-Bus, por ejemplo org.gnome.TextEditor
+  action APP ACCIÓN
+                  le pide a una aplicación una de sus acciones, por D-Bus
+
+  -h, --help      muestra esta ayuda

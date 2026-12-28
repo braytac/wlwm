@@ -1,0 +1,7 @@
+# Lo maneja wlwm-session. Al arrancar trae los servicios de una sesión gráfica, y al parar los cierra.
+[Unit]
+Description=wlwm session
+Documentation=man:systemd.special(7)
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

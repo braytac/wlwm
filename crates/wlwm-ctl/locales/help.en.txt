@@ -1,0 +1,19 @@
+Usage: wlwmctl COMMAND
+
+Sends a command to the wlwm at $WAYLAND_DISPLAY.
+
+  lock            locks the screen
+  saver           shows the screen saver
+  screens-off     turns the screens off until the keyboard or mouse is used
+  show-desktop    minimizes everything, or undoes it
+  task-view       opens or closes the task view
+  keyboard N      switches to keyboard layout N, from 1
+  outputs         prints the connected monitors, as JSON
+  events          prints what happens, one JSON object per line, until Ctrl+C
+  quit            ends wlwm now, without asking about open windows
+  activate APP [URI…]
+                  opens an application over D-Bus, for example org.gnome.TextEditor
+  action APP ACTION
+                  asks an application for one of its actions, over D-Bus
+
+  -h, --help      shows this help

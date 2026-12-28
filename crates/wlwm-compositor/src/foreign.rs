@@ -13,7 +13,7 @@ use smithay::{
             protocol::wl_surface::WlSurface,
         },
     },
-    wayland::{Dispatch2, GlobalDispatch2},
+    wayland::{Dispatch2, GlobalDispatch2, foreign_toplevel_list::ForeignToplevelHandle},
 };
 
 use crate::{
@@ -39,6 +39,8 @@ pub struct ForeignState {
 struct Entry {
     window: Window,
     handles: Vec<Handle>,
+    /// La misma ventana en `ext-foreign-toplevel-list`, para poder capturarla.
+    listed: ForeignToplevelHandle,
     sent: Snapshot,
 }
 
@@ -55,6 +57,14 @@ impl ForeignState {
     pub fn new(display: &DisplayHandle) -> Self {
         display.create_global::<Wlwm, Manager, _>(VERSION, ManagerData);
         Self::default()
+    }
+
+    /// Ventana que `ext-foreign-toplevel-list` llama `listed`.
+    pub fn listed(&self, listed: &ForeignToplevelHandle) -> Option<Window> {
+        self.entries
+            .iter()
+            .find(|entry| entry.listed.matches(listed))
+            .map(|entry| entry.window.clone())
     }
 
     pub fn window(&self, handle: &Handle) -> Option<Window> {
@@ -94,14 +104,11 @@ fn snapshot(state: &Wlwm, window: &Window) -> Snapshot {
 /// Avisa a los clientes lo que cambió desde la última vez.
 pub fn refresh(state: &mut Wlwm) {
     let mut foreign = std::mem::take(&mut state.protocols.foreign);
-    if foreign.managers.is_empty() && foreign.entries.is_empty() {
-        state.protocols.foreign = foreign;
-        return;
-    }
     foreign.entries.retain(|entry| {
         let open = state.recent.contains(&entry.window);
         if !open {
             entry.handles.iter().for_each(Handle::closed);
+            state.protocols.capture.windows.remove_toplevel(&entry.listed);
         }
         open
     });
@@ -112,9 +119,11 @@ pub fn refresh(state: &mut Wlwm) {
         let index = match foreign.entries.iter().position(|entry| entry.window == *window) {
             Some(index) => index,
             None => {
+                let listed = &mut state.protocols.capture.windows;
                 foreign.entries.push(Entry {
                     window: window.clone(),
                     handles: Vec::new(),
+                    listed: listed.new_toplevel::<Wlwm>(&*now.title, &*now.app_id),
                     sent: Snapshot::default(),
                 });
                 let index = foreign.entries.len() - 1;
@@ -129,7 +138,13 @@ pub fn refresh(state: &mut Wlwm) {
             for handle in &foreign.entries[index].handles {
                 send(&foreign, handle, Some(&foreign.entries[index].sent), &now);
             }
-            foreign.entries[index].sent = now;
+            let entry = &mut foreign.entries[index];
+            if entry.sent.title != now.title || entry.sent.app_id != now.app_id {
+                entry.listed.send_title(&now.title);
+                entry.listed.send_app_id(&now.app_id);
+                entry.listed.send_done();
+            }
+            entry.sent = now;
         }
     }
     state.protocols.foreign = foreign;

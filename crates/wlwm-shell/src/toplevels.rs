@@ -63,6 +63,16 @@ impl Toplevels {
             .collect()
     }
 
+    /// Nombres de todas, también las de otros escritorios.
+    pub fn titles(&self) -> Vec<String> {
+        let ready = self.list.iter().filter(|toplevel| toplevel.ready);
+        ready.map(|toplevel| toplevel.window.title.clone()).collect()
+    }
+
+    pub fn close_all(&self) {
+        self.list.iter().for_each(|toplevel| toplevel.handle.close());
+    }
+
     pub fn handle(&self, id: u32) -> Option<&Handle> {
         self.list
             .iter()

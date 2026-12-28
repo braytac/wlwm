@@ -1,8 +1,6 @@
 # Arquitectura
 
-Estado: las Fases 1 a 7 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
-`wlwm-ui`, `wlwm-xdg`, `wlwm-ipc`, `wlwm-protocols`, `wlwm-system`, `wlwm-desktop`, `wlwm-shell` y
-`wlwm-control`. El resto es diseño.
+Estado: las Fases 1 a 8 están implementadas. Falta la 9: optimización y una skin de Windows 7.
 
 ## Procesos
 
@@ -12,11 +10,17 @@ greetd / GDM / SDDM
        ├─ wlwm               compositor y gestor de ventanas
        ├─ wlwm-shell         barra, menú, systray, flyouts, notificaciones
        ├─ wlwm-desktop       fondo e íconos del escritorio
-       └─ wlwm-control       panel de control; solo mientras está abierto
+       ├─ wlwm-control       panel de control; solo mientras está abierto
+       ├─ wlwm-screenshot    captura; hasta que se copia otra cosa
+       └─ agente de polkit   el que esté instalado
+wlwm
+  └─ wlwm-lock              pantalla de bloqueo; solo mientras está bloqueada
 ```
 
 - Si `wlwm-shell` o `wlwm-desktop` caen, las ventanas siguen abiertas. `wlwm-session` los
   reinicia con espera de 0,25 s que se duplica hasta 30 s, y vuelve a cero tras 60 s estables.
+- Si cae `wlwm-lock`, la pantalla sigue bloqueada y el compositor abre otro ([ADR 0022](adr/0022-bloqueo.md)).
+- Al cerrar sesión no queda nada corriendo ([ADR 0024](adr/0024-sesion.md)).
 - Si cae el compositor, termina la sesión: los clientes Wayland no sobreviven a su servidor.
 
 ## Dependencias entre crates
@@ -31,8 +35,9 @@ wlwm-config   wlwm-xdg   wlwm-theme   wlwm-ipc      sin Wayland, se prueban solo
         └──────── wlwm-system ───────┘              servicios por D-Bus, y sonido
 
 wlwm-compositor  →  smithay, wlwm-config, wlwm-theme, wlwm-ipc, wlwm-ui sin SCTK
-wlwm-ctl         →  wlwm-ipc
-wlwm-session     →  wlwm-config, wlwm-ipc
+wlwm-ctl         →  wlwm-ipc, wlwm-xdg
+wlwm-session     →  wlwm-config, wlwm-ipc, wlwm-xdg, wlwm-system
+wlwm-lock, wlwm-screenshot  →  wlwm-ui, wlwm-theme, wlwm-config, wlwm-xdg
 ```
 
 ## Qué va por protocolo y qué por IPC
@@ -43,6 +48,10 @@ wlwm-session     →  wlwm-config, wlwm-ipc
 | Miniaturas en vivo | `wlwm-preview-v1`, propio ([ADR 0012](adr/0012-miniaturas.md)) |
 | Lugar de la barra y paneles | wlr-layer-shell |
 | Monitores, resolución y escala | IPC, con prueba de 15 s ([ADR 0020](adr/0020-prueba-de-monitores.md)) |
+| Bloquear | ext-session-lock |
+| Capturar y compartir la pantalla | ext-image-copy-capture y wlr-screencopy ([ADR 0023](adr/0023-capturas.md)) |
+| Monitores desde otros programas | wlr-output-management ([ADR 0025](adr/0025-otros-programas.md)) |
+| Métodos de entrada | text-input, input-method, virtual-keyboard |
 | Escritorios virtuales, íconos de la barra, botón de encendido y tapa, atajos de la barra, mostrar escritorio, vista previa de acople | IPC |
 
 IPC: `$XDG_RUNTIME_DIR/wlwm-$WAYLAND_DISPLAY.sock`, permisos 0600, un objeto JSON por línea.
@@ -67,7 +76,7 @@ máximo; un mensaje inválido recibe un error y no cierra el compositor.
 - Un dibujo se pide solo ante un evento o mientras dura una animación, con `wl_surface.frame`.
 - D-Bus, disco e íconos se resuelven en un hilo aparte que envía resultados por canal de
   `calloop`. El hilo que dibuja nunca espera.
-- Un solo ejecutor async por proceso, el de `zbus`, y solo en shell, control y sesión.
+- Un solo ejecutor async por proceso, el de `zbus`, y solo en shell, control, sesión y `wlwmctl`.
 
 ## Skins
 
@@ -216,3 +225,19 @@ Se acepta si:
 - Al cerrarlo no queda nada corriendo.
 - La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
 - `fmt`, `clippy` y `test` pasan, con pruebas de imagen y de uso del panel.
+
+## Plan y criterios de la Fase 8
+
+Plan: programa que inicia y vigila la sesión, bloqueo, capturas y portales, agente de polkit, y paquetes
+para Debian y Arch.
+
+Se acepta si:
+
+- La sesión arranca desde la pantalla de ingreso, con systemd y sin él.
+- Si la barra o el escritorio se caen, vuelven solos y las ventanas siguen abiertas.
+- Si el bloqueador se cae la pantalla sigue bloqueada, y wlwm nunca guarda ni registra la contraseña.
+- Cerrar sesión no deja nada corriendo.
+- Una captura se guarda y se puede pegar, y un programa puede compartir la pantalla.
+- Los paquetes se instalan y se desinstalan limpios.
+- El escritorio queda usable en 1,5 s o menos, o se muestran la medición y la causa.
+- `fmt`, `clippy` y `test` pasan.

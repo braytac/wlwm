@@ -1,0 +1,27 @@
+[package]
+name = "wlwm-lock"
+description = "Pantalla de bloqueo de wlwm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+libc.workspace = true
+serde.workspace = true
+smithay-client-toolkit.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wlwm-config.workspace = true
+wlwm-ipc.workspace = true
+wlwm-theme.workspace = true
+wlwm-ui = { workspace = true, features = ["client"] }
+wlwm-xdg.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
