@@ -65,6 +65,7 @@ impl Wlwm {
             layer.layer_surface().send_close();
         }
         self.space.unmap_output(output);
+        self.cover(output, true);
         if let Some(index) = self.screens.iter().position(|screen| screen.output == *output) {
             let screen = self.screens.remove(index);
             self.retire_global(screen.global);
@@ -130,6 +131,7 @@ impl Wlwm {
         if self.screens.is_empty() {
             return;
         }
+        self.size_lock();
         for window in self.recent.clone() {
             if window::data(&window).layout.get() == Layout::Floating {
                 self.bring_into_view(&window);
@@ -206,6 +208,9 @@ impl Wlwm {
         }
         for screen in &self.screens {
             let scale = screen.output.current_scale().fractional_scale();
+            if let Some(surface) = self.protocols.lock.surface_on(&screen.output) {
+                send_scale(surface, scale);
+            }
             for layer in layer_map_for_output(&screen.output).layers() {
                 send_scale(layer.wl_surface(), scale);
             }

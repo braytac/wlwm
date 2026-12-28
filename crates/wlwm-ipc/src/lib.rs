@@ -52,6 +52,10 @@ pub enum Request {
     ScreensOff,
     /// Un recado para la barra o de ella: les llega a todos los que escuchan.
     Relay(Relay),
+    /// Bloquear la pantalla.
+    Lock,
+    /// Mostrar el protector de pantalla.
+    Saver,
     /// Terminar wlwm.
     Quit,
 }
@@ -74,6 +78,8 @@ pub enum Event {
         layouts: Vec<String>,
         active: usize,
     },
+    /// La pantalla se bloqueó o se desbloqueó. Al suscribirse llega solo si lo está.
+    Locked(bool),
     Outputs(Vec<Output>),
     Relay(Relay),
     /// No se pudo abrir algo.

@@ -168,10 +168,18 @@ impl Wlwm {
             debug!(?request, "pedido");
             match request {
                 Request::Subscribe => {
+                    let locked = self.is_locked();
                     let keyboard = &self.keyboard_layouts;
                     if let Some(client) = self.ipc.clients.get_mut(index) {
                         client.subscribed = true;
-                        if keyboard.0.len() > 1 && client.send(&keyboard_event(keyboard)).is_err() {
+                        let mut sent = Ok(());
+                        if locked {
+                            sent = client.send(&Event::Locked(true));
+                        }
+                        if keyboard.0.len() > 1 {
+                            sent = sent.and_then(|()| client.send(&keyboard_event(keyboard)));
+                        }
+                        if sent.is_err() {
                             self.ipc.clients.remove(index);
                             return false;
                         }
@@ -202,6 +210,8 @@ impl Wlwm {
                 }
                 Request::EndTrial { keep } => self.end_trial(keep),
                 Request::ScreensOff => self.turn_screens_off(),
+                Request::Lock => self.lock_screen(),
+                Request::Saver => self.start_saver(),
                 Request::Quit => self.stop(),
             }
         }
@@ -230,6 +240,7 @@ impl Wlwm {
         };
         let clicked = match under {
             Under::Window(_, surface, _) | Under::Layer(_, surface, _) => Some(surface),
+            Under::Lock(..) => None,
             Under::Frame(..) | Under::Nothing => None,
         };
         if clicked.is_none_or(|surface| !surface.id().same_client_as(&panel.id())) {

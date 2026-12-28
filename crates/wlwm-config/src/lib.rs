@@ -47,6 +47,7 @@ pub struct Config {
     pub touchpad: Touchpad,
     pub clock: Clock,
     pub power: Power,
+    pub lock: Lock,
     pub outputs: Vec<Output>,
     /// Nadie los edita desde un programa, así que no se escriben.
     #[serde(skip_serializing)]
@@ -66,6 +67,7 @@ impl Default for Config {
             touchpad: Touchpad::default(),
             clock: Clock::default(),
             power: Power::default(),
+            lock: Lock::default(),
             outputs: Vec::new(),
             shortcuts: BTreeMap::new(),
         }
@@ -340,6 +342,58 @@ pub enum PowerAction {
     ShutDown,
 }
 
+/// Bloqueo y protector de pantalla.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Lock {
+    /// Programa que bloquea, por `ext-session-lock`.
+    pub command: Vec<String>,
+    /// Bloquear antes de suspender.
+    pub on_suspend: bool,
+    pub saver: Saver,
+    /// Minutos sin uso hasta que aparece el protector.
+    pub wait: u16,
+    /// Pedir la contraseña al salir del protector.
+    pub password: bool,
+}
+
+impl Default for Lock {
+    fn default() -> Self {
+        Self {
+            command: vec![LOCKER.into()],
+            on_suspend: true,
+            saver: Saver::None,
+            wait: 10,
+            password: true,
+        }
+    }
+}
+
+/// El bloqueador de wlwm.
+const LOCKER: &str = "wlwm-lock";
+
+impl Lock {
+    /// Otro bloqueador no tiene protector: se usa como está.
+    pub fn saver_command(&self) -> Vec<String> {
+        let mut command = self.command.clone();
+        if command.first().is_some_and(|program| program.ends_with(LOCKER)) {
+            command.push("--saver".into());
+        }
+        command
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Saver {
+    #[default]
+    None,
+    /// Pantalla en negro.
+    Blank,
+    /// La hora sobre el fondo de pantalla.
+    Clock,
+}
+
 /// Ajustes de un monitor. Los que no figuran usan su modo preferido, a la derecha del anterior.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -451,6 +505,9 @@ impl Config {
                 "version = {}: este programa entiende la versión {VERSION}",
                 self.version
             ));
+        }
+        if self.lock.command.first().is_none_or(String::is_empty) {
+            return Err("lock.command: falta el programa que bloquea".into());
         }
         let wallpaper = &self.desktop.wallpaper;
         if !wallpaper.as_os_str().is_empty() && !wallpaper.is_absolute() {

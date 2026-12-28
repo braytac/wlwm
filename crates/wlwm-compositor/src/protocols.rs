@@ -45,7 +45,7 @@ use smithay::{
 };
 use tracing::debug;
 
-use crate::{Wlwm, foreign::ForeignState, preview::PreviewState, state::Under};
+use crate::{Wlwm, foreign::ForeignState, lock::LockState, preview::PreviewState, state::Under};
 
 /// Validez de un permiso de activación.
 const TOKEN_LIFETIME: Duration = Duration::from_secs(10);
@@ -65,6 +65,7 @@ pub struct Protocols {
     pub ext_data_control: ext_control::DataControlState,
     pub wlr_data_control: wlr_control::DataControlState,
     pub activation: XdgActivationState,
+    pub lock: LockState,
     pub idle_notifier: IdleNotifierState<Wlwm>,
     /// Superficies que piden que la pantalla no se apague.
     pub idle_inhibitors: Vec<WlSurface>,
@@ -112,6 +113,7 @@ impl Protocols {
             ),
             primary_selection,
             activation: XdgActivationState::new::<Wlwm>(display),
+            lock: LockState::new(display),
             idle_notifier: IdleNotifierState::new(display, loop_handle.clone()),
             idle_inhibitors: Vec::new(),
         }

@@ -119,6 +119,8 @@ pub enum Action {
     /// Lo que diga `power.button`.
     PowerButton,
     /// Termina wlwm.
+    /// Bloquear la pantalla.
+    Lock,
     Quit,
 }
 
@@ -198,6 +200,7 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
         (logo_ctrl("d"), Action::DesktopNew),
         (logo_ctrl("f4"), Action::DesktopClose),
         (logo("r"), Action::RunDialog),
+        (logo("l"), Action::Lock),
         (logo("x"), Action::AdminMenu),
         (logo("tab"), Action::TaskView),
         (logo("space"), Action::NextLayout),

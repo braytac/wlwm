@@ -120,6 +120,8 @@ pub enum Under {
     /// Contenido de una ventana: la superficie y su posición global.
     Window(Window, WlSurface, Point<f64, Logical>),
     Frame(Window, FramePart),
+    /// La pantalla está bloqueada: lo del bloqueador.
+    Lock(WlSurface, Point<f64, Logical>),
     /// Barra, panel o fondo.
     Layer(LayerSurface, WlSurface, Point<f64, Logical>),
     Nothing,
@@ -450,6 +452,7 @@ impl Wlwm {
             self.menu = None;
             self.queue_redraw();
         }
+        self.watch_lock();
         self.place_overview();
         self.update_scales();
         self.update_idle_inhibition();
@@ -502,15 +505,20 @@ impl Wlwm {
         screen.redraw = Redraw::Idle;
         screen.last_frame = Some(Instant::now());
         if self.screens_off {
+            self.cover(output, true);
             return;
         }
         let rendered = self
             .with_backend(|backend, state| backend.render(state, output))
             .unwrap_or(Rendered::Skipped);
         match rendered {
-            Rendered::Skipped => return,
-            Rendered::Done => {}
+            Rendered::Skipped => {
+                self.cover(output, true);
+                return;
+            }
+            Rendered::Done => self.cover(output, true),
             Rendered::Pending => {
+                self.cover(output, false);
                 if let Some(screen) = self.screen_mut(output) {
                     screen.redraw = Redraw::Waiting { again: false };
                 }
@@ -521,6 +529,7 @@ impl Wlwm {
 
     /// El último cuadro de `output` ya está en pantalla.
     pub fn frame_shown(&mut self, output: &Output) {
+        self.cover_shown(output);
         let Some(screen) = self.screen_mut(output) else {
             return;
         };
@@ -549,17 +558,22 @@ impl Wlwm {
     fn send_frames(&self, output: &Output) {
         let time = self.start_time.elapsed();
         let once = Some(Duration::ZERO);
-        for window in self.space.elements_for_output(output) {
-            window.send_frame(output, time, once, |_, _| Some(output.clone()));
-        }
-        for layer in layer_map_for_output(output).layers() {
-            layer.send_frame(output, time, once, |_, _| Some(output.clone()));
+        let locked = self.is_locked();
+        // Lo que está tapado no necesita dibujarse.
+        if !locked {
+            for window in self.space.elements_for_output(output) {
+                window.send_frame(output, time, once, |_, _| Some(output.clone()));
+            }
+            for layer in layer_map_for_output(output).layers() {
+                layer.send_frame(output, time, once, |_, _| Some(output.clone()));
+            }
         }
         let cursor = match &self.client_cursor {
             CursorImageStatus::Surface(surface) => Some(surface),
             _ => None,
         };
-        for surface in cursor.into_iter().chain(&self.drag_icon) {
+        let lock = self.protocols.lock.surface_on(output);
+        for surface in cursor.into_iter().chain(&self.drag_icon).chain(lock) {
             smithay::desktop::utils::send_frames_surface_tree(surface, output, time, once, |_, _| {
                 Some(output.clone())
             });
@@ -569,6 +583,9 @@ impl Wlwm {
     /// Pedidos de aviso de presentación de todo lo que se ve en `output`.
     pub(crate) fn presentation_feedback(&self, output: &Output) -> OutputPresentationFeedback {
         let mut feedback = OutputPresentationFeedback::new(output);
+        if self.is_locked() {
+            return feedback;
+        }
         for window in self.space.elements_for_output(output) {
             window.take_presentation_feedback(
                 &mut feedback,
@@ -628,6 +645,11 @@ impl Wlwm {
     }
 
     pub fn under(&self, point: Point<f64, Logical>) -> Under {
+        if self.is_locked() {
+            return self
+                .lock_under(point)
+                .map_or(Under::Nothing, |(surface, origin)| Under::Lock(surface, origin));
+        }
         let Some(output) = self.output_at(point) else {
             return Under::Nothing;
         };
@@ -726,6 +748,7 @@ impl Wlwm {
                     .map(|layer| layer.wl_surface().clone())
             })
             .or_else(|| Some(self.active.as_ref()?.toplevel()?.wl_surface().clone()));
+        let target = if self.is_locked() { self.lock_focus() } else { target };
         if let Some(keyboard) = self.seat.get_keyboard()
             && keyboard.current_focus() != target
         {

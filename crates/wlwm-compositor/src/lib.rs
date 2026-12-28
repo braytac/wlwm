@@ -15,6 +15,7 @@ mod input;
 mod ipc;
 mod layers;
 mod layout;
+mod lock;
 mod menu;
 mod outputs;
 mod overview;

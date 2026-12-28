@@ -214,6 +214,7 @@ pub struct Events {
     pub press_serial: u32,
     pub pointer_inside: bool,
     pub shell: crate::shell::ShellEvents,
+    pub lock: crate::lock::LockEvents,
 }
 
 pub struct TestClient {

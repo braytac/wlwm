@@ -6,6 +6,7 @@
 mod common;
 mod hostile;
 mod ipc;
+mod lock;
 mod monitors;
 mod shell;
 mod snapping;

@@ -87,6 +87,9 @@ impl CompositorHandler for Wlwm {
                 window.on_commit();
             }
         }
+        if self.commit_lock(surface) {
+            return;
+        }
         self.commit_popup(surface);
         if !self.commit_layer(surface) {
             self.commit_toplevel(surface);
@@ -319,7 +322,8 @@ impl XdgShellHandler for Wlwm {
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
-        let Some(seat) = Seat::<Self>::from_resource(&seat) else {
+        // Un menú abierto con la pantalla bloqueada se quedaría con la contraseña.
+        let Some(seat) = Seat::<Self>::from_resource(&seat).filter(|_| !self.is_locked()) else {
             return;
         };
         let kind = PopupKind::Xdg(surface);

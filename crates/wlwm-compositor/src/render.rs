@@ -106,6 +106,12 @@ pub fn elements(
 impl View<'_> {
     fn collect(&mut self, state: &mut Wlwm, cursor: Option<&mut dyn NamedCursor>) -> Result<(), GlesError> {
         self.pointer(state, cursor)?;
+        if state.is_locked() {
+            if let Some(surface) = state.protocols.lock.surface_on(self.output) {
+                self.surface(surface, Point::default(), Kind::Unspecified);
+            }
+            return Ok(());
+        }
         self.menu(state)?;
         self.snap_panel(state);
         self.overview(state)?;

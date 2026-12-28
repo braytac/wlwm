@@ -91,6 +91,10 @@ impl Wlwm {
             return;
         };
         self.notify_activity();
+        // Un método de entrada no puede leer la contraseña.
+        if self.is_locked() && keyboard.is_grabbed() {
+            keyboard.unset_grab(self);
+        }
         if key_state == KeyState::Released {
             self.stop_repeating(Some(code));
         }
@@ -173,7 +177,8 @@ impl Wlwm {
         let modified = key.modified_sym();
         let logo = matches!(modified, Keysym::Super_L | Keysym::Super_R);
         let others = modifiers.ctrl || modifiers.alt || modifiers.shift;
-        self.logo_alone = (logo && !others && self.menu.is_none()).then_some(code);
+        let opens_menu = logo && !others && self.menu.is_none() && !self.is_locked();
+        self.logo_alone = opens_menu.then_some(code);
         let first = Keysym::XF86_Switch_VT_1.raw();
         let vt = modified.raw().wrapping_sub(first);
         let intercepted = if vt < 12 {
@@ -186,7 +191,10 @@ impl Wlwm {
             // El símbolo sin modificadores: con Shift, Tab se convierte en otra tecla.
             let base = key.raw_latin_sym_or_raw_current_sym().unwrap_or(modified);
             let pressed = [modifiers.ctrl, modifiers.alt, modifiers.shift, modifiers.logo];
-            let binding = self.bindings.get(&(pressed, base)).cloned().map(Intercepted::Run);
+            let binding = self.bindings.get(&(pressed, base)).cloned();
+            let binding = binding
+                .filter(|binding| !self.is_locked() || works_locked(binding))
+                .map(Intercepted::Run);
             let overview = self.overview.is_some() && !modified.is_modifier_key();
             binding.or_else(|| overview.then_some(Intercepted::Overview(modified)))
         };
@@ -242,6 +250,7 @@ impl Wlwm {
             Command::BrightnessUp => self.shell_command(ShellCommand::BrightnessUp),
             Command::BrightnessDown => self.shell_command(ShellCommand::BrightnessDown),
             Command::PowerButton => self.shell_command(ShellCommand::PowerButton),
+            Command::Lock => self.lock_screen(),
             Command::Quit => self.stop(),
             Command::StartMenu => self.shell_command(ShellCommand::StartMenu),
             Command::RunDialog => self.shell_command(ShellCommand::RunDialog),
@@ -350,7 +359,9 @@ impl Wlwm {
         match under {
             // Con el menú de sistema o las miniaturas, los clientes no ven el puntero.
             _ if self.menu.is_some() || self.overview.is_some() => None,
-            Under::Window(_, surface, origin) | Under::Layer(_, surface, origin) => {
+            Under::Window(_, surface, origin)
+            | Under::Layer(_, surface, origin)
+            | Under::Lock(surface, origin) => {
                 Some((surface.clone(), *origin))
             }
             _ => None,
@@ -456,7 +467,7 @@ impl Wlwm {
             return;
         }
 
-        if pressed && !pointer.is_grabbed() {
+        if pressed && !pointer.is_grabbed() && !self.is_locked() {
             let under = self.under(location);
             self.notify_click(&under);
             match under {
@@ -466,6 +477,7 @@ impl Wlwm {
                     self.press_frame(window, part, button, location, serial);
                 }
                 Under::Layer(layer, ..) => self.click_layer(layer),
+                Under::Lock(..) => {}
                 Under::Nothing => self.focus(None),
             }
         }
@@ -660,6 +672,22 @@ impl Wlwm {
             None => self.client_cursor.clone(),
         }
     }
+}
+
+/// Los atajos que sirven con la pantalla bloqueada: ninguno deja ver ni usar la sesión.
+fn works_locked(binding: &Binding) -> bool {
+    matches!(
+        binding,
+        Binding::Action(
+            Command::VolumeUp
+                | Command::VolumeDown
+                | Command::Mute
+                | Command::BrightnessUp
+                | Command::BrightnessDown
+                | Command::PowerButton
+                | Command::NextLayout
+        )
+    )
 }
 
 fn edge_cursor(edges: Edges) -> CursorIcon {
