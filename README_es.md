@@ -98,6 +98,7 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 | Alt+F4 | cerrar |
 | Alt+Espacio | menú de sistema |
 | Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |
+| Alt+arrastrar con el izquierdo, Alt+arrastrar con el derecho | mover y redimensionar una ventana desde cualquier punto |
 | Super+flechas | acoplar, maximizar, restaurar, minimizar |
 | Super+Z | diseños de acople, con la skin de Windows 11 |
 | Super+Shift+← → | mover a otro monitor |
