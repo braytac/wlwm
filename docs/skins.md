@@ -42,7 +42,7 @@ accent = "#107c10"
 La herencia se resuelve clave por clave y la skin hija gana. La cadena admite hasta ocho skins, y
 un ciclo es un error que nombra las skins involucradas.
 
-`modes` lista los modos de color que tiene la skin: `["light", "dark"]`, `["light"]` o `["dark"]`. Si la
+`modes` lista los modos de color que tiene la skin: `["light", "dark"]`, que es lo normal, `["light"]` o `["dark"]`. Si la
 configuración pide uno que no está, se usa el que hay, y el panel de control no deja elegir.
 
 Conviene heredar siempre. Una skin sin `inherits` tiene que declarar todas las claves, y una versión nueva de

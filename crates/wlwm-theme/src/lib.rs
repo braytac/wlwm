@@ -824,7 +824,7 @@ impl Skin {
     }
 
     fn build(mut table: Table, look: Look) -> Result<Self, String> {
-        let modes: Vec<Mode> = field(&mut table, "modes")?;
+        let modes = optional(&mut table, "modes")?.unwrap_or_else(|| vec![Mode::Light, Mode::Dark]);
         let wanted = modes.iter().find(|mode| **mode == look.mode);
         let mode = *wanted.or(modes.first()).ok_or("modes: falta al menos uno")?;
         let section = match mode {
@@ -1375,7 +1375,7 @@ mod tests {
             ("inherits = \"no-existe\"", "no-existe"),
             ("inherits = \"../../etc\"", "../../etc"),
             ("inherits = 3", "inherits"),
-            ("", "falta fonts"),
+            ("", "falta colors"),
             (
                 "inherits = \"win10\"\n[window]\nborder_width = -1",
                 "window.border_width",

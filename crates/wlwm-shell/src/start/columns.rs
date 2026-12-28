@@ -647,7 +647,11 @@ impl Columns {
             &texts.all_programs
         };
         let label = Label::new(label.as_str(), colors.panel_text);
-        let label = if self.options.search_field { label } else { label.bold() };
+        let label = if self.options.search_field {
+            label
+        } else {
+            label.bold()
+        };
         let long = fonts.measure(&label, width).0;
         let icon = |ctx: &mut Ctx, symbol| ctx.symbol(symbol, SYMBOL, colors.start_arrow);
         let middle = (height - SYMBOL as f32) / 2.0;

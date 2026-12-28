@@ -517,7 +517,9 @@ mod tests {
             width: 46,
             close_width: 46,
             height: 31,
-            ..Caption::default()
+            top: 0,
+            right: 0,
+            gap: 0,
         },
         minimizable: true,
         maximizable: true,
