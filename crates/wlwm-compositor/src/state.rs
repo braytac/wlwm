@@ -60,6 +60,7 @@ use crate::{
     menu::SystemMenu,
     overview::Overview,
     protocols::Protocols,
+    settings::{Connected, Trial},
     snap::{SnapPanel, Waiting},
     window,
 };
@@ -71,6 +72,14 @@ pub trait Backend {
 
     /// Aplica la configuración de mouse, touchpad y monitores.
     fn configure(&mut self, _state: &mut Wlwm) {}
+
+    /// Monitores conectados, si son de verdad.
+    fn connected(&self) -> Vec<Connected> {
+        Vec::new()
+    }
+
+    /// Apaga las pantallas. Vuelven con el próximo dibujo.
+    fn turn_off(&mut self) {}
 
     /// Comprueba que el renderizador puede usar un búfer de GPU de un cliente.
     fn import_dmabuf(&mut self, _dmabuf: &Dmabuf) -> bool {
@@ -213,6 +222,9 @@ pub struct Wlwm {
     /// Tecla de volumen o brillo que se mantiene apretada.
     pub(crate) repeating: Option<(Keycode, RegistrationToken)>,
     pub(crate) protocols: Protocols,
+    /// Monitores a prueba, hasta que alguien confirme.
+    pub(crate) trial: Option<Trial>,
+    pub(crate) screens_off: bool,
 }
 
 impl Wlwm {
@@ -273,13 +285,16 @@ impl Wlwm {
             ipc: Ipc::default(),
             keyboard_layouts: KeyboardLayouts::default(),
             repeating: None,
+            trial: None,
+            screens_off: false,
         };
         state.apply_config(config);
         Ok(state)
     }
 
     /// Aplica una configuración ya validada.
-    pub fn apply_config(&mut self, config: Config) {
+    pub fn apply_config(&mut self, mut config: Config) {
+        self.keep_trial(&mut config);
         if let Some(keyboard) = self.seat.get_keyboard() {
             let new = &config.keyboard;
             keyboard.change_repeat_info(new.repeat_rate.into(), new.repeat_delay.into());
@@ -311,9 +326,7 @@ impl Wlwm {
             })
             .collect();
         self.config = config;
-        self.place_outputs();
-        self.with_backend(|backend, state| backend.configure(state));
-        self.queue_redraw();
+        self.use_outputs();
     }
 
     pub fn skin(&self) -> &Skin {
@@ -488,6 +501,9 @@ impl Wlwm {
         };
         screen.redraw = Redraw::Idle;
         screen.last_frame = Some(Instant::now());
+        if self.screens_off {
+            return;
+        }
         let rendered = self
             .with_backend(|backend, state| backend.render(state, output))
             .unwrap_or(Rendered::Skipped);

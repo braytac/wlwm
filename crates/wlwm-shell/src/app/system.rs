@@ -94,7 +94,10 @@ impl App {
             Update::Power(power) => self.power = power,
             Update::Network(network) => system.network = network,
             Update::Bluetooth(bluetooth) => system.bluetooth = bluetooth,
-            Update::Battery(battery) => system.battery = battery,
+            Update::Battery(battery) => {
+                system.battery = battery;
+                self.watch_idle();
+            }
             Update::Brightness(brightness) => {
                 if self.input.sliding() != Some(Slider::Brightness) {
                     system.brightness = brightness;

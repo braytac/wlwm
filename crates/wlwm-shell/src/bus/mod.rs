@@ -25,6 +25,8 @@ use zruntime::mpmc::{self, Receiver};
 #[derive(Debug)]
 pub enum Request {
     Power(power::Power),
+    /// Lo que logind deja de atender, como `handle-lid-switch`.
+    Hold(Vec<&'static str>),
     Tray(tray::Request),
     Notify(notify::Request),
     Network(network::Request),
@@ -104,6 +106,8 @@ async fn serve(requests: Receiver<Request>, updates: Updates) {
         })
         .detach();
     }
+    // Soltarlo le devuelve todo a logind.
+    let mut held = None;
     while let Ok(request) = requests.recv().await {
         // Un servicio que no arrancó no recibe nada: no hay a quién avisarle.
         match (request, &system) {
@@ -114,6 +118,10 @@ async fn serve(requests: Receiver<Request>, updates: Updates) {
             (Request::Power(power), Some(system)) => {
                 let system = system.clone();
                 zruntime::spawn(async move { power::run(&system, power).await }).detach();
+            }
+            (Request::Hold(what), Some(system)) => {
+                let new = power::hold(system, &what).await;
+                drop(std::mem::replace(&mut held, new));
             }
             (Request::Network(request), Some(system)) => {
                 let failed = tell(&updates, Update::NetworkFailed);

@@ -1,5 +1,6 @@
 //! Estado de la barra y sus paneles, y qué hace cada pedido.
 
+mod energy;
 mod floating;
 mod handlers;
 mod hover;
@@ -43,6 +44,7 @@ use wlwm_ui::{Fonts, Globals};
 use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
 use self::{
+    energy::{Energy, IdleData},
     handlers::{Input, Previews},
     hover::Hovering,
     panels::{Bar, Content, Popup},
@@ -124,6 +126,7 @@ struct App {
     bus: Bus,
     audio: Sender<audio::Command>,
     ipc: Option<wlwm_ipc::Client>,
+    energy: Energy,
     toplevels: Toplevels,
 
     /// Falta elegir qué se ancla la primera vez.
@@ -207,13 +210,14 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         // Sin miniaturas queda el título de cada ventana.
         previews: globals.bind(&qh, 1..=1, Previews).ok(),
         toplevels: Toplevels::bind::<App>(&globals, &qh),
+        energy: Energy::new(globals.bind(&qh, 1..=1, IdleData(None)).ok()),
         qh,
         handle: handle.clone(),
         input: Input::default(),
         fonts: Fonts::new(&skin.fonts),
         model: Model {
             skin,
-            texts: Texts::from_env(),
+            texts: Texts::from_env(config.clock),
             catalog: Catalog::default(),
             store,
             images: Images::default(),
@@ -249,6 +253,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     receive(&handle, audio_receiver, App::audio_changed)?;
     app.connect_ipc();
     app.start_clock();
+    app.watch_idle();
+    app.take_buttons();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
@@ -435,6 +441,7 @@ impl App {
                 self.model.system.keyboard = Keyboard { layouts, active };
                 return self.redraw_bars();
             }
+            Event::Outputs(_) => return,
             Event::NotOpened(name) => return self.warn_not_opened(&name),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
@@ -454,6 +461,8 @@ impl App {
             Command::Mute => self.toggle_mute(),
             Command::BrightnessUp => self.step_brightness(true),
             Command::BrightnessDown => self.step_brightness(false),
+            Command::PowerButton => self.power_button(),
+            Command::LidClosed => self.lid_closed(),
             Command::TaskbarItem(index) => {
                 if let Some(task) = self.tasks.get(usize::from(index)).cloned() {
                     self.close_popups();
@@ -532,7 +541,14 @@ impl App {
         if dressed || old.taskbar != self.config.taskbar {
             // Puede haber cambiado el alto o el lugar que reservan.
             self.bars.clear();
+            self.refresh_tasks();
         }
+        if old.clock != self.config.clock {
+            self.model.texts.set_clock(self.config.clock);
+            self.clock = self.model.texts.clock(&ZonedDateTime::now());
+        }
+        self.watch_idle();
+        self.take_buttons();
         self.sync_bars();
         self.redraw_all();
     }
@@ -639,6 +655,11 @@ impl App {
         let tasks = tasks::group(&pins, &mut self.order, &windows, |app_id| {
             matching::find(app_id, &catalog.apps)
         });
+        let tasks = if self.config.taskbar.group {
+            tasks
+        } else {
+            tasks::split(tasks)
+        };
         if tasks != self.tasks {
             self.tasks = tasks;
             self.redraw_bars();
@@ -803,7 +824,7 @@ impl App {
     }
 
     fn task(&self, key: &str) -> Option<Task> {
-        self.tasks.iter().find(|task| task.key == key).cloned()
+        self.tasks.iter().find(|task| task.id == key).cloned()
     }
 
     fn click_task(&mut self, task: &Task, click: Click) {

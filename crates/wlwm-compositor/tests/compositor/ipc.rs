@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use wlwm_config::Config;
 use wlwm_ipc::{Command, Decoder, Event, MAX_LINE, Request, encode};
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
@@ -222,4 +223,61 @@ fn what_could_not_be_opened_is_announced() {
     let request = encode(&Request::NotOpened("nada".into())).unwrap();
     shell.stream.write_all(&request).unwrap();
     assert_eq!(shell.next(), [Event::NotOpened("nada".into())]);
+}
+
+#[test]
+fn monitors_can_be_tried_and_put_back() {
+    let server = Server::start_with("", &[(1280, 800), (1920, 1080)]);
+    let mut shell = Shell::new(&server);
+    let mut ask = |request: Request| {
+        shell.stream.write_all(&encode(&request).unwrap()).unwrap();
+        shell
+            .stream
+            .write_all(&encode(&Request::Outputs).unwrap())
+            .unwrap();
+        loop {
+            match shell.next().pop() {
+                Some(Event::Outputs(outputs)) => break outputs,
+                Some(Event::Error(_)) | None => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    let before = ask(Request::EndTrial { keep: false });
+    let scales = |outputs: &[wlwm_ipc::Output]| -> Vec<f64> {
+        outputs.iter().map(|output| output.settings.scale).collect()
+    };
+    assert_eq!(scales(&before), [1.0, 1.0]);
+    assert_eq!(before[1].settings.mode.as_deref(), Some("1920x1080@60"));
+    assert_eq!(before[1].settings.position, Some([1280, 0]));
+
+    let mut wanted = before[1].settings.clone();
+    wanted.scale = 1.5;
+    wanted.position = Some([0, 800]);
+    let tried = ask(Request::TryOutputs(vec![wanted.clone()]));
+    assert_eq!((scales(&tried), tried[1].size), (vec![1.0, 1.5], (1280, 720)));
+    // Otro cambio de la configuración no corta la prueba.
+    server.run(|state| {
+        let mut config = Config::default();
+        config.taskbar.autohide = true;
+        state.apply_config(config);
+    });
+    assert_eq!(scales(&ask(Request::ShowDesktop)), [1.0, 1.5]);
+    assert_eq!(ask(Request::EndTrial { keep: false }), before);
+
+    ask(Request::TryOutputs(vec![wanted.clone()]));
+    assert_eq!(scales(&ask(Request::EndTrial { keep: true })), [1.0, 1.5]);
+
+    // Nada de esto se aplica.
+    let mut bad = wanted.clone();
+    bad.scale = 1000.0;
+    let mut unknown = wanted.clone();
+    unknown.mode = Some("grande".into());
+    let off = before.iter().map(|output| wlwm_ipc::OutputSettings {
+        enabled: false,
+        ..output.settings.clone()
+    });
+    for outputs in [vec![bad], vec![unknown], off.collect()] {
+        assert_eq!(scales(&ask(Request::TryOutputs(outputs))), [1.0, 1.5]);
+    }
 }

@@ -45,7 +45,7 @@ use crate::{
     bar,
     flyout::{Do, Slider, slider_value},
     start::Key,
-    tasks::move_item,
+    tasks::moved,
     toplevels::{ToplevelHandler, Toplevels},
     tray,
     view::Msg,
@@ -433,14 +433,12 @@ impl App {
         let ctx = self.model.ctx();
         let button = bar::places(width as i32, self.tasks.len(), &ctx, &self.config.taskbar).step;
         let steps = (shift / f64::from(button)).round() as isize;
-        let Some(from) = self.tasks.iter().position(|task| task.key == key) else {
+        let Some(from) = self.tasks.iter().position(|task| task.id == key) else {
             return;
         };
         let pinned = self.tasks.iter().filter(|task| task.pinned).count();
-        let section = |tasks: &[crate::tasks::Task]| tasks.iter().map(|task| task.key.clone()).collect();
         if self.tasks[from].pinned {
-            let mut pins: Vec<String> = section(&self.tasks[..pinned]);
-            move_item(&mut pins, from, from.saturating_add_signed(steps));
+            let pins = moved(&self.tasks[..pinned], from, steps);
             self.edit_store(|store| {
                 // Los anclados que no se ven quedan al final.
                 let hidden: Vec<_> = store
@@ -452,9 +450,7 @@ impl App {
                 store.taskbar = pins.into_iter().chain(hidden).collect();
             });
         } else {
-            self.order = section(&self.tasks[pinned..]);
-            let from = from - pinned;
-            move_item(&mut self.order, from, from.saturating_add_signed(steps));
+            self.order = moved(&self.tasks[pinned..], from - pinned, steps);
             self.refresh_tasks();
         }
     }

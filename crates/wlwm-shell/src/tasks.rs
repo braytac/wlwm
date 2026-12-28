@@ -13,6 +13,8 @@ pub struct Window {
 /// Un botón de la barra.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
+    /// Distingue a los botones de un mismo programa.
+    pub id: String,
     /// `.desktop` del programa, o el `app_id` si no se encontró.
     pub key: String,
     /// Hay un `.desktop`: se puede abrir y anclar.
@@ -72,6 +74,7 @@ pub fn group(
     let mut tasks: Vec<Task> = pins
         .iter()
         .map(|key| Task {
+            id: key.clone(),
             key: key.clone(),
             known: true,
             pinned: true,
@@ -91,6 +94,7 @@ pub fn group(
             task.windows.push(window.clone());
         } else {
             others.push(Task {
+                id: key.clone(),
                 key,
                 known,
                 pinned: false,
@@ -107,6 +111,41 @@ pub fn group(
     others.sort_by_key(|task| order.iter().position(|key| *key == task.key));
     tasks.extend(others);
     tasks
+}
+
+/// Un botón por ventana, en vez de uno por programa. Los de un programa quedan juntos.
+pub fn split(tasks: Vec<Task>) -> Vec<Task> {
+    let mut buttons = Vec::with_capacity(tasks.len());
+    for mut task in tasks {
+        let others = task.windows.split_off(task.windows.len().min(1));
+        let twins = others.into_iter().map(|window| Task {
+            // Un `.desktop` no puede tener un salto de línea en su nombre.
+            id: format!("{}\n{}", task.key, window.id),
+            windows: vec![window],
+            ..task.clone()
+        });
+        let twins: Vec<Task> = twins.collect();
+        buttons.push(task);
+        buttons.extend(twins);
+    }
+    buttons
+}
+
+/// Programas de `tasks` en orden, sin repetir, con el del botón `from` corrido `steps` botones.
+pub fn moved(tasks: &[Task], from: usize, steps: isize) -> Vec<String> {
+    let mut keys: Vec<String> = tasks.iter().map(|task| task.key.clone()).collect();
+    keys.dedup();
+    let place = |index: usize| {
+        let key = tasks
+            .get(index.min(tasks.len().saturating_sub(1)))
+            .map(|task| &task.key);
+        keys.iter()
+            .position(|other| Some(other) == key)
+            .unwrap_or_default()
+    };
+    let (from, to) = (place(from), place(from.saturating_add_signed(steps)));
+    move_item(&mut keys, from, to);
+    keys
 }
 
 /// Lleva el elemento `from` al lugar `to`.
@@ -166,6 +205,12 @@ mod tests {
             keys(&tasks),
             [("foot.desktop", 2), ("vim.desktop", 1), ("raro", 1)]
         );
+        let buttons = split(tasks);
+        let ids: Vec<_> = buttons.iter().map(|task| task.id.as_str()).collect();
+        assert_eq!(ids, ["foot.desktop", "foot.desktop\n4", "vim.desktop", "raro"]);
+        assert_eq!(moved(&buttons, 1, 1), ["vim.desktop", "foot.desktop", "raro"]);
+        assert_eq!(moved(&buttons, 3, -9), ["raro", "foot.desktop", "vim.desktop"]);
+        assert!(moved(&[], 0, 3).is_empty());
         let tasks = group(&pins, &mut order, &windows[..1], find);
         assert_eq!(keys(&tasks), [("foot.desktop", 0), ("raro", 1)]);
         assert_eq!(order, ["raro"]);
@@ -174,6 +219,7 @@ mod tests {
     #[test]
     fn clicks_and_wheel() {
         let mut task = Task {
+            id: String::new(),
             key: "a".into(),
             known: true,
             pinned: true,

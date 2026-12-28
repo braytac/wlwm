@@ -223,6 +223,7 @@ impl Wlwm {
     }
 
     pub(crate) fn notify_activity(&mut self) {
+        self.turn_screens_on();
         let seat = self.seat.clone();
         self.protocols.idle_notifier.notify_activity(&seat);
     }

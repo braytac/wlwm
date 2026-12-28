@@ -29,7 +29,7 @@ pub enum Error {
 }
 
 /// Pedido de un programa al compositor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Request {
     /// Recibir los eventos a partir de ahora.
@@ -42,12 +42,20 @@ pub enum Request {
     KeyboardLayout(usize),
     /// Contarle a la barra que no se pudo abrir algo, para que lo avise.
     NotOpened(String),
+    /// Los monitores conectados. Se contesta con [`Event::Outputs`].
+    Outputs,
+    /// Probar otros ajustes de monitores. Vuelven solos a los [`TRIAL`] segundos.
+    TryOutputs(Vec<OutputSettings>),
+    /// Quedarse con lo que se probó, o deshacerlo ya.
+    EndTrial { keep: bool },
+    /// Apagar las pantallas hasta que se use el teclado o el mouse.
+    ScreensOff,
     /// Terminar wlwm.
     Quit,
 }
 
 /// Lo que el compositor le cuenta a un programa.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Event {
     /// Un atajo que atiende la barra.
@@ -60,7 +68,11 @@ pub enum Event {
     ClickedOutside,
     /// Distribuciones de teclado, con su nombre en inglés. Llega al suscribirse, si hay más de
     /// una, y cuando cambia algo.
-    Keyboard { layouts: Vec<String>, active: usize },
+    Keyboard {
+        layouts: Vec<String>,
+        active: usize,
+    },
+    Outputs(Vec<Output>),
     /// No se pudo abrir algo.
     NotOpened(String),
     /// El pedido no se entendió.
@@ -85,6 +97,31 @@ pub enum Command {
     Mute,
     BrightnessUp,
     BrightnessDown,
+    PowerButton,
+    LidClosed,
+}
+
+/// Segundos que dura una prueba de monitores.
+pub const TRIAL: u64 = 15;
+
+/// Un monitor conectado, aunque esté apagado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Output {
+    pub settings: OutputSettings,
+    /// Los que admite, como `1920x1080@60`, el preferido primero.
+    pub modes: Vec<String>,
+    /// En píxeles lógicos.
+    pub size: (i32, i32),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputSettings {
+    /// Nombre del conector, por ejemplo `HDMI-A-1`.
+    pub name: String,
+    pub enabled: bool,
+    pub mode: Option<String>,
+    pub scale: f64,
+    pub position: Option<[i32; 2]>,
 }
 
 #[derive(Serialize, Deserialize)]

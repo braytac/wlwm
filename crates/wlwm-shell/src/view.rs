@@ -29,7 +29,7 @@ pub enum Msg {
     Search,
     ShowDesktop,
     TaskView,
-    /// Botón de la barra, por la clave del programa.
+    /// Botón de la barra, por su `id`.
     Task(String),
     Launch {
         app: String,

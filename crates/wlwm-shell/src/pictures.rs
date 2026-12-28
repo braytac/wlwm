@@ -286,6 +286,7 @@ fn taskbar() {
         title: String::new(),
     };
     let task = |app: &str, pinned, windows| Task {
+        id: app.into(),
         key: format!("{app}.desktop"),
         known: true,
         pinned,

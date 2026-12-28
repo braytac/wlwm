@@ -6,6 +6,7 @@ use jiff::{
     tz::TimeZone,
 };
 use serde::Deserialize;
+use wlwm_config::{Clock, DateOrder, Hours};
 use wlwm_xdg::locale::Locale;
 
 const ES: &str = include_str!("../locales/es.toml");
@@ -19,6 +20,8 @@ macro_rules! texts {
             $(pub $section: $name,)*
             #[serde(skip)]
             clock: ClockStyle,
+            #[serde(skip)]
+            format: Clock,
         }
         $(
             #[derive(Debug, Clone, Default, Deserialize)]
@@ -59,7 +62,7 @@ enum ClockStyle {
 
 impl Texts {
     /// Textos en el idioma de la sesión; inglés si no es español.
-    pub fn from_env() -> Self {
+    pub fn from_env(format: Clock) -> Self {
         let value = |names: &[&str]| {
             names
                 .iter()
@@ -67,10 +70,24 @@ impl Texts {
                 .find(|value| !value.is_empty())
                 .unwrap_or_default()
         };
-        Self::new(
+        let mut texts = Self::new(
             Locale::from_env().language(),
             &value(&["LC_ALL", "LC_TIME", "LANG"]),
-        )
+        );
+        texts.format = format;
+        texts
+    }
+
+    pub fn set_clock(&mut self, format: Clock) {
+        self.format = format;
+    }
+
+    fn twelve_hours(&self) -> bool {
+        match self.format.hours {
+            Hours::Locale => self.clock == ClockStyle::UnitedStates,
+            Hours::Twelve => true,
+            Hours::TwentyFour => false,
+        }
     }
 
     pub fn new(language: &str, time: &str) -> Self {
@@ -109,12 +126,13 @@ impl Texts {
 
     /// Hora con segundos, y si es de mañana o de tarde.
     pub fn long_time(&self, now: &ZonedDateTime) -> (String, String) {
-        match self.clock {
-            ClockStyle::Common => (now.strftime("%H:%M:%S").to_string(), String::new()),
-            ClockStyle::UnitedStates => (
+        if self.twelve_hours() {
+            (
                 now.strftime("%-I:%M:%S").to_string(),
                 now.strftime("%p").to_string(),
-            ),
+            )
+        } else {
+            (now.strftime("%H:%M:%S").to_string(), String::new())
         }
     }
 
@@ -160,9 +178,11 @@ impl Texts {
 
     /// Hora y fecha, como las muestra la barra.
     pub fn clock(&self, now: &ZonedDateTime) -> (String, String) {
-        let (time, date) = match self.clock {
-            ClockStyle::Common => ("%H:%M", "%d/%m/%Y"),
-            ClockStyle::UnitedStates => ("%-I:%M %p", "%-m/%-d/%Y"),
+        let time = if self.twelve_hours() { "%-I:%M %p" } else { "%H:%M" };
+        let date = match (self.format.date, self.clock) {
+            (DateOrder::DayFirst, _) | (DateOrder::Locale, ClockStyle::Common) => "%d/%m/%Y",
+            (DateOrder::MonthFirst, _) | (DateOrder::Locale, ClockStyle::UnitedStates) => "%-m/%-d/%Y",
+            (DateOrder::YearFirst, _) => "%Y-%m-%d",
         };
         (now.strftime(time).to_string(), now.strftime(date).to_string())
     }
@@ -225,6 +245,12 @@ mod tests {
         assert_eq!(clock("es_AR.UTF-8"), ("15:04".into(), "02/01/2026".into()));
         assert_eq!(clock("en_US.UTF-8"), ("3:04 PM".into(), "1/2/2026".into()));
         assert_eq!(clock("en_GB.UTF-8"), ("15:04".into(), "02/01/2026".into()));
+        let mut texts = Texts::new("es", "es_AR");
+        texts.set_clock(Clock {
+            hours: Hours::Twelve,
+            date: DateOrder::YearFirst,
+        });
+        assert_eq!(texts.clock(&now), ("3:04 PM".into(), "2026-01-02".into()));
     }
 
     #[test]

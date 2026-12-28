@@ -366,6 +366,14 @@ pub struct Mode {
     pub refresh: Option<f64>,
 }
 
+impl std::str::FromStr for Mode {
+    type Err = ();
+
+    fn from_str(text: &str) -> Result<Self, ()> {
+        parse_mode(text).ok_or(())
+    }
+}
+
 impl fmt::Display for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}x{}", self.width, self.height)?;
@@ -479,6 +487,19 @@ impl Config {
             }
         }
         Ok(())
+    }
+
+    /// La misma, con los monitores de `outputs` en lugar de los suyos.
+    pub fn with_outputs(&self, outputs: Vec<Output>) -> Result<Self, String> {
+        let mut config = self.clone();
+        for output in outputs {
+            match config.outputs.iter_mut().find(|other| other.name == output.name) {
+                Some(other) => *other = output,
+                None => config.outputs.push(output),
+            }
+        }
+        config.validate()?;
+        Ok(config)
     }
 
     /// Atajos por defecto con los del usuario encima.
