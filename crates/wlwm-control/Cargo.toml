@@ -24,5 +24,8 @@ wlwm-xdg.workspace = true
 zbus.workspace = true
 zruntime.workspace = true
 
+[dev-dependencies]
+image.workspace = true
+
 [lints]
 workspace = true

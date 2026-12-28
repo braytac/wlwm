@@ -32,8 +32,18 @@ fn nearest(values: &[u16], value: u16) -> i32 {
     near.map_or(0, |(index, _)| index as i32)
 }
 
-/// Pares de distribución y variante.
+/// Pares de distribución y variante. Sin ninguna elegida vale la del sistema, que es la que usa el
+/// compositor: agregar otra no puede dejar sin la primera.
 fn chosen(settings: &Settings) -> Vec<(String, String)> {
+    if settings.layout.trim().is_empty() {
+        let default = std::env::var("XKB_DEFAULT_LAYOUT").ok();
+        let default = default.filter(|layout| !layout.trim().is_empty());
+        return chosen(&Settings {
+            layout: default.unwrap_or_else(|| "us".into()),
+            variant: std::env::var("XKB_DEFAULT_VARIANT").unwrap_or_default(),
+            ..settings.clone()
+        });
+    }
     let mut variants = settings.variant.split(',').map(str::trim);
     settings
         .layout

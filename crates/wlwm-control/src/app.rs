@@ -64,7 +64,7 @@ use wlwm_xdg::{dirs::Dirs, launch::How};
 
 use crate::{
     applets::Applet,
-    control::{Event, Ui, Value},
+    control::{Element, Event, Ui, Value},
     data::{Data, Found, Need},
     dialogs::{KeepScreens, Message},
     frame::Frame,
@@ -158,7 +158,7 @@ struct App {
 }
 
 /// Tipografía de los diálogos de XP, y las más parecidas que suele haber.
-fn fonts() -> wlwm_theme::Fonts {
+pub fn fonts() -> wlwm_theme::Fonts {
     let names = [
         "Tahoma",
         "Wine Tahoma",
@@ -317,6 +317,22 @@ pub fn look(config: &Config) -> Look {
         accent: config.appearance.accent.parse().ok(),
         translucent: config.appearance.transparency,
     }
+}
+
+/// Una ventana entera: marco, controles y lo desplegado.
+pub fn compose(
+    view: &mut dyn View,
+    toolkit: &mut Toolkit,
+    frame: &Frame,
+    size: (f32, f32),
+    cx: &Cx,
+    ui: &mut Ui,
+) -> Element {
+    frame.build(ui, size, &view.title(cx.texts));
+    view.build(ui, size, cx);
+    let controls = std::mem::take(&mut ui.controls);
+    toolkit.set(controls, size);
+    Node::stack(toolkit.draw(ui))
 }
 
 impl App {
@@ -814,8 +830,7 @@ impl App {
             }
             open.dirty = false;
             let size = (open.size.0 as f32, open.size.1 as f32);
-            let title = open.view.title(&self.texts);
-            open.window.set_title(title.clone());
+            open.window.set_title(open.view.title(&self.texts));
             let frame = Frame {
                 active: open.active,
                 main: open.view.is_main(),
@@ -823,12 +838,8 @@ impl App {
             };
             let cx = Cx::new(&self.config, &self.data, &self.texts);
             let mut ui = Ui::new(&mut self.fonts, &mut self.icons, open.content.scale());
-            frame.build(&mut ui, size, &title);
-            open.view.build(&mut ui, size, &cx);
-            let controls = std::mem::take(&mut ui.controls);
             open.toolkit.double_click = Duration::from_millis(self.config.mouse.double_click.into());
-            open.toolkit.set(controls, size);
-            let root = Node::stack(open.toolkit.draw(&mut ui));
+            let root = compose(open.view.as_mut(), &mut open.toolkit, &frame, size, &cx, &mut ui);
             let scene = Scene::new(root, size, &mut self.fonts, None);
             if let Err(error) = open.content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
                 warn!(%error, "no se pudo mostrar una ventana");

@@ -10,8 +10,12 @@ mod frame;
 mod i18n;
 mod icons;
 mod panel;
+#[cfg(test)]
+mod pictures;
 mod screens;
 mod services;
+#[cfg(test)]
+mod stage;
 mod toolkit;
 mod view;
 mod worker;

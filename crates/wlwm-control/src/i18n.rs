@@ -34,6 +34,14 @@ impl Texts {
         Self { texts, spanish }
     }
 
+    /// Sin letras, para comparar dibujos que no dependan de las fuentes instaladas.
+    #[cfg(test)]
+    pub fn blank() -> Self {
+        let mut texts = Self::new(false);
+        texts.texts.values_mut().for_each(String::clear);
+        texts
+    }
+
     /// El texto, o su nombre si faltara: una prueba revisa que no pase.
     pub fn get<'a>(&'a self, name: &'a str) -> &'a str {
         self.texts.get(name).map_or(name, String::as_str)

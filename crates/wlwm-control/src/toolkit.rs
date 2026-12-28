@@ -40,6 +40,9 @@ struct Press {
     grab: f32,
 }
 
+/// Pausa después de la que lo tecleado empieza otra búsqueda.
+const TYPING: Duration = Duration::from_secs(1);
+
 #[derive(Default)]
 pub struct Toolkit {
     controls: Vec<Control>,
@@ -141,6 +144,22 @@ impl Toolkit {
 
     fn get(&self, id: Id) -> Option<&Control> {
         self.controls.iter().find(|control| control.id == id)
+    }
+
+    #[cfg(test)]
+    pub fn control(&self, name: &str) -> &Control {
+        let found = self.controls.iter().find(|control| control.id.0 == name);
+        found.unwrap_or_else(|| panic!("no está {name}"))
+    }
+
+    #[cfg(test)]
+    pub fn focused(&self) -> Option<Id> {
+        self.focus
+    }
+
+    #[cfg(test)]
+    pub fn usable(&self) -> impl Iterator<Item = &Control> {
+        self.focusable()
     }
 
     pub fn set_active(&mut self, active: bool) {
@@ -653,6 +672,10 @@ impl Toolkit {
 
     pub fn key(&mut self, key: Keysym, text: Option<&str>, modifiers: Modifiers) -> Vec<Event> {
         self.outlined = true;
+        let writes = text.is_some_and(|text| !text.contains(char::is_control));
+        if !writes && !key.is_modifier_key() {
+            self.typed = None;
+        }
         if self.popup.is_some() {
             return self.popup_key(key, text);
         }
@@ -951,10 +974,7 @@ impl Toolkit {
     fn typing(&mut self, text: Option<&str>) -> Option<String> {
         let text = text?.to_lowercase();
         let now = Instant::now();
-        let recent = self
-            .typed
-            .take()
-            .filter(|(_, when)| now - *when < Duration::from_secs(1));
+        let recent = self.typed.take().filter(|(_, when)| now - *when < TYPING);
         let mut all = recent.map(|(typed, _)| typed).unwrap_or_default();
         if all != text {
             all.push_str(&text);
