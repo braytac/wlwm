@@ -90,7 +90,7 @@ portapapeles.
 - No se puede arrastrar y soltar entre un programa X11 y uno de Wayland.
 - Si Xwayland se cae, se pierden sus programas y vuelve recién en la próxima sesión.
 
-El soporte llega en la versión que sigue a la 0.2.0: hasta entonces hay que [compilarlo](#compilarlo).
+Disponible desde la 0.2.1.
 
 ## Probarlo sin instalar
 

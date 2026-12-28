@@ -90,7 +90,7 @@ the same. X11 windows get wlwm's frame, snap and maximize like any other, and sh
 - You cannot drag and drop between an X11 program and a Wayland one.
 - If Xwayland crashes, its programs are lost and it only comes back in the next session.
 
-Support arrives in the release after 0.2.0: until then you have to [build it](#building-it).
+Supported since 0.2.1.
 
 ## Trying it without installing
 
