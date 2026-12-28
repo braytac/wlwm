@@ -462,13 +462,32 @@ pub fn snap_step(layout: Layout, direction: Direction) -> Step {
     Step::Layout(layout)
 }
 
+/// Esquina de `rect` más cercana a `point`.
+pub fn nearest_corner(rect: Rect, point: Point<f64, Logical>) -> Edges {
+    let from_center = point - rect.to_f64().loc - rect.size.to_f64().downscale(2.0).to_point();
+    let (left, top) = (from_center.x < 0.0, from_center.y < 0.0);
+    Edges {
+        left,
+        right: !left,
+        top,
+        bottom: !top,
+    }
+}
+
 /// Marco de una ventana que se suelta de su acople al arrastrarla: queda bajo el puntero, a la
-/// misma proporción de su ancho.
+/// misma proporción de su ancho. Si se tomó más abajo de lo que mide suelta, también de su alto.
 pub fn torn_off(current: Rect, size: Size<i32, Logical>, pointer: Point<f64, Logical>) -> Rect {
     let width = f64::from(current.size.w.max(1));
     let ratio = ((pointer.x - f64::from(current.loc.x)) / width).clamp(0.0, 1.0);
     let x = (pointer.x - ratio * f64::from(size.w)).round() as i32;
-    Rect::new((x, current.loc.y).into(), size)
+    let below = pointer.y - f64::from(current.loc.y);
+    let y = if below < f64::from(size.h) {
+        current.loc.y
+    } else {
+        let ratio = (below / f64::from(current.size.h.max(1))).min(1.0);
+        (pointer.y - ratio * f64::from(size.h)).round() as i32
+    };
+    Rect::new((x, y).into(), size)
 }
 
 /// Punto de `areas` más cercano a `point`.
@@ -771,6 +790,25 @@ mod tests {
         assert_eq!(rect.loc, (440, 0).into());
         assert_eq!(torn_off(maximized, size, (1280.0, 10.0).into()).loc.x, 880);
         assert_eq!(torn_off(maximized, size, (0.0, 10.0).into()).loc.x, 0);
+        // Tomada del contenido, más abajo que el alto que recupera.
+        assert_eq!(
+            torn_off(maximized, size, (640.0, 600.0).into()).loc,
+            (440, 375).into()
+        );
+    }
+
+    #[test]
+    fn corners_split_the_window_in_four() {
+        let rect = Rect::new((100, 100).into(), (400, 300).into());
+        let corner = |x, y| {
+            let edges = nearest_corner(rect, Point::from((x, y)));
+            assert!(edges.left != edges.right && edges.top != edges.bottom);
+            (edges.left, edges.top)
+        };
+        assert_eq!(corner(110.0, 110.0), (true, true));
+        assert_eq!(corner(490.0, 110.0), (false, true));
+        assert_eq!(corner(290.0, 260.0), (true, false));
+        assert_eq!(corner(310.0, 260.0), (false, false));
     }
 
     #[test]
