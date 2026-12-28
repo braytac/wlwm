@@ -178,12 +178,15 @@ pub enum Monitors {
 pub struct Programs {
     /// Comando que abre los programas de consola; el programa va al final.
     pub terminal: Vec<String>,
+    /// Agente de polkit, que pide la contraseña para los permisos. Vacío: el primero instalado.
+    pub polkit_agent: Vec<String>,
 }
 
 impl Default for Programs {
     fn default() -> Self {
         Self {
             terminal: vec!["foot".into()],
+            polkit_agent: Vec::new(),
         }
     }
 }

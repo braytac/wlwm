@@ -232,9 +232,13 @@ pub struct Client {
 impl Client {
     /// Se conecta al compositor de `$WAYLAND_DISPLAY`.
     pub fn connect() -> io::Result<Self> {
+        Self::connect_to(&std::env::var_os("WAYLAND_DISPLAY").unwrap_or_default())
+    }
+
+    /// Se conecta al compositor que atiende el socket Wayland `display`.
+    pub fn connect_to(display: &OsStr) -> io::Result<Self> {
         let missing = || io::Error::new(io::ErrorKind::NotFound, "WAYLAND_DISPLAY no está definida");
-        let display = std::env::var_os("WAYLAND_DISPLAY").ok_or_else(missing)?;
-        let path = socket_path(&display).ok_or_else(missing)?;
+        let path = socket_path(display).ok_or_else(missing)?;
         Ok(Self {
             stream: UnixStream::connect(path)?,
         })

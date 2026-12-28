@@ -810,6 +810,7 @@ impl App {
         let how = |token| How {
             terminal: self.config.programs.terminal.clone(),
             token,
+            ..How::default()
         };
         match waiting {
             Waiting::Launch(id) => self.worker.ask(worker::Request::Open(id, how(token))),

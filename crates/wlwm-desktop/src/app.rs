@@ -599,6 +599,7 @@ impl App {
         let how = How {
             terminal: self.config.programs.terminal.clone(),
             token,
+            ..How::default()
         };
         match action {
             Action::Open(paths) => self.ask(Request::Open { paths, how }),

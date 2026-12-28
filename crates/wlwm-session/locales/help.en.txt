@@ -1,0 +1,9 @@
+Usage: wlwm-session [--config FILE]
+
+Starts a whole session: the compositor, the desktop, the taskbar and the startup programs.
+It ends when you sign out, and leaves nothing running.
+
+Messages go to ~/.local/state/wlwm/session.log.
+
+  --config FILE  configuration; by default, ~/.config/wlwm/config.toml
+  -h, --help     shows this help

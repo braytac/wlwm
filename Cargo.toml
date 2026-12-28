@@ -20,8 +20,10 @@ notify = "=9.0.1"
 pulseaudio = "=0.3.2"
 resvg = { version = "=0.51.0", default-features = false, features = ["raster-images", "svgz"] }
 roxmltree = { version = "=0.21.3", default-features = false, features = ["std"] }
+rustix = { version = "=1.1.7", features = ["process"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
+signal-hook = "=0.4.7"
 smithay = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }
 smithay-client-toolkit = "=0.21.1"
 smithay-drm-extras = { git = "https://github.com/Smithay/smithay", rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12", default-features = false }

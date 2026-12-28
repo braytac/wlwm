@@ -805,6 +805,7 @@ impl App {
         let how = How {
             terminal: self.terminal(),
             token,
+            ..How::default()
         };
         self.worker.ask(Request::Start(start, how));
     }
