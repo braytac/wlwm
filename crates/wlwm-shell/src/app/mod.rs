@@ -907,7 +907,7 @@ impl App {
                 Some(items)
             }
             Msg::Nothing if on_bar => {
-                let mut items = vec![Item::new(&*texts.desktop, Msg::ShowDesktop)];
+                let mut items = vec![Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop)];
                 let settings = Msg::Launch {
                     app: CONTROL_PANEL.into(),
                     action: Some("taskbar".into()),

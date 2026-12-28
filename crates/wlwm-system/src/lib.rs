@@ -124,17 +124,22 @@ pub async fn follow<T, F>(
     };
     let _watching = match watching.await {
         Ok(tasks) => tasks,
-        Err(error) => return warn!(%error, service, "no se va a mostrar su estado"),
+        Err(error) => {
+            warn!(%error, service, "no se va a mostrar su estado");
+            changed(None);
+            return;
+        }
     };
-    let mut last = None;
+    // Nada todavía: que el servicio falte también se avisa.
+    let mut last: Option<Option<T>> = None;
     loop {
         // Falla si el servicio no está.
         let state = read(connection.clone()).await.unwrap_or_default();
-        if state != last {
+        if last.as_ref() != Some(&state) {
             if !changed(state.clone()) {
                 return;
             }
-            last = state;
+            last = Some(state);
         }
         if !changes.wait().await {
             return;
