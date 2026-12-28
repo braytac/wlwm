@@ -339,10 +339,16 @@ impl Columns {
         rects
     }
 
+    /// Dónde empieza algo de `height` centrado en el pie, sin contar el borde del menú.
+    fn footer_middle(&self, shape: &Shape, height: f32) -> f32 {
+        let free = shape.footer.height - self.options.border as f32 - height;
+        shape.footer.y + (free / 2.0).round()
+    }
+
     /// Lugar de cada botón del pie, según lo que ocupa su texto.
     fn button_rects(&self, shape: &Shape, buttons: &[Button], fonts: &mut Fonts) -> Vec<Rect> {
         let height = 24.0;
-        let y = shape.footer.y + ((shape.footer.height - height) / 2.0).round();
+        let y = self.footer_middle(shape, height);
         let split = self.options.search_field;
         let widths: Vec<f32> = buttons
             .iter()
@@ -358,7 +364,7 @@ impl Columns {
         // Junto al borde derecho, o al principio de la columna derecha si van con la búsqueda.
         let total: f32 = widths.iter().sum();
         let mut x = if split {
-            shape.right.x + MARGIN
+            shape.right.x + 1.5 * MARGIN
         } else {
             shape.size.0 - total - 2.0 * MARGIN
         };
@@ -640,7 +646,8 @@ impl Columns {
         } else {
             &texts.all_programs
         };
-        let label = Label::new(label.as_str(), colors.panel_text).bold();
+        let label = Label::new(label.as_str(), colors.panel_text);
+        let label = if self.options.search_field { label } else { label.bold() };
         let long = fonts.measure(&label, width).0;
         let icon = |ctx: &mut Ctx, symbol| ctx.symbol(symbol, SYMBOL, colors.start_arrow);
         let middle = (height - SYMBOL as f32) / 2.0;
@@ -744,12 +751,10 @@ impl Columns {
             let back = Node::space(shape.left.width, shape.footer.height - self.options.border as f32)
                 .style(fill(fills.panel_footer));
             children.push(((shape.left.x, shape.footer.y), back));
-            let size = (shape.left.width - 2.0 * MARGIN - 4.0, 24.0);
-            let y = shape.footer.y + ((shape.footer.height - size.1) / 2.0).round();
-            children.push((
-                (shape.left.x + MARGIN + 2.0, y),
-                self.view_field(size, ctx, fonts),
-            ));
+            let inset = 14.0;
+            let size = (shape.left.width - 2.0 * inset, 24.0);
+            let place = (shape.left.x + inset, self.footer_middle(shape, size.1));
+            children.push((place, self.view_field(size, ctx, fonts)));
         }
         let buttons = buttons(ctx, split);
         let rects = self.button_rects(shape, &buttons, fonts);

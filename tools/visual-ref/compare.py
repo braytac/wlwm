@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compara capturas de wlwm con las de referencia. Uso: compare.py CARPETA [REFERENCIA]
+"""Compara capturas de wlwm con las de referencia. Uso: compare.py [--md] [--list=ARCHIVO] CARPETA [REFERENCIA]
 
 CARPETA tiene las capturas de wlwm y REFERENCIA las de Windows (por defecto, reference/).
-compare.json lista qué se mide en las dos:
+ARCHIVO, o compare.json, lista qué se mide en las dos:
   edges:  posiciones aproximadas de unos bordes, en px. `axis` es el eje que se recorre y `line`
           la franja perpendicular que se promedia. `mine` da las posiciones en la de wlwm si no
           son las mismas; ahí se comparan las distancias al primer borde.
@@ -76,13 +76,14 @@ def delta_e(one, two):
 
 
 def main():
-    args = [arg for arg in sys.argv[1:] if arg != "--md"]
+    args = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    lists = [arg.split("=", 1)[1] for arg in sys.argv[1:] if arg.startswith("--list=")]
     if not args:
         sys.exit(__doc__)
     ours = Path(args[0])
     theirs = Path(args[1]) if len(args) > 1 else HERE.parents[1] / "reference"
     rows, failed = [], 0
-    for item in json.loads((HERE / "compare.json").read_text()):
+    for item in json.loads((HERE / (lists or ["compare.json"])[0]).read_text()):
         one, two = load(theirs / item["reference"]), load(ours / item["image"])
         note = item.get("note", "")
         for edge in item.get("edges", []):
