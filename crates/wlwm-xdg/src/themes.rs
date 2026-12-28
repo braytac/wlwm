@@ -122,6 +122,13 @@ pub fn icons<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
     first_icons(dirs, names, |theme| theme.join("index.theme").is_file())
 }
 
+/// Primer tema de íconos de `names` instalado que se puede elegir: saltea los que solo completan a otro.
+pub fn main_icons<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
+    first_icons(dirs, names, |theme| {
+        theme_name(theme, "Icon Theme", &Locale::default()).is_some()
+    })
+}
+
 /// Primer tema de cursores de `names` instalado.
 pub fn cursor<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
     first_icons(dirs, names, |theme| theme.join("cursors").is_dir())
@@ -210,6 +217,10 @@ mod tests {
         write("data/themes/Nuevo/gtk-3.0/gtk.css", "");
         write("data/themes/Viejo/gtk-2.0/gtkrc", "");
         write("data/themes/Adwaita/index.theme", "");
+
+        let wanted = ["oculto", "flechas", "dos", "uno"].map(String::from);
+        assert_eq!(super::icons(&dirs, &wanted), Some("oculto"));
+        assert_eq!(main_icons(&dirs, &wanted), Some("dos"));
 
         let names = |themes: Vec<Theme>| -> Vec<(String, String)> {
             themes.into_iter().map(|theme| (theme.id, theme.name)).collect()

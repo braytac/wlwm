@@ -21,20 +21,22 @@ use wlwm_xdg::{
     locale::Locale,
     matching,
     mime::{Defaults, Types},
-    recent,
+    recent, themes,
     typed::{Typed, interpret},
 };
 
 use crate::{
     bus::notify::PICTURE,
     catalog::{Catalog, DESKTOP},
-    images::IconKey,
+    images::{IconKey, LOGO},
     recent::Recent,
     store::{self, Store},
     view::CONTROL_PANEL,
 };
 
 const MAX_RECENT: usize = 30;
+/// Más que cualquier tamaño de un tema de íconos.
+const LARGEST: u32 = 4096;
 const APP: &[u8] = include_bytes!("../../wlwm-desktop/assets/app.svg");
 
 pub enum Request {
@@ -96,6 +98,7 @@ pub fn start(dirs: Dirs, store: Option<PathBuf>, responses: Sender<Response>) ->
         let mut reader = Reader {
             catalog: Catalog::default(),
             icons: Icons::new(&dirs, &[]),
+            icon_theme: None,
             types: None,
             dirs,
             locale,
@@ -117,6 +120,8 @@ struct Reader {
     locale: Locale,
     catalog: Catalog,
     icons: Icons,
+    /// Tema de íconos activo.
+    icon_theme: Option<String>,
     /// Se leen la primera vez que hay que abrir un archivo.
     types: Option<Types>,
     store: Option<PathBuf>,
@@ -127,6 +132,7 @@ impl Reader {
         match request {
             Request::Scan { icon_themes, suggest } => {
                 self.icons = Icons::new(&self.dirs, &icon_themes);
+                self.icon_theme = themes::main_icons(&self.dirs, &icon_themes).map(str::to_owned);
                 self.catalog = Catalog::new(Apps::scan(&self.dirs, &self.locale));
                 let suggested = suggest.map_or_else(Vec::new, |terminal| self.suggested(&terminal));
                 return Some(Response::Catalog(self.catalog.clone(), suggested));
@@ -198,6 +204,15 @@ impl Reader {
 
     fn icon(&mut self, key: &IconKey) -> Option<Image> {
         let scale = key.pixels.div_ceil(key.size.max(1)).max(1);
+        if key.name == LOGO {
+            let theme = self.icon_theme.as_ref()?;
+            // El más grande, que es el dibujo completo: hay temas con los chicos blancos, que no se
+            // ven sobre una barra clara.
+            let path = icons::own_png(&self.dirs, theme, "start-here", LARGEST)?;
+            return image::load(&path, key.pixels, key.pixels, Fit::Contain)
+                .inspect_err(|error| warn!(path = %path.display(), %error, "no se pudo leer el logotipo"))
+                .ok();
+        }
         let own = key.folder.as_ref().and_then(|folder| {
             let folder = Path::new(folder);
             // Una ruta en el nombre podría salir de la carpeta.

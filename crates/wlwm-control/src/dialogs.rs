@@ -27,6 +27,8 @@ pub trait Pages {
     fn tabs(&self, cx: &Cx) -> Vec<&'static str>;
     /// Agrega los controles de una pestaña, desde la esquina de la página, de 383 de ancho.
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx);
+    /// Se eligió una pestaña.
+    fn opened(&mut self, _tab: &str, _: &mut Cx) {}
     fn event(&mut self, id: Id, value: Value, cx: &mut Cx);
     /// Hay cambios sin aplicar.
     fn is_dirty(&self, cx: &Cx) -> bool;
@@ -112,7 +114,12 @@ impl View for Properties {
 
     fn event(&mut self, id: Id, value: Value, cx: &mut Cx) {
         match id.0 {
-            "tab" => self.tab = id.1 as usize,
+            "tab" => {
+                self.tab = id.1 as usize;
+                if let Some(tab) = self.pages.tabs(cx).get(self.tab) {
+                    self.pages.opened(tab, cx);
+                }
+            }
             "ok" => {
                 if self.pages.is_dirty(cx) {
                     self.pages.apply(cx);

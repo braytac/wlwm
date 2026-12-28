@@ -76,6 +76,30 @@ struct Theme {
     folders: Vec<Folder>,
 }
 
+impl Theme {
+    /// El archivo del tamaño más cercano, con alguna de esas extensiones.
+    fn find(
+        &self,
+        listed: &mut HashMap<PathBuf, HashSet<String>>,
+        name: &str,
+        extensions: &[&str],
+        size: u32,
+        scale: u32,
+    ) -> Option<PathBuf> {
+        let mut folders: Vec<_> = self
+            .folders
+            .iter()
+            .map(|folder| (folder.distance(size, scale), folder))
+            .collect();
+        // El orden de igual distancia es el del archivo del tema.
+        folders.sort_by_key(|(distance, _)| *distance);
+        folders.into_iter().find_map(|(_, folder)| {
+            let mut roots = self.roots.iter();
+            roots.find_map(|root| pick(listed, &root.join(&folder.path), name, extensions))
+        })
+    }
+}
+
 /// Temas de íconos instalados, con lo ya buscado en memoria.
 pub struct Icons {
     bases: Vec<PathBuf>,
@@ -179,27 +203,25 @@ impl Icons {
             .iter()
             .find_map(|extension| name.strip_suffix(extension))
             .unwrap_or(name);
-        for theme in &self.themes {
-            let mut folders: Vec<_> = theme
-                .folders
-                .iter()
-                .map(|folder| (folder.distance(size, scale), folder))
-                .collect();
-            // El orden de igual distancia es el del archivo del tema.
-            folders.sort_by_key(|(distance, _)| *distance);
-            for (_, folder) in folders {
-                for root in &theme.roots {
-                    if let Some(path) = pick(&mut self.listed, &root.join(&folder.path), name) {
-                        return Some(path);
-                    }
-                }
-            }
-        }
-        self.bases
+        let (themes, listed) = (&self.themes, &mut self.listed);
+        themes
             .iter()
-            .chain(&self.pixmaps)
-            .find_map(|folder| pick(&mut self.listed, folder, name))
+            .find_map(|theme| theme.find(listed, name, &EXTENSIONS, size, scale))
+            .or_else(|| {
+                let mut folders = self.bases.iter().chain(&self.pixmaps);
+                folders.find_map(|folder| pick(listed, folder, name, &EXTENSIONS))
+            })
     }
+}
+
+/// El PNG de un ícono que trae el propio tema `theme`, sin buscar en sus padres ni en `hicolor`.
+pub fn own_png(dirs: &Dirs, theme: &str, name: &str, size: u32) -> Option<PathBuf> {
+    let mut icons = Icons::new(dirs, &[]);
+    icons.themes.clear();
+    icons.add_theme(theme, &mut HashSet::new());
+    // Los demás son los padres.
+    let own = icons.themes.first()?;
+    own.find(&mut icons.listed, name, &["png"], size, 1)
 }
 
 /// Busca en la carpeta que trae un programa: suelto o con la forma de un tema `hicolor`.
@@ -235,8 +257,13 @@ pub fn find_in(folder: &Path, name: &str, size: u32, scale: u32) -> Option<PathB
     icons.find(name, size, scale)
 }
 
-/// Busca `name` con alguna extensión conocida en `folder`, que se lee una sola vez.
-fn pick(listed: &mut HashMap<PathBuf, HashSet<String>>, folder: &Path, name: &str) -> Option<PathBuf> {
+/// Busca `name` con alguna de esas extensiones en `folder`, que se lee una sola vez.
+fn pick(
+    listed: &mut HashMap<PathBuf, HashSet<String>>,
+    folder: &Path,
+    name: &str,
+    extensions: &[&str],
+) -> Option<PathBuf> {
     if !listed.contains_key(folder) {
         let files = fs::read_dir(folder)
             .into_iter()
@@ -247,7 +274,7 @@ fn pick(listed: &mut HashMap<PathBuf, HashSet<String>>, folder: &Path, name: &st
         listed.insert(folder.to_owned(), files);
     }
     let files = listed.get(folder)?;
-    EXTENSIONS
+    extensions
         .iter()
         .map(|extension| format!("{name}.{extension}"))
         .find(|file| files.contains(file))
@@ -355,6 +382,25 @@ mod tests {
             f.find("No instalado", "b", 48, 1).unwrap(),
             "system/icons/hicolor/48/b.png"
         );
+    }
+
+    #[test]
+    fn own_png_ignores_parents_and_drawings() {
+        let f = Fixture::new();
+        let folders = [("16", "Size=16"), ("48", "Size=48")];
+        f.theme("system", "Hijo", "Padre", &folders);
+        f.theme("system", "Padre", "", &folders);
+        f.file("system/icons/Hijo/16/a.svg", "");
+        f.file("system/icons/Hijo/48/a.png", "");
+        f.file("system/icons/Hijo/16/b.svg", "");
+        f.file("system/icons/Padre/16/b.png", "");
+        f.file("system/icons/Padre/16/c.png", "");
+        let find = |theme, name| own_png(&f.dirs, theme, name, 16);
+        let expected = f.root.path().join("system/icons/Hijo/48/a.png");
+        assert_eq!(find("Hijo", "a"), Some(expected));
+        assert_eq!(find("Hijo", "b"), None);
+        assert_eq!(find("Hijo", "c"), None);
+        assert_eq!(find("No instalado", "a"), None);
     }
 
     #[test]

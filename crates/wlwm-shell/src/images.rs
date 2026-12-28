@@ -82,6 +82,9 @@ symbols! {
     Wifi4 = "wifi_4",
 }
 
+/// Pide el logotipo del tema de íconos activo. No puede ser el nombre de un ícono: tiene una barra.
+pub const LOGO: &str = "tema/start-here";
+
 /// Ícono de una aplicación, por su nombre en el tema o su ruta.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IconKey {

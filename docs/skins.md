@@ -270,6 +270,9 @@ no hay ninguno deja el que estaba. No los incluye ni los descarga
 Los que elijas en las pestañas «Íconos» y «GTK» de «Apariencia del escritorio» van antes que los de la skin, hasta
 que vuelvas a poner «Según la apariencia». Son `icon_theme` y `gtk_theme` en `[appearance]`.
 
+Si el tema de íconos en uso trae `start-here.png`, el botón inicio lo muestra en lugar del cubo
+([ADR 0034](adr/0034-logotipo-del-tema.md)).
+
 Cuando es la sesión, wlwm escribe `~/.config/gtk-3.0/settings.ini` y las
 claves de `org.gnome.desktop.interface`. Los programas GTK abiertos cambian sin reiniciarse. Lo que
 había antes queda en `~/.local/state/wlwm/gtk-backup.toml`.

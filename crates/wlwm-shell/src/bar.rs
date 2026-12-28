@@ -6,10 +6,10 @@ use wlwm_ui::{Align, Label, Node, Style};
 
 use crate::{
     flyout::Kind,
-    images::Symbol,
+    images::{LOGO, Symbol},
     tasks::Task,
     tray,
-    view::{Ctx, Msg, area, fill, text},
+    view::{Ctx, Msg, area, fill, image, text},
 };
 
 /// Un botón no se achica más que esto a cada lado de su ícono.
@@ -193,7 +193,20 @@ fn centered(symbol: Symbol, side: f32, ctx: &mut Ctx) -> ((f32, f32), Node<Msg>)
     };
     let size = metrics.symbol_size as f32;
     let place = ((side - size) / 2.0, (metrics.height as f32 - size) / 2.0);
-    (place, ctx.symbol(symbol, metrics.symbol_size, color))
+    let image = match symbol {
+        Symbol::Start => start_logo(ctx),
+        _ => ctx.symbol(symbol, metrics.symbol_size, color),
+    };
+    (place, image)
+}
+
+/// El logotipo del tema de íconos, si trae y ya llegó, o el propio.
+fn start_logo(ctx: &mut Ctx) -> Node<Msg> {
+    let size = ctx.skin.taskbar.symbol_size;
+    match ctx.images.icon(LOGO, size) {
+        Some(logo) => image(Some(logo), size),
+        None => ctx.symbol(Symbol::Start, size, ctx.skin.colors.taskbar_start),
+    }
 }
 
 fn start_button(open: bool, ctx: &mut Ctx) -> Node<Msg> {
@@ -212,14 +225,24 @@ fn start_button(open: bool, ctx: &mut Ctx) -> Node<Msg> {
     let [left, top, wide, tall] = own.shape.map(|value| value as f32);
     let style = |fill| Style::fill(fill).radius(own.radius);
     let back = Node::space(wide, tall);
-    let back = if open {
-        back.style(style(fills.start_button_open))
-    } else {
-        back.style(style(fills.start_button))
-            .hover(style(fills.start_button_hover))
+    // Un botón que es solo un dibujo, como el de Windows 7, cede su lugar entero al del tema.
+    let side = own.shape[2].min(own.shape[3]);
+    let whole = (own.text_size == 0)
+        .then(|| ctx.images.icon(LOGO, side))
+        .flatten();
+    let back = match (open, &whole) {
+        (true, _) => back.style(style(fills.start_button_open)),
+        (false, None) => back
+            .style(style(fills.start_button))
+            .hover(style(fills.start_button_hover)),
+        (false, Some(_)) => back.hover(style(fills.start_button_hover)),
     };
+    if whole.is_some() {
+        let parts = vec![((left, top), back), ((left, top), image(whole, side))];
+        return area(width, height, parts).on(Msg::ToggleStart);
+    }
     let size = metrics.symbol_size as f32;
-    let icon = ctx.symbol(Symbol::Start, metrics.symbol_size, colors.taskbar_start);
+    let icon = start_logo(ctx);
     let middle = top + (tall - size) / 2.0;
     let mut parts = vec![((left, top), back), ((own.icon_left as f32, middle), icon)];
     if own.text_size > 0 {
