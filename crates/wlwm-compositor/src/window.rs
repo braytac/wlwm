@@ -39,6 +39,8 @@ pub struct Data {
     /// Monitor en el que está acomodada.
     pub output: RefCell<Option<Output>>,
     pub minimized: Cell<bool>,
+    /// Queda por encima de las comunes, aunque se use otra.
+    pub on_top: Cell<bool>,
     pub desktop: Cell<usize>,
     /// Posición mientras no está a la vista.
     pub loc: Cell<Point<i32, Logical>>,

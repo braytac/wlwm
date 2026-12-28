@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use wayland_protocols::xdg::shell::client::xdg_toplevel::State;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
 use wlwm_compositor::geometry::{Layout, Rect, Trim, Zone};
 use wlwm_theme::{Mode, Skin};
 
@@ -399,6 +400,85 @@ fn dialogs_follow_their_parent() {
     assert!(server.windows().is_empty());
     server.shortcut(&[ALT, TAB]);
     assert_eq!(server.windows().len(), 2);
+}
+
+/// Clic derecho en el título de la ventana con `content`, y clic en «Siempre encima».
+fn toggle_on_top(server: &Server, content: Rect) {
+    let title = (content.loc.x + 50, content.loc.y - 15);
+    server.click(BTN_RIGHT, title);
+    // Cuarta fila, después de una separación.
+    server.click(BTN_LEFT, (title.0 + 60, title.1 + 5 + 24 * 3 + 9 + 12));
+}
+
+#[test]
+fn a_window_stays_on_top_until_told_otherwise() {
+    let server = Server::start();
+    let (_first, _window) = open(&server);
+    let pinned = server.windows()[0];
+    toggle_on_top(&server, pinned);
+    assert!(server.all()[0].on_top);
+
+    // Otra nueva recibe el foco, pero queda detrás.
+    let (_second, _other) = open(&server);
+    let other = server.all()[0].clone();
+    assert!(other.active && !other.on_top);
+    assert_eq!(server.windows(), [other.content, pinned]);
+
+    // Tampoco pasa adelante con un clic ni al minimizar y volver.
+    let corner = (other.content.loc.x + 390, other.content.loc.y + 290);
+    server.click(BTN_LEFT, corner);
+    assert_eq!(server.windows(), [other.content, pinned]);
+    server.shortcut(&[SUPER, KEY_D]);
+    server.shortcut(&[SUPER, KEY_D]);
+    assert_eq!(server.windows(), [other.content, pinned]);
+
+    // El mismo lugar del menú la devuelve con las demás.
+    toggle_on_top(&server, pinned);
+    assert!(server.all().iter().all(|window| !window.on_top));
+    server.click(BTN_LEFT, corner);
+    assert_eq!(server.windows(), [pinned, other.content]);
+}
+
+#[test]
+fn dialogs_stay_on_top_with_their_window() {
+    let server = Server::start();
+    let (mut client, main) = open(&server);
+    let content = server.windows()[0];
+    toggle_on_top(&server, content);
+    let dialog = client.create_window(true);
+    dialog.toplevel.set_parent(Some(&main.toplevel));
+    let before = client.events.configures;
+    dialog.surface.commit();
+    client.wait(|events| events.configures > before);
+    client.draw(&dialog, 200, 100);
+    let (_other, _window) = open(&server);
+    let on_top = |server: &Server| server.all().iter().filter(|window| window.on_top).count();
+    assert_eq!(on_top(&server), 2);
+    assert_eq!(server.windows()[1], content);
+
+    // Desde el diálogo se sueltan las dos.
+    let child = server.windows()[2];
+    toggle_on_top(&server, child);
+    assert_eq!(on_top(&server), 0);
+}
+
+#[test]
+fn a_window_on_top_does_not_uncover_the_taskbar() {
+    let server = Server::start();
+    let (_first, _window) = open(&server);
+    let pinned = server.windows()[0];
+    toggle_on_top(&server, pinned);
+    let (mut client, window) = open(&server);
+    window.toplevel.set_fullscreen(None);
+    client.sync();
+    client.follow_size(&window);
+    assert_eq!(server.windows(), [rect(0, 0, 1280, 800), pinned]);
+    let mut bar = TestClient::new(&server);
+    crate::shell::panel(&mut bar, 40, KeyboardInteractivity::None);
+    server.motion(600, 780);
+    client.wait(|events| events.pointer_inside);
+    bar.sync();
+    assert!(!bar.events.pointer_inside);
 }
 
 #[test]

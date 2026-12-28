@@ -33,6 +33,10 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+use wayland_protocols::xdg::activation::v1::client::{
+    xdg_activation_token_v1::{self, XdgActivationTokenV1},
+    xdg_activation_v1::XdgActivationV1,
+};
 use wayland_protocols::xdg::shell::client::{
     xdg_popup::XdgPopup,
     xdg_positioner::XdgPositioner,
@@ -214,6 +218,8 @@ pub struct Events {
     /// Largo del mapa de teclado.
     pub keymap: u32,
     pub press_serial: u32,
+    /// Permiso de activación recibido.
+    pub token: Option<String>,
     pub pointer_inside: bool,
     pub shell: crate::shell::ShellEvents,
     pub lock: crate::lock::LockEvents,
@@ -446,6 +452,22 @@ impl Dispatch<WlPointer, ()> for Events {
     }
 }
 
+impl Dispatch<XdgActivationTokenV1, ()> for Events {
+    fn event(
+        state: &mut Self,
+        _: &XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token } = event {
+            state.token = Some(token);
+        }
+    }
+}
+
+delegate_noop!(Events: XdgActivationV1);
 delegate_noop!(Events: ignore WlSeat);
 delegate_noop!(Events: ignore WlShm);
 delegate_noop!(Events: ignore WlBuffer);

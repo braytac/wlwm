@@ -21,6 +21,6 @@
 - **El registro queda en español.** Es para diagnóstico y se busca por texto. La ayuda y la interfaz
   siguen el idioma de la sesión.
 
-**Consecuencias.** pcmanfm no reenvía el permiso a su ventana ya abierta: abrir otra carpeta la suma
-como pestaña sin traerla al frente. Bloquear y el panel de control no aparecen en el menú hasta que
+**Consecuencias.** pcmanfm no reenvía el permiso a su ventana ya abierta; desde el
+[ADR 0035](0035-siempre-encima-y-foco.md) pasa al frente igual. Bloquear y el panel de control no aparecen en el menú hasta que
 existan.
