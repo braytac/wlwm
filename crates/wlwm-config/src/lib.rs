@@ -3,17 +3,19 @@
 //! No depende de Wayland. Todo campo ausente toma su valor por defecto, así que un archivo
 //! vacío, o ninguno, es una configuración válida.
 
+mod save;
 pub mod shortcuts;
 mod watch;
 
 use std::{
     collections::BTreeMap,
-    fs, io,
+    fmt, fs, io,
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+pub use save::save;
 pub use shortcuts::{Action, Binding, Shortcut};
 pub use watch::{Watcher, watch, watch_folders};
 
@@ -26,11 +28,13 @@ const MAX_BYTES: u64 = 1 << 20;
 pub enum Error {
     #[error("no se pudo leer {path}: {source}")]
     Read { path: PathBuf, source: io::Error },
+    #[error("no se pudo escribir {path}: {source}")]
+    Write { path: PathBuf, source: io::Error },
     #[error("{path}: {message}")]
     Invalid { path: PathBuf, message: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
@@ -41,7 +45,11 @@ pub struct Config {
     pub keyboard: Keyboard,
     pub mouse: Mouse,
     pub touchpad: Touchpad,
+    pub clock: Clock,
+    pub power: Power,
     pub outputs: Vec<Output>,
+    /// Nadie los edita desde un programa, así que no se escriben.
+    #[serde(skip_serializing)]
     pub shortcuts: BTreeMap<Shortcut, Binding>,
 }
 
@@ -56,13 +64,15 @@ impl Default for Config {
             keyboard: Keyboard::default(),
             mouse: Mouse::default(),
             touchpad: Touchpad::default(),
+            clock: Clock::default(),
+            power: Power::default(),
             outputs: Vec::new(),
             shortcuts: BTreeMap::new(),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Appearance {
     /// Carpeta de la skin, por ejemplo `win10`.
@@ -71,6 +81,10 @@ pub struct Appearance {
     /// Cambia también el tema, los íconos, el cursor y la fuente de los programas GTK; falso los
     /// devuelve a como estaban. Sin valor, los cambia salvo dentro de otro escritorio.
     pub gtk: Option<bool>,
+    /// Color de énfasis, `#rrggbb`. Vacío: el de la skin.
+    pub accent: String,
+    /// Deja ver lo que hay detrás de la barra y los paneles.
+    pub transparency: bool,
 }
 
 impl Default for Appearance {
@@ -79,11 +93,13 @@ impl Default for Appearance {
             skin: "win10".into(),
             mode: ColorMode::Light,
             gtk: None,
+            accent: String::new(),
+            transparency: false,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorMode {
     Light,
@@ -91,7 +107,7 @@ pub enum ColorMode {
 }
 
 /// Fondo e íconos del escritorio.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Desktop {
     /// Ruta absoluta de una imagen. Vacía: el fondo que trae wlwm.
@@ -111,7 +127,7 @@ impl Default for Desktop {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Taskbar {
     pub monitors: Monitors,
@@ -121,10 +137,12 @@ pub struct Taskbar {
     pub search: bool,
     pub task_view: bool,
     pub alignment: Alignment,
+    /// Un botón por programa. Si no, uno por ventana.
+    pub group: bool,
 }
 
 /// Dónde van los botones de la barra y el menú inicio.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Alignment {
     /// Donde los pone la skin.
@@ -141,18 +159,19 @@ impl Default for Taskbar {
             search: true,
             task_view: true,
             alignment: Alignment::Skin,
+            group: true,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Monitors {
     All,
     Primary,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Programs {
     /// Comando que abre los programas de consola; el programa va al final.
@@ -168,7 +187,7 @@ impl Default for Programs {
 }
 
 /// Cómo se acomoda un fondo que no tiene la forma del monitor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Fit {
     /// Cubre todo y recorta lo que sobra.
@@ -180,7 +199,7 @@ pub enum Fit {
     Center,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Keyboard {
     /// Distribuciones de xkb separadas por coma, por ejemplo `latam,us`. Vacío: la del sistema.
@@ -205,7 +224,7 @@ impl Default for Keyboard {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mouse {
     /// De -1 a 1.
@@ -229,7 +248,7 @@ impl Default for Mouse {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Touchpad {
     pub speed: f64,
@@ -247,8 +266,82 @@ impl Default for Touchpad {
     }
 }
 
+/// Cómo se escriben la hora y la fecha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Clock {
+    pub hours: Hours,
+    pub date: DateOrder,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+pub enum Hours {
+    /// Como en el país de la sesión.
+    #[default]
+    #[serde(rename = "locale")]
+    Locale,
+    #[serde(rename = "12")]
+    Twelve,
+    #[serde(rename = "24")]
+    TwentyFour,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+pub enum DateOrder {
+    #[default]
+    #[serde(rename = "locale")]
+    Locale,
+    /// 31/12/2026.
+    #[serde(rename = "dmy")]
+    DayFirst,
+    /// 12/31/2026.
+    #[serde(rename = "mdy")]
+    MonthFirst,
+    /// 2026-12-31.
+    #[serde(rename = "ymd")]
+    YearFirst,
+}
+
+/// Qué hacer cuando nadie usa el equipo. Los tiempos van en minutos; 0 es nunca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Power {
+    pub screen_off: u16,
+    pub suspend: u16,
+    /// Los mismos, sin estar enchufado.
+    pub screen_off_battery: u16,
+    pub suspend_battery: u16,
+    pub button: PowerAction,
+    pub lid: PowerAction,
+}
+
+impl Default for Power {
+    fn default() -> Self {
+        Self {
+            screen_off: 15,
+            suspend: 0,
+            screen_off_battery: 5,
+            suspend_battery: 20,
+            button: PowerAction::System,
+            lid: PowerAction::System,
+        }
+    }
+}
+
+/// Lo que hacen el botón de encendido y la tapa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PowerAction {
+    /// Lo que tenga configurado systemd-logind.
+    #[default]
+    System,
+    Nothing,
+    Suspend,
+    ShutDown,
+}
+
 /// Ajustes de un monitor. Los que no figuran usan su modo preferido, a la derecha del anterior.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Output {
     /// Nombre del conector, por ejemplo `HDMI-A-1`.
@@ -256,11 +349,12 @@ pub struct Output {
     #[serde(default = "yes")]
     pub enabled: bool,
     /// `ancho x alto`, con frecuencia opcional en Hz: `1920x1080` o `1920x1080@60`.
-    #[serde(default, deserialize_with = "mode")]
+    #[serde(default, deserialize_with = "mode", skip_serializing_if = "Option::is_none")]
     pub mode: Option<Mode>,
     #[serde(default = "one")]
     pub scale: f64,
     /// Esquina superior izquierda, en píxeles lógicos.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<[i32; 2]>,
 }
 
@@ -270,6 +364,27 @@ pub struct Mode {
     pub height: u16,
     /// Hz.
     pub refresh: Option<f64>,
+}
+
+impl std::str::FromStr for Mode {
+    type Err = ();
+
+    fn from_str(text: &str) -> Result<Self, ()> {
+        parse_mode(text).ok_or(())
+    }
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}x{}", self.width, self.height)?;
+        self.refresh.map_or(Ok(()), |refresh| write!(f, "@{refresh}"))
+    }
+}
+
+impl Serialize for Mode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
 }
 
 fn yes() -> bool {
@@ -352,6 +467,11 @@ impl Config {
                 return Err(format!("{field} = {speed}: tiene que estar entre -1 y 1"));
             }
         }
+        let accent = &self.appearance.accent;
+        let digits = accent.strip_prefix('#').unwrap_or_default();
+        if !accent.is_empty() && (digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit())) {
+            return Err(format!("appearance.accent = \"{accent}\": se espera #rrggbb"));
+        }
         for output in &self.outputs {
             if !(0.5..=4.0).contains(&output.scale) {
                 return Err(format!(
@@ -367,6 +487,19 @@ impl Config {
             }
         }
         Ok(())
+    }
+
+    /// La misma, con los monitores de `outputs` en lugar de los suyos.
+    pub fn with_outputs(&self, outputs: Vec<Output>) -> Result<Self, String> {
+        let mut config = self.clone();
+        for output in outputs {
+            match config.outputs.iter_mut().find(|other| other.name == output.name) {
+                Some(other) => *other = output,
+                None => config.outputs.push(output),
+            }
+        }
+        config.validate()?;
+        Ok(config)
     }
 
     /// Atajos por defecto con los del usuario encima.

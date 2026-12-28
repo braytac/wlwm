@@ -48,7 +48,7 @@ use tracing::{debug, error, info, warn};
 use wlwm_config::{Config, Mode as WantedMode};
 
 use crate::{
-    Backend, Rendered, Wlwm,
+    Backend, Connected, Rendered, Wlwm,
     cursor::Cursors,
     paint::solid,
     render::{self, Shown},
@@ -463,6 +463,45 @@ impl Backend for DrmBackend {
             configure_device(device, &state.config);
         }
         hardware.sync_monitors(state);
+    }
+
+    fn connected(&self) -> Vec<Connected> {
+        let hardware = self.0.borrow();
+        let mut found: Vec<_> = hardware
+            .scanner
+            .crtcs()
+            .map(|(connector, _)| connector)
+            .filter(|connector| connector.state() == connector::State::Connected)
+            .collect();
+        found.sort_by_key(|connector| (connector.interface() as u32, connector.interface_id()));
+        found
+            .into_iter()
+            .map(|connector| {
+                let mut modes = connector.modes().to_vec();
+                modes.sort_by_key(|mode| !mode.mode_type().contains(ModeTypeFlags::PREFERRED));
+                let modes = modes.into_iter().map(|mode| {
+                    let (width, height) = mode.size();
+                    let refresh = f64::from(Mode::from(mode).refresh) / 1000.0;
+                    WantedMode {
+                        width,
+                        height,
+                        refresh: Some(refresh),
+                    }
+                });
+                Connected {
+                    name: connector_name(connector),
+                    modes: modes.collect(),
+                }
+            })
+            .collect()
+    }
+
+    fn turn_off(&mut self) {
+        for monitor in self.0.borrow_mut().monitors.values_mut() {
+            if let Err(error) = monitor.surface.with_compositor(|compositor| compositor.clear()) {
+                warn!(%error, monitor = monitor.output.name(), "no se pudo apagar un monitor");
+            }
+        }
     }
 
     fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {

@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, InputTime,
-        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, Switch,
+        SwitchState, SwitchToggleEvent,
     },
     desktop::{LayerSurface, Window},
     input::{
@@ -76,6 +77,11 @@ impl Wlwm {
                 self.pointer_button(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => self.pointer_axis::<I>(&event),
+            InputEvent::SwitchToggle { event }
+                if event.switch() == Some(Switch::Lid) && event.state() == SwitchState::On =>
+            {
+                self.shell_command(ShellCommand::LidClosed);
+            }
             _ => {}
         }
     }
@@ -235,6 +241,7 @@ impl Wlwm {
             Command::Mute => self.shell_command(ShellCommand::Mute),
             Command::BrightnessUp => self.shell_command(ShellCommand::BrightnessUp),
             Command::BrightnessDown => self.shell_command(ShellCommand::BrightnessDown),
+            Command::PowerButton => self.shell_command(ShellCommand::PowerButton),
             Command::Quit => self.stop(),
             Command::StartMenu => self.shell_command(ShellCommand::StartMenu),
             Command::RunDialog => self.shell_command(ShellCommand::RunDialog),

@@ -1,0 +1,29 @@
+[Desktop Entry]
+Type=Application
+Name=Control Panel
+Name[es]=Panel de control
+Comment=Change the settings of the desktop and the computer
+Comment[es]=Cambia la configuración del escritorio y del equipo
+Icon=preferences-system
+Exec=wlwm-control
+Terminal=false
+StartupWMClass=wlwm-control
+Actions=appearance;display;taskbar;
+Categories=Settings;System;
+Keywords=settings;preferences;display;sound;mouse;keyboard;
+Keywords[es]=configuración;ajustes;preferencias;pantalla;sonido;mouse;teclado;
+
+[Desktop Action appearance]
+Name=Personalize
+Name[es]=Personalizar
+Exec=wlwm-control appearance
+
+[Desktop Action display]
+Name=Display settings
+Name[es]=Configuración de pantalla
+Exec=wlwm-control display
+
+[Desktop Action taskbar]
+Name=Taskbar settings
+Name[es]=Configuración de la barra de tareas
+Exec=wlwm-control taskbar

@@ -1,0 +1,22 @@
+[package]
+name = "wlwm-system"
+description = "Sonido, red, batería y demás servicios del sistema, para la barra y el panel de control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+futures-util.workspace = true
+pulseaudio.workspace = true
+serde.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+zruntime.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

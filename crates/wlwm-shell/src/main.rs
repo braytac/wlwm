@@ -1,11 +1,9 @@
 //! Barra de tareas y menú inicio.
 
 mod app;
-mod audio;
 mod bar;
 mod bus;
 mod catalog;
-mod field;
 mod flyout;
 mod gtk;
 mod i18n;
@@ -33,6 +31,8 @@ use std::path::PathBuf;
 
 use anyhow::bail;
 use tracing_subscriber::EnvFilter;
+use wlwm_system::audio;
+use wlwm_ui::field;
 use wlwm_xdg::locale::Locale;
 
 /// Ayuda en el idioma de la sesión.

@@ -12,12 +12,20 @@ pub enum Action {
     Refresh,
     NewFolder(PathBuf),
     Terminal(PathBuf),
+    /// Un applet del panel de control.
+    Control(&'static str),
 }
 
-/// Menú para lo seleccionado, o para la carpeta si no hay nada bajo el puntero.
-pub fn build(selected: Option<Vec<PathBuf>>, folder: &Path, texts: &Texts) -> (Menu, Vec<Action>) {
+/// Menú para lo seleccionado, o para la carpeta si no hay nada bajo el puntero. `control` dice si
+/// está instalado el panel de control.
+pub fn build(
+    selected: Option<Vec<PathBuf>>,
+    folder: &Path,
+    control: bool,
+    texts: &Texts,
+) -> (Menu, Vec<Action>) {
     let folder = folder.to_owned();
-    let items = match selected {
+    let mut items = match selected {
         Some(paths) => vec![(&texts.open, false, Action::Open(paths))],
         None => vec![
             (&texts.refresh, false, Action::Refresh),
@@ -26,6 +34,10 @@ pub fn build(selected: Option<Vec<PathBuf>>, folder: &Path, texts: &Texts) -> (M
             (&texts.terminal, false, Action::Terminal(folder)),
         ],
     };
+    if control && items.len() > 1 {
+        items.push((&texts.display, true, Action::Control("display")));
+        items.push((&texts.personalize, false, Action::Control("appearance")));
+    }
     let mut rows = Vec::new();
     let mut actions = Vec::new();
     for (label, separated, action) in items {

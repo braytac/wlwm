@@ -10,9 +10,10 @@ como referencia.
 | `crates/wlwm-desktop/assets/file.svg` | ícono de archivo, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/app.svg` | ícono de aplicación, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-shell/assets/*.svg` | símbolos de la barra y los menús; el del botón inicio es propio, no el logotipo de Windows | dibujados para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-control/icons/*.svg` | ícono del panel de control y de sus vistas | dibujados para wlwm | GPL-3.0-or-later |
 | `icons/wlwm-win10/**/*.svg` | íconos que le faltan a `Windows-10-Icons`: archivo sin tipo, Markdown, documento, código, base de datos, certificado, libro, biblioteca y carpeta de recientes | dibujados para wlwm | GPL-3.0-or-later |
-| `crates/wlwm-shell/tests/images/*.png` | capturas de wlwm sin textos ni íconos, para las pruebas | generadas por las pruebas | GPL-3.0-or-later |
+| `crates/wlwm-shell/tests/images/*.png`, `crates/wlwm-control/tests/images/*.png` | capturas de wlwm sin textos ni íconos, para las pruebas | generadas por las pruebas | GPL-3.0-or-later |
 
-Los botones de las ventanas se dibujan por código. Los temas de íconos y GTK y las tipografías se
+Los botones de las ventanas, y el marco y los controles del panel de control, se dibujan por código. Los temas de íconos y GTK y las tipografías se
 toman del sistema: no se incluyen ni se redistribuyen
 ([ADR 0003](docs/adr/0003-temas-externos.md)).

@@ -1,5 +1,6 @@
 //! Estado de la barra y sus paneles, y qué hace cada pedido.
 
+mod energy;
 mod floating;
 mod handlers;
 mod hover;
@@ -38,11 +39,12 @@ use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Monitors, Watcher};
 use wlwm_ipc::{Command, Event, Request as IpcRequest};
 use wlwm_protocols::preview::client::wlwm_preview_manager_v1::WlwmPreviewManagerV1;
-use wlwm_theme::{Alignment, Mode, Skin};
+use wlwm_theme::{Alignment, Look, Mode, Skin};
 use wlwm_ui::{Fonts, Globals};
 use wlwm_xdg::{dirs::Dirs, launch::How, matching};
 
 use self::{
+    energy::{Energy, IdleData},
     handlers::{Input, Previews},
     hover::Hovering,
     panels::{Bar, Content, Popup},
@@ -64,7 +66,7 @@ use crate::{
     system::{Keyboard, System},
     tasks::{self, Click, Task},
     toplevels::Toplevels,
-    view::{Ctx, Msg, User},
+    view::{CONTROL_PANEL, Ctx, Msg, User},
     worker::{self, Request, Response, Start, Worker},
 };
 
@@ -124,6 +126,7 @@ struct App {
     bus: Bus,
     audio: Sender<audio::Command>,
     ipc: Option<wlwm_ipc::Client>,
+    energy: Energy,
     toplevels: Toplevels,
 
     /// Falta elegir qué se ancla la primera vez.
@@ -178,7 +181,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         Ok(loaded) => loaded,
         Err(error) => {
             bad_skin = Some(error);
-            let skin = Skin::builtin(mode(&config));
+            let skin = Skin::builtin(look(&config));
             let start = start::layout(&skin.start_menu).map_err(anyhow::Error::msg)?;
             (skin, start)
         }
@@ -207,13 +210,14 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         // Sin miniaturas queda el título de cada ventana.
         previews: globals.bind(&qh, 1..=1, Previews).ok(),
         toplevels: Toplevels::bind::<App>(&globals, &qh),
+        energy: Energy::new(globals.bind(&qh, 1..=1, IdleData(None)).ok()),
         qh,
         handle: handle.clone(),
         input: Input::default(),
         fonts: Fonts::new(&skin.fonts),
         model: Model {
             skin,
-            texts: Texts::from_env(),
+            texts: Texts::from_env(config.clock),
             catalog: Catalog::default(),
             store,
             images: Images::default(),
@@ -249,6 +253,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     receive(&handle, audio_receiver, App::audio_changed)?;
     app.connect_ipc();
     app.start_clock();
+    app.watch_idle();
+    app.take_buttons();
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
     let _apps_watcher = watch_apps(&handle, &folders);
     let _recent_watcher = recent.and_then(|path| watch_recent(&handle, &path));
@@ -369,15 +375,20 @@ fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watche
     Some(watcher)
 }
 
-fn mode(config: &Config) -> Mode {
-    match config.appearance.mode {
-        ColorMode::Light => Mode::Light,
-        ColorMode::Dark => Mode::Dark,
+/// Lo elegido en la configuración sobre la skin.
+fn look(config: &Config) -> Look {
+    Look {
+        mode: match config.appearance.mode {
+            ColorMode::Light => Mode::Light,
+            ColorMode::Dark => Mode::Dark,
+        },
+        accent: config.appearance.accent.parse().ok(),
+        translucent: config.appearance.transparency,
     }
 }
 
 fn load_skin(config: &Config) -> Result<(Skin, Box<dyn StartMenuLayout>), String> {
-    let mut skin = Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    let mut skin = Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .map_err(|error| error.to_string())?;
     skin.taskbar.alignment = match config.taskbar.alignment {
@@ -430,6 +441,8 @@ impl App {
                 self.model.system.keyboard = Keyboard { layouts, active };
                 return self.redraw_bars();
             }
+            Event::Outputs(_) => return,
+            Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };
@@ -449,6 +462,8 @@ impl App {
             Command::Mute => self.toggle_mute(),
             Command::BrightnessUp => self.step_brightness(true),
             Command::BrightnessDown => self.step_brightness(false),
+            Command::PowerButton => self.power_button(),
+            Command::LidClosed => self.lid_closed(),
             Command::TaskbarItem(index) => {
                 if let Some(task) = self.tasks.get(usize::from(index)).cloned() {
                     self.close_popups();
@@ -527,7 +542,14 @@ impl App {
         if dressed || old.taskbar != self.config.taskbar {
             // Puede haber cambiado el alto o el lugar que reservan.
             self.bars.clear();
+            self.refresh_tasks();
         }
+        if old.clock != self.config.clock {
+            self.model.texts.set_clock(self.config.clock);
+            self.clock = self.model.texts.clock(&ZonedDateTime::now());
+        }
+        self.watch_idle();
+        self.take_buttons();
         self.sync_bars();
         self.redraw_all();
     }
@@ -634,6 +656,11 @@ impl App {
         let tasks = tasks::group(&pins, &mut self.order, &windows, |app_id| {
             matching::find(app_id, &catalog.apps)
         });
+        let tasks = if self.config.taskbar.group {
+            tasks
+        } else {
+            tasks::split(tasks)
+        };
         if tasks != self.tasks {
             self.tasks = tasks;
             self.redraw_bars();
@@ -798,7 +825,7 @@ impl App {
     }
 
     fn task(&self, key: &str) -> Option<Task> {
-        self.tasks.iter().find(|task| task.key == key).cloned()
+        self.tasks.iter().find(|task| task.id == key).cloned()
     }
 
     fn click_task(&mut self, task: &Task, click: Click) {
@@ -879,6 +906,16 @@ impl App {
                 }
                 Some(items)
             }
+            Msg::Nothing if on_bar => {
+                let mut items = vec![Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop)];
+                let settings = Msg::Launch {
+                    app: CONTROL_PANEL.into(),
+                    action: Some("taskbar".into()),
+                };
+                let mut actions = self.action_items(CONTROL_PANEL).into_iter();
+                items.extend(actions.find(|item| item.msg == settings).map(Item::separated));
+                Some(items)
+            }
             Msg::TrayIcon(key) => return self.open_tray_menu(key),
             Msg::OpenFile(path) => {
                 let mut items = vec![Item::new(&*texts.open, msg.clone()).symbol(Symbol::Open)];
@@ -956,6 +993,13 @@ impl App {
         let mut items = vec![Item::new(&*texts.menu.terminal, Msg::Terminal)];
         if let Some(home) = std::env::home_dir() {
             items.push(Item::new(&*texts.menu.files, Msg::OpenFolder(home)));
+        }
+        if let Some(entry) = self.model.catalog.apps.get(CONTROL_PANEL) {
+            let open = Msg::Launch {
+                app: CONTROL_PANEL.into(),
+                action: None,
+            };
+            items.push(Item::new(&*entry.name, open));
         }
         items.push(Item::new(&*texts.menu.search, Msg::Search).separated());
         items.push(Item::new(&*texts.menu.run, Msg::RunDialog));

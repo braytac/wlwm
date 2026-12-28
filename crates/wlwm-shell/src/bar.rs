@@ -109,7 +109,7 @@ pub fn view(width: i32, state: &State, ctx: &mut Ctx) -> Node<Msg> {
         let active = task.active() && !state.start_open;
         let node = task_button(task, active, places.width, ctx);
         match state.dragged {
-            Some((key, shift)) if key == task.key => dragged = Some(((x + shift, 0.0), node)),
+            Some((key, shift)) if key == task.id => dragged = Some(((x + shift, 0.0), node)),
             _ => children.push(((x, 0.0), node)),
         }
     }
@@ -171,7 +171,7 @@ fn task_button(task: &Task, active: bool, width: f32, ctx: &mut Ctx) -> Node<Msg
         }
     }
     let lit = active.then_some(colors.taskbar_button_active);
-    button(children, width, lit, ctx).on(Msg::Task(task.key.clone()))
+    button(children, width, lit, ctx).on(Msg::Task(task.id.clone()))
 }
 
 /// Botón de todo el alto de la barra, con el fondo del tamaño que pide la skin. `lit` es el

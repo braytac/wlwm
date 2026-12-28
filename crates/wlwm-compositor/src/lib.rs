@@ -22,6 +22,7 @@ mod paint;
 mod preview;
 mod protocols;
 mod render;
+mod settings;
 mod shapes;
 mod snap;
 mod state;
@@ -30,4 +31,5 @@ mod window;
 pub mod winit;
 
 pub use layout::WindowInfo;
+pub use settings::Connected;
 pub use state::{Backend, Rendered, Under, Wlwm};

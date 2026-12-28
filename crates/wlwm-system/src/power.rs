@@ -1,7 +1,7 @@
 //! Apagar, reiniciar y suspender, por logind. polkit decide si se puede.
 
 use tracing::warn;
-use zbus::Connection;
+use zbus::{Connection, OwnedFd};
 
 use super::call;
 
@@ -63,4 +63,21 @@ pub async fn run(connection: &Connection, power: Power) {
     if let Err(error) = result {
         warn!(%error, ?power, "logind rechazó el pedido");
     }
+}
+
+/// Le pide a logind que deje de atender `what`, mientras viva lo que devuelve.
+pub async fn hold(connection: &Connection, what: &[&str]) -> Option<OwnedFd> {
+    if what.is_empty() {
+        return None;
+    }
+    let body = (
+        what.join(":"),
+        "wlwm",
+        "El panel de control eligió otra acción",
+        "block",
+    );
+    let result: zbus::Result<OwnedFd> = call(connection, LOGIND, "Inhibit", &body).await;
+    result
+        .inspect_err(|error| warn!(%error, "logind va a seguir atendiendo el botón y la tapa"))
+        .ok()
 }

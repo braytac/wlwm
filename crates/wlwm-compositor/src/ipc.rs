@@ -180,7 +180,28 @@ impl Wlwm {
                 Request::ShowDesktop => self.toggle_show_desktop(),
                 Request::TaskView => self.toggle_task_view(),
                 Request::KeyboardLayout(index) => self.set_keyboard_layout(index),
+                Request::Relay(relay) => self.broadcast(&Event::Relay(relay)),
                 Request::NotOpened(name) => self.broadcast(&Event::NotOpened(name)),
+                Request::Outputs => {
+                    let event = Event::Outputs(self.describe_outputs());
+                    if let Some(client) = self.ipc.clients.get_mut(index)
+                        && client.send(&event).is_err()
+                    {
+                        self.ipc.clients.remove(index);
+                        return false;
+                    }
+                }
+                Request::TryOutputs(outputs) => {
+                    if let Err(error) = self.try_outputs(outputs)
+                        && let Some(client) = self.ipc.clients.get_mut(index)
+                        && client.send(&Event::Error(error)).is_err()
+                    {
+                        self.ipc.clients.remove(index);
+                        return false;
+                    }
+                }
+                Request::EndTrial { keep } => self.end_trial(keep),
+                Request::ScreensOff => self.turn_screens_off(),
                 Request::Quit => self.stop(),
             }
         }

@@ -29,7 +29,7 @@ pub enum Msg {
     Search,
     ShowDesktop,
     TaskView,
-    /// Botón de la barra, por la clave del programa.
+    /// Botón de la barra, por su `id`.
     Task(String),
     Launch {
         app: String,
@@ -92,6 +92,9 @@ pub struct User {
     pub documents: Option<PathBuf>,
     pub pictures: Option<PathBuf>,
 }
+
+/// Archivo `.desktop` del panel de control de wlwm.
+pub const CONTROL_PANEL: &str = "wlwm-control.desktop";
 
 /// Lo que necesita una parte de la interfaz para dibujarse.
 pub struct Ctx<'a> {

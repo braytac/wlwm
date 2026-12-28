@@ -52,16 +52,19 @@ use smithay_client_toolkit::{
 };
 use tracing::{error, info, warn};
 use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Mode, Skin};
+use wlwm_theme::{Look, Mode, Skin};
 use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
-use wlwm_xdg::{dirs::Dirs, launch::How};
+use wlwm_xdg::{
+    dirs::Dirs,
+    launch::{How, is_installed},
+};
 
 use crate::{
     grid::{Direction, Grid},
     i18n::Texts,
     icons::{Icons, Modifiers},
     menu::{self, Action},
-    worker::{self, Request, Response, Wallpaper, Worker},
+    worker::{self, CONTROL, Request, Response, Wallpaper, Worker},
 };
 
 /// Al copiar o descomprimir llegan muchos cambios juntos.
@@ -111,6 +114,8 @@ struct App {
     worker: Worker,
     folder: Option<PathBuf>,
     texts: Texts,
+    /// Está instalado el panel de control.
+    control: bool,
     activation: Option<ActivationState>,
     /// A la espera de su permiso para pasar al frente.
     starting: VecDeque<Action>,
@@ -147,7 +152,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             Config::default()
         })
     });
-    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(mode(&config)));
+    let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(look(&config)));
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -168,6 +173,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         worker: worker::start(dirs, responses),
         folder,
         texts: Texts::from_env(),
+        control: is_installed(CONTROL),
         starting: VecDeque::new(),
         serial: 0,
         menu: None,
@@ -263,15 +269,20 @@ fn watch_folder(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watc
     Some(watcher)
 }
 
-fn mode(config: &Config) -> Mode {
-    match config.appearance.mode {
-        ColorMode::Light => Mode::Light,
-        ColorMode::Dark => Mode::Dark,
+/// Lo elegido en la configuración sobre la skin.
+fn look(config: &Config) -> Look {
+    Look {
+        mode: match config.appearance.mode {
+            ColorMode::Light => Mode::Light,
+            ColorMode::Dark => Mode::Dark,
+        },
+        accent: config.appearance.accent.parse().ok(),
+        translucent: config.appearance.transparency,
     }
 }
 
 fn load_skin(config: &Config) -> Option<Skin> {
-    Skin::load(&config.appearance.skin, mode(config), &wlwm_theme::folders())
+    Skin::load(&config.appearance.skin, look(config), &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()
 }
@@ -514,7 +525,7 @@ impl App {
         let (Some(folder), Some((output, icons))) = (&self.folder, &self.icons_panel) else {
             return;
         };
-        let (menu, actions) = menu::build(selected, folder, &self.texts);
+        let (menu, actions) = menu::build(selected, folder, self.control, &self.texts);
         let (width, height) = menu.size(&self.skin.context_menu, &mut self.fonts);
         let room = icons.content.size();
         let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
@@ -592,6 +603,7 @@ impl App {
         match action {
             Action::Open(paths) => self.ask(Request::Open { paths, how }),
             Action::Terminal(folder) => self.ask(Request::Terminal { folder, how }),
+            Action::Control(applet) => self.ask(Request::Control { applet, how }),
             Action::Refresh | Action::NewFolder(_) => {}
         }
     }

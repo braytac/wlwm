@@ -1,7 +1,8 @@
 # Arquitectura
 
-Estado: las Fases 1 a 5 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
-`wlwm-ui`, `wlwm-xdg`, `wlwm-ipc`, `wlwm-protocols`, `wlwm-desktop` y `wlwm-shell`. El resto es diseño.
+Estado: las Fases 1 a 7 están implementadas: `wlwm-compositor`, `wlwm-config`, `wlwm-theme`,
+`wlwm-ui`, `wlwm-xdg`, `wlwm-ipc`, `wlwm-protocols`, `wlwm-system`, `wlwm-desktop`, `wlwm-shell` y
+`wlwm-control`. El resto es diseño.
 
 ## Procesos
 
@@ -27,6 +28,7 @@ wlwm-config   wlwm-xdg   wlwm-theme   wlwm-ipc      sin Wayland, se prueban solo
                    wlwm-ui                          SCTK, tiny-skia, cosmic-text
         ┌─────────────┼──────────────┐
    wlwm-shell    wlwm-desktop   wlwm-control
+        └──────── wlwm-system ───────┘              servicios por D-Bus, y sonido
 
 wlwm-compositor  →  smithay, wlwm-config, wlwm-theme, wlwm-ipc, wlwm-ui sin SCTK
 wlwm-ctl         →  wlwm-ipc
@@ -40,8 +42,8 @@ wlwm-session     →  wlwm-config, wlwm-ipc
 | Lista de ventanas, activar, minimizar, cerrar | wlr-foreign-toplevel-management |
 | Miniaturas en vivo | `wlwm-preview-v1`, propio ([ADR 0012](adr/0012-miniaturas.md)) |
 | Lugar de la barra y paneles | wlr-layer-shell |
-| Monitores, resolución y escala | wlr-output-management |
-| Escritorios virtuales, skin activa, atajos de la barra, mostrar escritorio, vista previa de acople | IPC |
+| Monitores, resolución y escala | IPC, con prueba de 15 s ([ADR 0020](adr/0020-prueba-de-monitores.md)) |
+| Escritorios virtuales, íconos de la barra, botón de encendido y tapa, atajos de la barra, mostrar escritorio, vista previa de acople | IPC |
 
 IPC: `$XDG_RUNTIME_DIR/wlwm-$WAYLAND_DISPLAY.sock`, permisos 0600, un objeto JSON por línea.
 Hay pedidos con respuesta y una suscripción a eventos. Cada mensaje lleva versión y tamaño
@@ -92,11 +94,14 @@ temporal en el mismo directorio, `fsync` y `rename`. Se vigila el directorio, no
 porque `rename` cambia el inodo. Si el archivo es inválido se conserva la última configuración
 válida y se avisa con archivo, línea y campo.
 
+El panel de control escribe el mismo archivo: solo las claves que cambian, sin perder los comentarios
+([ADR 0019](adr/0019-panel-de-control.md)).
+
 ## Riesgos
 
 | Riesgo | Mitigación |
 |---|---|
-| Memoria de 120 MB PSS: medidos 164 MB al arrancar y 176 MB después de usar los paneles, en la Fase 6, a 1080p sin GPU; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
+| Memoria de 120 MB PSS: medidos 160 MB al arrancar en la Fase 7, y 176 MB después de usar los paneles en la Fase 6, a 1080p sin GPU. El panel de control suma 15 MB mientras está abierto; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
 | DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
@@ -194,3 +199,20 @@ Se acepta si:
 - En reposo no se usa CPU.
 - La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
 - `fmt`, `clippy` y `test` pasan, con pruebas contra un bus de D-Bus de verdad.
+
+## Plan y criterios de la Fase 7
+
+Plan: guardar la configuración desde un programa, controles y marco de XP, ventana principal, catorce
+applets, accesos desde el menú, la barra y el escritorio, y comparación con las capturas.
+
+Se acepta si:
+
+- El panel se ve igual con cualquier skin y recuerda la vista elegida.
+- El selector de apariencia muestra las skins que hay en el disco, sin tocar código.
+- Un cambio de resolución pide confirmación y se deshace solo a los 15 s.
+- Cada opción visible hace algo de verdad, y lo que necesita permisos pasa por polkit.
+- Si falta un servicio, el applet lo dice y no se cuelga.
+- Todo se maneja también con el teclado.
+- Al cerrarlo no queda nada corriendo.
+- La geometría difiere hasta 1 px y los colores planos hasta ΔE 3; se informa lo que no llegue.
+- `fmt`, `clippy` y `test` pasan, con pruebas de imagen y de uso del panel.

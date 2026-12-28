@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::Read,
+    io::{self, Read},
     path::Path,
 };
 
@@ -266,6 +266,20 @@ impl Defaults {
             .filter_map(|path| Ini::parse(&read_text(&path, MAX_BYTES).ok()?).ok())
             .collect();
         Self { lists }
+    }
+
+    /// Elige `app` para `mimes`, en el archivo del usuario.
+    pub fn choose(dirs: &Dirs, mimes: &[&str], app: &str) -> io::Result<()> {
+        let path = dirs.config.join("mimeapps.list");
+        let mut text = match read_text(&path, MAX_BYTES) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error),
+        };
+        for mime in mimes {
+            text = ini::set(&text, "Default Applications", mime, &format!("{app};"));
+        }
+        crate::write_text(&path, &text)
     }
 
     fn ids(list: &Ini, group: &str, mime: &str) -> Vec<String> {

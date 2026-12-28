@@ -3,7 +3,7 @@
 use tracing::warn;
 use zbus::Connection;
 
-use super::{Objects, Read, Update, Updates, call, follow, objects, set_property, short};
+use super::{Objects, Read, call, follow, objects, set_property, short};
 
 const SERVICE: &str = "org.bluez";
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -33,18 +33,10 @@ pub enum Request {
     Disconnect(String),
 }
 
-pub async fn run(connection: Connection, updates: Updates) {
+pub async fn run(connection: Connection, changed: impl Fn(Option<Bluetooth>) -> bool) {
     let read =
         |connection: Connection| async move { Ok(bluetooth(&objects(&connection, SERVICE, "/").await?)) };
-    follow(
-        connection,
-        SERVICE,
-        "/org/bluez",
-        updates,
-        read,
-        Update::Bluetooth,
-    )
-    .await;
+    follow(connection, SERVICE, "/org/bluez", read, changed).await;
 }
 
 fn bluetooth(objects: &Objects) -> Option<Bluetooth> {

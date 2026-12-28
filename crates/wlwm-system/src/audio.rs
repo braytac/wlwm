@@ -84,7 +84,12 @@ pub fn start(changed: impl Fn(Option<Audio>) -> bool + Send + 'static) -> Sender
                         return;
                     }
                 }
-                Err(error) => info!(%error, "sin servidor de sonido"),
+                Err(error) => {
+                    info!(%error, "sin servidor de sonido");
+                    if !changed(None) {
+                        return;
+                    }
+                }
             }
             // Lo pedido mientras no había servidor ya no tiene sentido.
             let waited = match retries.next() {

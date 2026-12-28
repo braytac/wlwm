@@ -1,0 +1,701 @@
+//! Todo lo que lee o escribe archivos y abre programas, en un hilo aparte del que dibuja.
+
+use std::{
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+};
+
+use jiff::{Timestamp, tz};
+use smithay_client_toolkit::reexports::calloop::channel::Sender;
+use tracing::{info, warn};
+use wlwm_config::{Config, Fit};
+use wlwm_theme::{Installed, Look, Skin};
+use wlwm_ui::{Image, image};
+use wlwm_xdg::{
+    apps::Apps,
+    autostart,
+    dirs::Dirs,
+    entry::{Entry, Kind},
+    exec::{Context, Target},
+    icons::Icons,
+    launch::{self, How},
+    locale::Locale,
+    mime::{Defaults, Types},
+    typed::{Typed, interpret},
+};
+
+use crate::{
+    data::{Folder, Layout, Machine, Preview, Program, Programs, Role, Startup, Zone},
+    icons::Wanted,
+};
+
+/// Nombre de este escritorio en los archivos del estándar.
+pub const DESKTOP: &str = "wlwm";
+/// De mayor a menor preferencia: un tema de XP si está instalado, y si no, los que usan las skins.
+const ICON_THEMES: [&str; 7] = [
+    "Windows XP",
+    "Windows-XP",
+    "WinXP",
+    "wlwm-win10",
+    "Windows-10-Icons",
+    "Win11",
+    "Adwaita",
+];
+/// Gestores de software, en orden.
+const STORES: [&str; 9] = [
+    "org.gnome.Software.desktop",
+    "org.kde.discover.desktop",
+    "snap-store_ubuntu-software.desktop",
+    "snap-store_snap-store.desktop",
+    "mintinstall.desktop",
+    "pamac-manager.desktop",
+    "octopi.desktop",
+    "synaptic.desktop",
+    "bauh.desktop",
+];
+/// El que se ve si no se eligió ninguno.
+const OWN_WALLPAPER: &[u8] = include_bytes!("../../wlwm-desktop/assets/wallpaper.svg");
+/// Cuántas veces más grande que su vista previa es una pantalla común.
+const SCREENFUL: u32 = 5;
+const MAX_WALLPAPERS: usize = 300;
+const MAX_FILES: usize = 5000;
+
+pub enum Request {
+    Save {
+        path: PathBuf,
+        old: Box<Config>,
+        new: Box<Config>,
+    },
+    Icon(Wanted),
+    Preview(Preview),
+    Skins(Look),
+    Programs,
+    Wallpapers,
+    Layouts,
+    Machine,
+    Startup,
+    Zones,
+    Folder(PathBuf),
+    Enable(OsString, bool),
+    Choose(Role, String),
+    /// La vista elegida: si es la clásica.
+    Remember(bool),
+    /// Abre un programa por su id.
+    Open(String, How),
+    /// Lo que se escribió en la barra de dirección.
+    Typed(String, How),
+    /// Contesta cuando terminó todo lo anterior.
+    Finish,
+}
+
+pub enum Response {
+    /// Se guardó, o por qué no.
+    Saved(Result<(), String>),
+    Icon(Wanted, Option<Image>),
+    Preview(Preview, Option<Image>),
+    Skins(Vec<(Installed, Skin)>),
+    Programs(Programs),
+    Wallpapers(Vec<PathBuf>),
+    Layouts(Vec<Layout>),
+    Machine(Machine),
+    Startup(Vec<Startup>),
+    Zones(Vec<Zone>),
+    Folder(Folder),
+    /// No se pudo hacer algo, con su motivo.
+    Failed(String),
+    /// No se pudo abrir.
+    NotOpened(String),
+    Finished,
+}
+
+pub struct Worker(mpsc::Sender<Request>);
+
+impl Worker {
+    pub fn ask(&self, request: Request) {
+        if self.0.send(request).is_err() {
+            tracing::error!("el hilo que lee archivos terminó");
+        }
+    }
+}
+
+/// Las imágenes van en otro hilo: decodificar un fondo grande no puede demorar un ícono.
+pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
+    let (requests, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let (previews, wanted) = mpsc::channel::<Preview>();
+        let sender = responses.clone();
+        thread::spawn(move || preview_images(&wanted, &sender));
+        let themes = ICON_THEMES.map(String::from);
+        let mut reader = Reader {
+            icons: Icons::new(&dirs, &themes),
+            locale: Locale::from_env(),
+            apps: None,
+            types: None,
+            startup: Vec::new(),
+            previews,
+            dirs,
+        };
+        while let Ok(request) = receiver.recv() {
+            if let Some(response) = reader.handle(request)
+                && responses.send(response).is_err()
+            {
+                break;
+            }
+        }
+    });
+    Worker(requests)
+}
+
+fn preview_images(wanted: &mpsc::Receiver<Preview>, responses: &Sender<Response>) {
+    while let Ok(mut preview) = wanted.recv() {
+        // Solo interesa la última.
+        while let Ok(newer) = wanted.try_recv() {
+            preview = newer;
+        }
+        let fit = match preview.fit {
+            Fit::Fill => image::Fit::Fill,
+            Fit::Center => image::Fit::Center,
+            Fit::Contain => image::Fit::Contain,
+            Fit::Stretch => image::Fit::Stretch,
+        };
+        let (mut width, mut height) = preview.pixels;
+        if preview.fit == Fit::Center {
+            // Sin agrandar ni achicar se ve bien solo al tamaño de una pantalla.
+            (width, height) = (width * SCREENFUL, height * SCREENFUL);
+        }
+        let loaded = if preview.path.as_os_str().is_empty() {
+            image::decode(OWN_WALLPAPER, width, height, image::Fit::Fill)
+        } else {
+            image::load(&preview.path, width, height, fit)
+        };
+        let image = loaded.inspect_err(|error| warn!(%error, "sin vista previa")).ok();
+        if responses.send(Response::Preview(preview, image)).is_err() {
+            break;
+        }
+    }
+}
+
+struct Reader {
+    dirs: Dirs,
+    locale: Locale,
+    icons: Icons,
+    apps: Option<Apps>,
+    types: Option<Types>,
+    startup: Vec<autostart::Item>,
+    previews: mpsc::Sender<Preview>,
+}
+
+/// Lo que el panel recuerda de una vez a otra.
+fn memory(dirs: &Dirs) -> PathBuf {
+    let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
+    state
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| dirs.home.join(".local/state"))
+        .join("wlwm/control.toml")
+}
+
+/// Si la última vista fue la clásica.
+pub fn remembered(dirs: &Dirs) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Memory {
+        classic: bool,
+    }
+    let text = fs::read_to_string(memory(dirs)).unwrap_or_default();
+    toml::from_str::<Memory>(&text).is_ok_and(|memory| memory.classic)
+}
+
+impl Reader {
+    fn handle(&mut self, request: Request) -> Option<Response> {
+        match request {
+            Request::Save { path, old, new } => {
+                let result = wlwm_config::save(&path, &old, &new);
+                return Some(Response::Saved(result.map_err(|error| error.to_string())));
+            }
+            Request::Icon(wanted) => {
+                let image = self.icon(&wanted);
+                return Some(Response::Icon(wanted, image));
+            }
+            Request::Preview(preview) => {
+                // Solo falla si el programa está cerrando.
+                let _ = self.previews.send(preview);
+            }
+            Request::Skins(look) => {
+                let folders = wlwm_theme::folders();
+                let skins = wlwm_theme::installed(&folders)
+                    .into_iter()
+                    .filter_map(|installed| {
+                        let skin = Skin::load(&installed.id, look, &folders)
+                            .inspect_err(|error| warn!(%error, id = installed.id, "skin inválida"))
+                            .ok()?;
+                        Some((installed, skin))
+                    });
+                return Some(Response::Skins(skins.collect()));
+            }
+            Request::Finish => return Some(Response::Finished),
+            Request::Programs => return Some(Response::Programs(self.programs())),
+            Request::Wallpapers => return Some(Response::Wallpapers(self.wallpapers())),
+            Request::Layouts => return Some(Response::Layouts(layouts())),
+            Request::Machine => return Some(Response::Machine(machine())),
+            Request::Startup => return Some(Response::Startup(self.read_startup())),
+            Request::Zones => return Some(Response::Zones(zones())),
+            Request::Folder(path) => return Some(Response::Folder(folder(path))),
+            Request::Enable(id, enabled) => {
+                let item = self.startup.iter().find(|item| item.id == id)?;
+                if let Err(error) = autostart::enable(&self.dirs, item, enabled) {
+                    return Some(Response::Failed(error.to_string()));
+                }
+                return Some(Response::Startup(self.read_startup()));
+            }
+            Request::Choose(role, id) => {
+                if let Err(error) = Defaults::choose(&self.dirs, role.mimes(), &id) {
+                    return Some(Response::Failed(error.to_string()));
+                }
+                return Some(Response::Programs(self.programs()));
+            }
+            Request::Remember(classic) => {
+                let path = memory(&self.dirs);
+                let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
+                let written = folder.and_then(|()| fs::write(&path, format!("classic = {classic}\n")));
+                if let Err(error) = written {
+                    warn!(path = %path.display(), %error, "no se va a recordar la vista");
+                }
+            }
+            Request::Open(id, how) => {
+                let apps = self.apps();
+                let entry = apps.get(&id)?;
+                info!(id, "abriendo");
+                if let Err(error) = launch::open(entry, &[], &how) {
+                    warn!(id, %error, "no se pudo abrir");
+                    return Some(Response::NotOpened(entry.name.clone()));
+                }
+            }
+            Request::Typed(text, how) => {
+                if let Err(error) = self.run(&text, &how) {
+                    warn!(text, %error, "no se pudo abrir");
+                    return Some(Response::NotOpened(text));
+                }
+            }
+        }
+        None
+    }
+
+    fn apps(&mut self) -> &Apps {
+        let (dirs, locale) = (&self.dirs, &self.locale);
+        self.apps.get_or_insert_with(|| Apps::scan(dirs, locale))
+    }
+
+    fn run(&mut self, text: &str, how: &How) -> Result<(), launch::Error> {
+        let target = match interpret(text, &self.dirs.home) {
+            Some(Typed::Target(target)) => target,
+            Some(Typed::Command(command)) => return launch::spawn(&command, None, how.token.as_deref()),
+            None => return Err(launch::Error::NoApp(text.to_owned())),
+        };
+        self.apps();
+        let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
+        let mime = match &target {
+            Target::File(path) => types.of(path),
+            Target::Uri(uri) => {
+                let scheme = uri.split(':').next().unwrap_or_default().to_lowercase();
+                format!("x-scheme-handler/{scheme}")
+            }
+        };
+        let apps = self.apps.as_ref();
+        let app = apps.and_then(|apps| {
+            let id = Defaults::load(&self.dirs, DESKTOP).app_for(&mime, types, apps)?;
+            apps.get(&id)
+        });
+        match app {
+            Some(app) => launch::open(app, &[target], how),
+            None => Err(launch::Error::NoApp(mime)),
+        }
+    }
+
+    fn icon(&mut self, wanted: &Wanted) -> Option<Image> {
+        let scale = wanted.pixels.div_ceil(wanted.size.max(1)).max(1);
+        let load = |path: &Path| {
+            image::load(path, wanted.pixels, wanted.pixels, image::Fit::Contain)
+                .inspect_err(|error| warn!(path = %path.display(), %error, "no se pudo leer un ícono"))
+                .ok()
+        };
+        wanted
+            .names
+            .iter()
+            .find_map(|name| load(&self.icons.find(name, wanted.size, scale)?))
+            .or_else(|| {
+                let own = wanted.own?.as_bytes();
+                image::decode(own, wanted.pixels, wanted.pixels, image::Fit::Contain).ok()
+            })
+    }
+
+    fn programs(&mut self) -> Programs {
+        self.apps = None;
+        self.apps();
+        let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
+        let Some(apps) = &self.apps else {
+            return Programs::default();
+        };
+        let mut list: Vec<Program> = apps.iter().filter_map(|(id, entry)| program(id, entry)).collect();
+        list.sort_by_key(|program| program.name.to_lowercase());
+        let defaults = Defaults::load(&self.dirs, DESKTOP);
+        let chosen = Role::ALL.into_iter().filter_map(|role| {
+            let id = defaults.app_for(role.mimes().first()?, types, apps)?;
+            Some((role, id))
+        });
+        Programs {
+            chosen: chosen.collect(),
+            store: STORES
+                .iter()
+                .find(|id| apps.get(id).is_some())
+                .map(ToString::to_string),
+            list,
+        }
+    }
+
+    fn wallpapers(&self) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let shared = self.dirs.data.iter().map(|data| data.join("backgrounds"));
+        let own = self.dirs.user("PICTURES", "Pictures");
+        for folder in shared.chain(own) {
+            pictures(&folder, 2, &mut found);
+        }
+        found.sort_by_key(|path| path.file_name().map(|name| name.to_ascii_lowercase()));
+        found.dedup();
+        found
+    }
+
+    fn read_startup(&mut self) -> Vec<Startup> {
+        self.startup = autostart::list(&self.dirs, &self.locale, DESKTOP);
+        let items = self.startup.iter().map(|item| Startup {
+            id: item.id.clone(),
+            name: item.entry.name.clone(),
+            comment: item.entry.comment.clone().unwrap_or_default(),
+            icon: item.entry.icon.clone().unwrap_or_default(),
+            enabled: item.enabled,
+        });
+        items.collect()
+    }
+}
+
+/// `None` si no es una aplicación.
+fn program(id: &str, entry: &Entry) -> Option<Program> {
+    let Kind::Application { exec, .. } = &entry.kind else {
+        return None;
+    };
+    let category = |name: &str| entry.categories.iter().any(|category| category == name);
+    let opens = |mime: &str| entry.mime_types.iter().any(|other| other == mime);
+    let shown = entry.shown_in(&[DESKTOP]);
+    let is_terminal = category("TerminalEmulator") && shown;
+    let roles = Role::ALL.into_iter().filter(|role| match role {
+        Role::Terminal => is_terminal,
+        // Muchos programas dicen que abren carpetas o páginas sin ser para eso.
+        Role::Files => opens("inode/directory") && category("FileManager"),
+        Role::Browser => opens("x-scheme-handler/https") && category("WebBrowser"),
+        role => role.mimes().first().is_some_and(|mime| opens(mime)),
+    });
+    let mut terminal = Vec::new();
+    if is_terminal {
+        let commands = exec.commands(Context::default());
+        let words = commands.into_iter().next().unwrap_or_default();
+        terminal.extend(words.into_iter().map(|word| word.to_string_lossy().into_owned()));
+    }
+    // Cada una recibe de una forma el comando que tiene que correr.
+    match exec.program().unwrap_or_default() {
+        "foot" | "footclient" => {}
+        "gnome-terminal" | "kgx" | "ptyxis" => terminal.push("--".into()),
+        "xfce4-terminal" => terminal.push("-x".into()),
+        _ if is_terminal => terminal.push("-e".into()),
+        _ => {}
+    }
+    Some(Program {
+        id: id.to_owned(),
+        name: entry.name.clone(),
+        comment: entry
+            .comment
+            .clone()
+            .or_else(|| entry.generic_name.clone())
+            .unwrap_or_default(),
+        icon: entry.icon.clone().unwrap_or_default(),
+        shown,
+        roles: roles.collect(),
+        terminal,
+    })
+}
+
+pub fn is_picture(name: &str) -> bool {
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase());
+    extension.is_some_and(|extension| ["jpg", "jpeg", "png", "webp", "svg"].contains(&extension.as_str()))
+}
+
+/// Junta las imágenes de una carpeta y de `depth` niveles más.
+fn pictures(folder: &Path, depth: u8, found: &mut Vec<PathBuf>) {
+    let mut inside: Vec<PathBuf> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    inside.sort();
+    for path in inside {
+        if found.len() >= MAX_WALLPAPERS {
+            return;
+        }
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if path.is_file() && is_picture(&name) {
+            found.push(path);
+        } else if depth > 0 && path.is_dir() && !name.starts_with('.') {
+            pictures(&path, depth - 1, found);
+        }
+    }
+}
+
+/// Lo que hay en `path`, o en la carpeta más cercana que la contenga si no existe.
+fn folder(mut path: PathBuf) -> Folder {
+    while !path.is_dir() && path.pop() {}
+    let mut folder = Folder::default();
+    for entry in fs::read_dir(&path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(MAX_FILES)
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        if entry.path().is_dir() {
+            folder.folders.push(name);
+        } else if is_picture(&name) {
+            folder.files.push(name);
+        }
+    }
+    folder.folders.sort_by_key(|name| name.to_lowercase());
+    folder.files.sort_by_key(|name| name.to_lowercase());
+    folder.path = path;
+    folder
+}
+
+/// Distribuciones que conoce xkb, de su lista en texto.
+fn layouts() -> Vec<Layout> {
+    let root = std::env::var_os("XKB_CONFIG_ROOT").map(PathBuf::from);
+    let roots = root.into_iter().chain([
+        PathBuf::from("/usr/share/X11/xkb"),
+        PathBuf::from("/usr/share/xkeyboard-config-2"),
+    ]);
+    let text = roots
+        .map(|root| root.join("rules/evdev.lst"))
+        .find_map(|path| fs::read_to_string(path).ok());
+    parse_layouts(&text.unwrap_or_default())
+}
+
+fn parse_layouts(text: &str) -> Vec<Layout> {
+    let mut section = "";
+    let mut found = Vec::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix('!') {
+            section = name.trim();
+            continue;
+        }
+        let Some((id, rest)) = line.trim().split_once(char::is_whitespace) else {
+            continue;
+        };
+        let rest = rest.trim();
+        match section {
+            "layout" => found.push(Layout {
+                layout: id.into(),
+                variant: String::new(),
+                name: rest.into(),
+            }),
+            // `dvorak   es: Spanish (Dvorak)`.
+            "variant" => {
+                if let Some((layout, name)) = rest.split_once(':') {
+                    found.push(Layout {
+                        layout: layout.trim().into(),
+                        variant: id.into(),
+                        name: name.trim().into(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    found.retain(|layout| layout.layout != "custom");
+    found.sort_by_key(|layout| layout.name.to_lowercase());
+    found
+}
+
+/// Zonas horarias, de oeste a este como en Windows.
+fn zones() -> Vec<Zone> {
+    let now = Timestamp::now();
+    let mut found: Vec<(i32, Zone)> = tz::db()
+        .available()
+        .filter_map(|id| {
+            let id = id.as_str();
+            // Las de la base sin región son nombres viejos de otras.
+            let (region, _) = id.split_once('/').or_else(|| (id == "UTC").then_some((id, "")))?;
+            if [
+                "Etc", "posix", "right", "SystemV", "US", "Canada", "Brazil", "Chile", "Mexico",
+            ]
+            .contains(&region)
+            {
+                return None;
+            }
+            let zone = tz::TimeZone::get(id).ok()?;
+            let seconds = zone.to_offset(now).seconds();
+            let minutes = seconds.abs() / 60;
+            let sign = if seconds < 0 { '-' } else { '+' };
+            let name = format!(
+                "(GMT{sign}{:02}:{:02}) {}",
+                minutes / 60,
+                minutes % 60,
+                id.replace('_', " ")
+            );
+            let id = id.to_owned();
+            Some((seconds, Zone { id, name, zone }))
+        })
+        .collect();
+    found.sort_by(|(a, one), (b, other)| a.cmp(b).then_with(|| one.id.cmp(&other.id)));
+    found.into_iter().map(|(_, zone)| zone).collect()
+}
+
+fn read(path: &str) -> String {
+    fs::read_to_string(path).map_or_else(|_| String::new(), |text| text.trim().to_owned())
+}
+
+fn machine() -> Machine {
+    let release = [Path::new("/etc/os-release"), Path::new("/usr/lib/os-release")]
+        .into_iter()
+        .find_map(|path| fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    let value = |key: &str| {
+        let line = release
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='));
+        line.map(|value| value.trim().trim_matches(['"', '\'']).to_owned())
+            .unwrap_or_default()
+    };
+    let processors = read("/proc/cpuinfo");
+    let field = |text: &str, name: &str| {
+        let line = text.lines().find(|line| line.starts_with(name))?;
+        Some(line.split_once(':')?.1.trim().to_owned())
+    };
+    let memory = field(&read("/proc/meminfo"), "MemTotal")
+        .and_then(|value| value.split_whitespace().next()?.parse().ok());
+    Machine {
+        system: value("NAME"),
+        version: Some(value("VERSION"))
+            .filter(|version| !version.is_empty())
+            .unwrap_or_else(|| value("VERSION_ID")),
+        kernel: format!(
+            "{} {}",
+            read("/proc/sys/kernel/ostype"),
+            read("/proc/sys/kernel/osrelease")
+        ),
+        host: read("/proc/sys/kernel/hostname"),
+        processor: ["model name", "Model", "Hardware", "cpu model"]
+            .iter()
+            .find_map(|name| field(&processors, name))
+            .unwrap_or_default(),
+        cores: thread::available_parallelism().map_or(0, usize::from),
+        memory: memory.unwrap_or_default(),
+        graphics: graphics().unwrap_or_default(),
+    }
+}
+
+/// Placas de video, por su número en la lista de dispositivos PCI.
+fn graphics() -> io::Result<Vec<String>> {
+    let mut cards: Vec<(String, String)> = Vec::new();
+    let mut entries: Vec<PathBuf> = fs::read_dir("/sys/bus/pci/devices")?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    for device in entries {
+        let value = |name: &str| {
+            let text = fs::read_to_string(device.join(name)).unwrap_or_default();
+            text.trim().trim_start_matches("0x").to_owned()
+        };
+        // 0x03: pantallas.
+        if value("class").starts_with("03") {
+            cards.push((value("vendor"), value("device")));
+        }
+    }
+    let names = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"]
+        .iter()
+        .find_map(|path| fs::read(path).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+    Ok(cards
+        .iter()
+        .map(|(vendor, device)| {
+            pci_name(&names, vendor, device).unwrap_or_else(|| format!("PCI {vendor}:{device}"))
+        })
+        .collect())
+}
+
+fn pci_name(names: &str, vendor: &str, device: &str) -> Option<String> {
+    let mut lines = names.lines();
+    let maker = lines.find_map(|line| line.strip_prefix(vendor)?.strip_prefix("  "))?;
+    let model = lines
+        .take_while(|line| line.starts_with(['\t', '#']))
+        .find_map(|line| line.strip_prefix('\t')?.strip_prefix(device)?.strip_prefix("  "))?;
+    Some(format!("{maker} {model}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_layouts_come_from_the_xkb_list() {
+        let text = "! model\n  pc105  Generic\n\n! layout\n  us  English (US)\n  es  Spanish\n\n\
+                    ! variant\n  dvorak  es: Spanish (Dvorak)\n  roto\n\n! option\n  grp  Switching\n";
+        let found = parse_layouts(text);
+        let names: Vec<_> = found
+            .iter()
+            .map(|layout| {
+                (
+                    layout.layout.as_str(),
+                    layout.variant.as_str(),
+                    layout.name.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("us", "", "English (US)"),
+                ("es", "", "Spanish"),
+                ("es", "dvorak", "Spanish (Dvorak)")
+            ]
+        );
+    }
+
+    #[test]
+    fn cards_are_named_from_the_pci_list() {
+        let names = "# lista\n1000  Uno\n\t0001  Nada\n10de  NVIDIA\n# nota\n\t0abc  GeForce\n\t\t1 2  Sub\n8086  Intel\n\t0abd  Otra\n";
+        assert_eq!(pci_name(names, "10de", "0abc").as_deref(), Some("NVIDIA GeForce"));
+        assert_eq!(pci_name(names, "10de", "0abd"), None);
+        assert_eq!(pci_name(names, "ffff", "0001"), None);
+    }
+
+    #[test]
+    fn programs_get_the_roles_they_declare() {
+        let parse = |rest: &str| {
+            let text = format!("[Desktop Entry]\nType=Application\nName=X\n{rest}");
+            let entry = Entry::parse(Path::new("/x.desktop"), &text, &Locale::new("es")).unwrap();
+            program("x.desktop", &entry).unwrap()
+        };
+        let editor = parse("Exec=code %F\nMimeType=text/plain;inode/directory;\n");
+        assert_eq!(editor.roles, [Role::Text]);
+        let terminal = parse("Exec=/usr/bin/xfce4-terminal\nCategories=System;TerminalEmulator;\n");
+        assert_eq!(terminal.roles, [Role::Terminal]);
+        assert_eq!(terminal.terminal, ["/usr/bin/xfce4-terminal", "-x"]);
+        let hidden = parse("Exec=foot\nCategories=TerminalEmulator;\nNoDisplay=true\n");
+        assert!(hidden.roles.is_empty());
+    }
+}

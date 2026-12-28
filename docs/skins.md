@@ -133,6 +133,12 @@ panel, o `grouped`, todos juntos con un panel de ajustes rápidos.
 | `[notification]` | aviso: `width`, `right` y `bottom` hasta los bordes, `side`, `header` (centro del nombre), `content` (título), `line`, `text_size`, `button_height`, `button_margin`, `button_gap`, `padding` |
 | `[on_screen_display]` | aviso de volumen y brillo: `width`, `height`, `margin`. `vertical` lo pone arriba a la izquierda; si no, abajo y centrado |
 
+### Transparencia
+
+`[opacity]` lleva la opacidad de `taskbar` y de `panel`, de 0 a 1. Solo se usa si está activada la
+transparencia en `[appearance]`; si no, todo es sólido. El color de énfasis elegido por la persona
+reemplaza a `accent`, y `accent_text` pasa a blanco o negro, el que se lea mejor.
+
 ## Colores
 
 Van en `[colors.light]` y `[colors.dark]`, como `#rrggbb` o `#rrggbbaa`. Un color puede usar el
@@ -205,6 +211,11 @@ sesión; `gtk = true` en `[appearance]` lo fuerza.
 
 Para recuperar lo anterior, poné `gtk = false` y guardá: vuelve cada valor y se borra el respaldo. Conviene
 hacerlo antes de desinstalar wlwm.
+
+## Elegir una skin
+
+El applet «Apariencia del escritorio» del panel de control muestra todas las que se puedan leer, con
+una vista previa hecha con sus colores. Alcanza con poner la carpeta en su lugar.
 
 ## Skins incluidas
 

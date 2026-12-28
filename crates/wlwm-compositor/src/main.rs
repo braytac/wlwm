@@ -6,7 +6,7 @@ use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use wlwm_compositor::{Wlwm, drm};
 use wlwm_config::{ColorMode, Config, Watcher};
-use wlwm_theme::{Mode, Skin};
+use wlwm_theme::{Look, Mode, Skin};
 use wlwm_xdg::locale::Locale;
 
 /// Ayuda en el idioma de la sesión.
@@ -119,11 +119,15 @@ fn load(path: Option<&Path>) -> Config {
 
 /// Skin elegida. Si no se puede usar, se avisa y sigue la que estaba: al arrancar, la incluida.
 fn load_skin(config: &Config) -> Option<Skin> {
-    let mode = match config.appearance.mode {
-        ColorMode::Light => Mode::Light,
-        ColorMode::Dark => Mode::Dark,
+    let look = Look {
+        mode: match config.appearance.mode {
+            ColorMode::Light => Mode::Light,
+            ColorMode::Dark => Mode::Dark,
+        },
+        accent: config.appearance.accent.parse().ok(),
+        translucent: config.appearance.transparency,
     };
-    Skin::load(&config.appearance.skin, mode, &wlwm_theme::folders())
+    Skin::load(&config.appearance.skin, look, &wlwm_theme::folders())
         .inspect_err(|error| error!(%error, "no se pudo usar la skin; sigue la anterior"))
         .ok()
 }

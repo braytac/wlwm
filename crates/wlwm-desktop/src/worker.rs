@@ -33,6 +33,9 @@ const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
 const FILE: &[u8] = include_bytes!("../assets/file.svg");
 const APP: &[u8] = include_bytes!("../assets/app.svg");
 
+/// Panel de control de wlwm.
+pub const CONTROL: &str = "wlwm-control";
+
 pub enum Request {
     /// Vuelve a leer la carpeta Escritorio.
     Scan {
@@ -52,6 +55,11 @@ pub enum Request {
     /// Abre la terminal en una carpeta.
     Terminal {
         folder: PathBuf,
+        how: How,
+    },
+    /// Abre un applet del panel de control.
+    Control {
+        applet: &'static str,
         how: How,
     },
     /// Crea una carpeta que se llama así, o con un número si ya existe.
@@ -179,6 +187,14 @@ impl Reader {
                 if let Err(error) = launch::spawn(&command, Some(&folder), how.token.as_deref()) {
                     warn!(%error, "no se pudo abrir la terminal");
                     not_opened(&how.terminal.join(" "));
+                }
+                None
+            }
+            Request::Control { applet, how } => {
+                let command = [CONTROL, applet].map(OsString::from);
+                if let Err(error) = launch::spawn(&command, None, how.token.as_deref()) {
+                    warn!(%error, "no se pudo abrir el panel de control");
+                    not_opened(CONTROL);
                 }
                 None
             }

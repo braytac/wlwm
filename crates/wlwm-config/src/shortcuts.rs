@@ -116,6 +116,8 @@ pub enum Action {
     Mute,
     BrightnessUp,
     BrightnessDown,
+    /// Lo que diga `power.button`.
+    PowerButton,
     /// Termina wlwm.
     Quit,
 }
@@ -204,6 +206,7 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
         (alone("xf86audiomute"), Action::Mute),
         (alone("xf86monbrightnessup"), Action::BrightnessUp),
         (alone("xf86monbrightnessdown"), Action::BrightnessDown),
+        (alone("xf86poweroff"), Action::PowerButton),
         (shortcut("backspace", true, true, false, false), Action::Quit),
     ]
     .into_iter()

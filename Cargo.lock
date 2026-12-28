@@ -2324,6 +2324,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
@@ -3249,6 +3250,29 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "toml",
+ "toml_edit",
+]
+
+[[package]]
+name = "wlwm-control"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "image",
+ "jiff",
+ "serde",
+ "smithay-client-toolkit",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "wlwm-config",
+ "wlwm-ipc",
+ "wlwm-system",
+ "wlwm-theme",
+ "wlwm-ui",
+ "wlwm-xdg",
+ "zbus",
+ "zruntime",
 ]
 
 [[package]]
@@ -3297,7 +3321,6 @@ dependencies = [
  "futures-util",
  "image",
  "jiff",
- "pulseaudio",
  "serde",
  "smithay-client-toolkit",
  "tempfile",
@@ -3308,9 +3331,23 @@ dependencies = [
  "wlwm-config",
  "wlwm-ipc",
  "wlwm-protocols",
+ "wlwm-system",
  "wlwm-theme",
  "wlwm-ui",
  "wlwm-xdg",
+ "zbus",
+ "zruntime",
+]
+
+[[package]]
+name = "wlwm-system"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "pulseaudio",
+ "serde",
+ "tempfile",
+ "tracing",
  "zbus",
  "zruntime",
 ]

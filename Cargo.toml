@@ -28,12 +28,14 @@ tempfile = "=3.23.0"
 thiserror = "=2.0.24"
 tiny-skia = "=0.12.0"
 toml = "=1.2.3"
+toml_edit = "=0.25.22"
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 unicode-normalization = "=0.1.26"
 wlwm-config = { path = "crates/wlwm-config" }
 wlwm-ipc = { path = "crates/wlwm-ipc" }
 wlwm-protocols = { path = "crates/wlwm-protocols" }
+wlwm-system = { path = "crates/wlwm-system" }
 wlwm-theme = { path = "crates/wlwm-theme" }
 wlwm-ui = { path = "crates/wlwm-ui", default-features = false }
 wlwm-xdg = { path = "crates/wlwm-xdg" }

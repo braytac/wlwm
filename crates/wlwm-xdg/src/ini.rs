@@ -47,6 +47,38 @@ impl Ini {
     }
 }
 
+/// `text` con `key` de `group` cambiada a `value`, sin tocar el resto. Agrega lo que falte.
+pub fn set(text: &str, group: &str, key: &str, value: &str) -> String {
+    let header = format!("[{group}]");
+    let new = format!("{key}={value}");
+    let mut lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines.iter().position(|line| line.trim_end() == header) else {
+        if lines.last().is_some_and(|line| !line.is_empty()) {
+            lines.push("");
+        }
+        lines.extend([header.as_str(), &new]);
+        return lines.join("\n") + "\n";
+    };
+    let rest = &lines[start + 1..];
+    let size = rest
+        .iter()
+        .position(|line| line.starts_with('['))
+        .unwrap_or(rest.len());
+    let is_key = |line: &&str| {
+        line.split_once('=')
+            .is_some_and(|(name, _)| name.trim_end() == key)
+    };
+    match rest[..size].iter().position(is_key) {
+        Some(at) => lines[start + 1 + at] = &new,
+        None => {
+            // Después de la última clave, antes de los renglones vacíos que separan grupos.
+            let used = rest[..size].iter().rposition(|line| !line.trim().is_empty());
+            lines.insert(start + 1 + used.map_or(0, |at| at + 1), &new);
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
 /// Resuelve `\s`, `\n`, `\t`, `\r` y `\\`. Otra secuencia queda como está.
 pub fn unescape(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
@@ -98,6 +130,18 @@ pub fn list(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_key_changes_and_the_rest_stays() {
+        let text = "# mío\n[A]\nx=1\ny = 2\n\n[B]\nx=3\n";
+        assert_eq!(set(text, "A", "y", "9"), "# mío\n[A]\nx=1\ny=9\n\n[B]\nx=3\n");
+        assert_eq!(
+            set(text, "A", "z", "0"),
+            "# mío\n[A]\nx=1\ny = 2\nz=0\n\n[B]\nx=3\n"
+        );
+        assert_eq!(set("[A]\n", "C", "k", "v"), "[A]\n\n[C]\nk=v\n");
+        assert_eq!(set("", "C", "k", "v"), "[C]\nk=v\n");
+    }
 
     #[test]
     fn groups_and_keys() {

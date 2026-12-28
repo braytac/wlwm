@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Propio: tablilla con una marca y un lápiz. -->
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f9be0"/><stop offset="1" stop-color="#124a94"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f5"/></linearGradient>
+  </defs>
+  <path d="M5 7l25-4v36L5 45z" fill="url(#a)" stroke="#0d3a78" stroke-linejoin="round"/>
+  <path d="M9 13l17-2.8v25.6L9 39z" fill="url(#b)"/>
+  <path d="M12 25l4.5 6.5L23 17" fill="none" stroke="#8c1d18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 31l2-5 16-7 2.5 4.6L29 31z" fill="#7db8ec" stroke="#2f6ea8" stroke-linejoin="round"/>
+  <path d="M42 19l2.5 4.6 1.8-1c1-.6.8-1.7.3-2.7s-1.500-1.900-2.600-1.700z" fill="#d6402c"/>
+  <path d="M24 31l2-5 3 5z" fill="#f2d9a8"/>
+</svg>
