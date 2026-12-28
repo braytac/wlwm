@@ -9,6 +9,7 @@ Sends a command to the wlwm at $WAYLAND_DISPLAY.
   task-view       opens or closes the task view
   keyboard N      switches to keyboard layout N, from 1
   outputs         prints the connected monitors, as JSON
+  render          prints what draws the screen, as JSON
   events          prints what happens, one JSON object per line, until Ctrl+C
   quit            ends wlwm now, without asking about open windows
   activate APP [URI…]

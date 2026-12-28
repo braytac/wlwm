@@ -50,6 +50,8 @@ pub enum Request {
     TryOutputs(Vec<OutputSettings>),
     /// Quedarse con lo que se probó, o deshacerlo ya.
     EndTrial { keep: bool },
+    /// Quién dibuja la pantalla. Se contesta con [`Event::Render`].
+    Render,
     /// Apagar las pantallas hasta que se use el teclado o el mouse.
     ScreensOff,
     /// Un recado para la barra o de ella: les llega a todos los que escuchan.
@@ -85,6 +87,7 @@ pub enum Event {
     /// Se pidió bloquear y ya estaba el protector: al salir, que pida la contraseña.
     LockAgain,
     Outputs(Vec<Output>),
+    Render(Render),
     Relay(Relay),
     /// No se pudo abrir algo.
     NotOpened(String),
@@ -148,6 +151,17 @@ pub struct Output {
     pub modes: Vec<String>,
     /// En píxeles lógicos.
     pub size: (i32, i32),
+}
+
+/// Quién dibuja la pantalla en esta sesión.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Render {
+    /// El modo con el que arrancó, como en la configuración: `auto`, `cpu` o `gpu`.
+    pub mode: String,
+    /// Dibuja el procesador, lo haya pedido el modo o no.
+    pub software: bool,
+    /// Como se presenta OpenGL, por ejemplo `llvmpipe (LLVM 20.1.2, 256 bits)`.
+    pub driver: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

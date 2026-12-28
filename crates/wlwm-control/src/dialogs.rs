@@ -148,6 +148,8 @@ pub struct Message {
     pub text: String,
     /// Nombre estándar de su ícono.
     pub icon: &'static str,
+    /// Sigue abierto aunque se cierre la ventana que lo abrió.
+    pub stays: bool,
 }
 
 impl Message {
@@ -156,6 +158,17 @@ impl Message {
             title: cx.t("dialog.error").to_owned(),
             text,
             icon: "dialog-warning",
+            stays: false,
+        })
+    }
+
+    /// Algo que conviene leer aunque se haya aceptado y cerrado el applet.
+    pub fn notice(title: &str, text: &str) -> Box<Self> {
+        Box::new(Self {
+            title: title.to_owned(),
+            text: text.to_owned(),
+            icon: "dialog-information",
+            stays: true,
         })
     }
 }
@@ -181,6 +194,10 @@ impl View for Message {
         if id.0 == "cancel" {
             cx.act(Action::Close);
         }
+    }
+
+    fn outlives_parent(&self) -> bool {
+        self.stays
     }
 }
 

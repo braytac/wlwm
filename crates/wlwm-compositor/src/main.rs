@@ -8,7 +8,7 @@ use smithay::reexports::calloop::{EventLoop, channel};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use wlwm_compositor::{Wlwm, drm};
-use wlwm_config::{Config, Watcher};
+use wlwm_config::{Config, Render, Watcher};
 use wlwm_theme::{Look, Skin};
 use wlwm_xdg::locale::Locale;
 
@@ -26,6 +26,7 @@ struct Options {
     config: Option<PathBuf>,
     socket: Option<String>,
     print_socket: bool,
+    render: Option<Render>,
     command: Vec<String>,
 }
 
@@ -40,6 +41,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Options> {
             },
             "--socket" => match args.next() {
                 Some(name) => options.socket = Some(name),
+                None => bail!("{arg}\n\n{}", help()),
+            },
+            "--render" => match args.next().and_then(|name| name.parse().ok()) {
+                Some(render) => options.render = Some(render),
                 None => bail!("{arg}\n\n{}", help()),
             },
             "--print-socket" => options.print_socket = true,
@@ -74,10 +79,13 @@ fn run(options: Options) -> anyhow::Result<()> {
     let path = options.config.or_else(wlwm_config::default_path);
     let config = load(path.as_deref());
     let skin = load_skin(&config);
+    let render = options.render.unwrap_or(config.render);
     let mut state = Wlwm::new(&event_loop, config)?;
     if let Some(skin) = skin {
         state.set_skin(skin);
     }
+    // SAFETY: todavía no se abrió ningún otro hilo.
+    unsafe { state.choose_render(render) };
     init_backend(&event_loop, &mut state)?;
     let _watcher = path.and_then(|path| watch(&event_loop, path));
     let socket = state.listen(options.socket.as_deref())?;
@@ -156,6 +164,9 @@ fn watch(event_loop: &EventLoop<'static, Wlwm>, path: PathBuf) -> Option<Watcher
                         }
                         if config != *state.config() {
                             info!("se aplicó la configuración nueva");
+                            if config.render != state.config().render {
+                                info!("el modo de dibujo cambia al volver a iniciar sesión");
+                            }
                             state.apply_config(config);
                         }
                     }
@@ -179,8 +190,9 @@ mod tests {
 
     #[test]
     fn options_and_command() {
-        let options = parse_all(&["--socket", "wlwm-0", "--", "foot", "--help"]).unwrap();
+        let options = parse_all(&["--socket", "wlwm-0", "--render", "cpu", "--", "foot", "--help"]).unwrap();
         assert_eq!(options.socket.as_deref(), Some("wlwm-0"));
+        assert_eq!(options.render, Some(Render::Cpu));
         assert_eq!(options.command, ["foot", "--help"]);
         assert!(!options.help);
     }
@@ -189,6 +201,8 @@ mod tests {
     fn bad_options_are_rejected() {
         assert!(parse_all(&["--socket"]).is_err());
         assert!(parse_all(&["--config"]).is_err());
+        assert!(parse_all(&["--render"]).is_err());
+        assert!(parse_all(&["--render", "placa"]).is_err());
         assert!(parse_all(&["foot"]).is_err());
     }
 }

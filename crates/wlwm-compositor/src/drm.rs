@@ -96,7 +96,7 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
     let udev = UdevBackend::new(&seat).context("no se pudieron listar las GPU")?;
     let (drm, drm_events) = open_gpu(&mut session, &seat)?;
     let device_id = drm.device_id();
-    let mut hardware = Hardware::new(drm, session.clone())?;
+    let mut hardware = Hardware::new(drm, session.clone(), state)?;
 
     let mut libinput =
         Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
@@ -105,6 +105,7 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|()| anyhow!("libinput no pudo usar el asiento {seat}"))?;
     let input_events = LibinputInputBackend::new(libinput.clone());
 
+    state.notice_renderer(&mut hardware.renderer);
     state.enable_dmabuf(&hardware.renderer);
     hardware.sync_monitors(state);
     if hardware.monitors.is_empty() {
@@ -222,16 +223,35 @@ fn open_gpu(session: &mut LibSeatSession, seat: &str) -> anyhow::Result<(DrmDevi
     bail!("no hay ninguna GPU que se pueda usar en el asiento {seat}")
 }
 
+fn open_renderer(fd: &DrmDeviceFd) -> anyhow::Result<(GbmDevice<DrmDeviceFd>, GlesRenderer)> {
+    let gbm = GbmDevice::new(fd.clone()).context("no se pudo iniciar GBM")?;
+    // SAFETY: `gbm` es un dispositivo válido y EGL conserva su propia referencia.
+    let display = unsafe { EGLDisplay::new(gbm.clone()) }.context("no se pudo iniciar EGL")?;
+    let context = EGLContext::new(&display).context("no se pudo crear el contexto de dibujo")?;
+    // SAFETY: el contexto es nuevo y no se activa en ningún otro hilo.
+    let renderer = unsafe { GlesRenderer::new(context) }.context("no se pudo iniciar OpenGL ES")?;
+    Ok((gbm, renderer))
+}
+
 impl Hardware {
-    fn new(drm: DrmDevice, session: LibSeatSession) -> anyhow::Result<Self> {
+    fn new(drm: DrmDevice, session: LibSeatSession, state: &mut Wlwm) -> anyhow::Result<Self> {
         let fd = drm.device_fd().clone();
-        let gbm = GbmDevice::new(fd.clone()).context("no se pudo iniciar GBM")?;
-        // SAFETY: `gbm` es un dispositivo válido y EGL conserva su propia referencia.
-        let display = unsafe { EGLDisplay::new(gbm.clone()) }.context("no se pudo iniciar EGL")?;
-        let context = EGLContext::new(&display).context("no se pudo crear el contexto de dibujo")?;
-        let formats = context.dmabuf_render_formats().clone();
-        // SAFETY: el contexto es nuevo y no se activa en ningún otro hilo.
-        let renderer = unsafe { GlesRenderer::new(context) }.context("no se pudo iniciar OpenGL ES")?;
+        let (gbm, renderer) = match open_renderer(&fd) {
+            Ok(both) => both,
+            Err(error) => {
+                let error = format!("{error:#}");
+                warn!(
+                    error,
+                    forced_cpu = state.engine.forced,
+                    "se prueba dibujar del otro modo"
+                );
+                // SAFETY: se está arrancando y wlwm no abrió ningún hilo; los que haya abierto
+                // Mesa terminaron con el contexto que falló.
+                unsafe { state.engine.switch() };
+                open_renderer(&fd)?
+            }
+        };
+        let formats = renderer.egl_context().dmabuf_render_formats().clone();
 
         let allocator = Allocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
         let exporter = Exporter::new(gbm.clone(), DrmNode::from_file(&fd).ok().into());

@@ -38,6 +38,8 @@ pub enum Error {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
+    /// Quién dibuja la pantalla. Se lee al iniciar la sesión.
+    pub render: Render,
     pub appearance: Appearance,
     pub desktop: Desktop,
     pub taskbar: Taskbar,
@@ -58,6 +60,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: VERSION,
+            render: Render::default(),
             appearance: Appearance::default(),
             desktop: Desktop::default(),
             taskbar: Taskbar::default(),
@@ -71,6 +74,43 @@ impl Default for Config {
             outputs: Vec::new(),
             shortcuts: BTreeMap::new(),
         }
+    }
+}
+
+/// Con qué arma la pantalla el compositor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Render {
+    /// La GPU si hay una; si no, el procesador.
+    #[default]
+    Auto,
+    /// El procesador, aunque haya una GPU.
+    Cpu,
+    /// La GPU, aunque el entorno pida usar el procesador.
+    Gpu,
+}
+
+impl Render {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Cpu, Self::Gpu];
+
+    /// Como se escribe en la configuración y en la línea de comandos.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+        }
+    }
+}
+
+impl std::str::FromStr for Render {
+    type Err = ();
+
+    fn from_str(text: &str) -> Result<Self, ()> {
+        Self::ALL
+            .into_iter()
+            .find(|render| render.name() == text)
+            .ok_or(())
     }
 }
 
@@ -669,6 +709,7 @@ mod tests {
     fn errors_name_the_problem() {
         for (text, expected) in [
             ("version = 9", "version"),
+            ("render = \"placa\"", "placa"),
             ("[appearance]\nmode = \"gris\"", "gris"),
             ("[desktop]\nwallpaper = \"fondo.png\"", "absoluta"),
             ("[mouse]\nspeed = 3.0", "mouse.speed"),
@@ -684,6 +725,16 @@ mod tests {
             let error = Config::parse(text).unwrap_err();
             assert!(error.contains(expected), "{text:?}: {error}");
         }
+    }
+
+    #[test]
+    fn render_modes_are_written_the_same_everywhere() {
+        for render in Render::ALL {
+            let config = Config::parse(&format!("render = \"{}\"", render.name())).unwrap();
+            assert_eq!(config.render, render);
+            assert_eq!(render.name().parse(), Ok(render));
+        }
+        assert_eq!("CPU".parse::<Render>(), Err(()));
     }
 
     #[test]

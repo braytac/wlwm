@@ -191,6 +191,10 @@ impl Wlwm {
                     let event = Event::Outputs(self.describe_outputs());
                     self.answer(id, &event);
                 }
+                Request::Render => {
+                    let event = Event::Render(self.engine.describe());
+                    self.answer(id, &event);
+                }
                 Request::TryOutputs(outputs) => {
                     if let Err(error) = self.try_outputs(outputs) {
                         self.answer(id, &Event::Error(error));

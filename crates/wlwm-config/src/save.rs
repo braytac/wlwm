@@ -81,11 +81,23 @@ fn edit(text: &str, old: &Config, new: &Config) -> Result<String, String> {
             }
             (Some(Value::Array(old)), Value::Array(new)) => named(&mut document, section, old, new)?,
             _ => {
-                document.insert(section, item(new)?);
+                let mut value = item(new)?;
+                keep_comment(document.get(section), &mut value);
+                match document.get_mut(section) {
+                    Some(slot) => *slot = value,
+                    None => drop(document.insert(section, value)),
+                }
             }
         }
     }
     Ok(document.to_string())
+}
+
+/// El comentario del final del renglón es del lugar, no del valor.
+fn keep_comment(before: Option<&Item>, after: &mut Item) {
+    if let (Some(Item::Value(before)), Item::Value(after)) = (before, after) {
+        *after.decor_mut() = before.decor().clone();
+    }
 }
 
 /// Cambia las claves distintas y saca las que ya no están.
@@ -95,10 +107,7 @@ fn update(place: &mut dyn toml_edit::TableLike, old: &Table, new: &Table) -> Res
     }
     for (key, value) in new.iter().filter(|(key, value)| old.get(*key) != Some(*value)) {
         let mut value = item(value)?;
-        // El comentario del final del renglón es del lugar, no del valor.
-        if let (Some(Item::Value(before)), Item::Value(after)) = (place.get(key), &mut value) {
-            *after.decor_mut() = before.decor().clone();
-        }
+        keep_comment(place.get(key), &mut value);
         match place.get_mut(key) {
             Some(slot) => *slot = value,
             None => {
@@ -152,7 +161,23 @@ fn item(value: &Value) -> Result<Item, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ColorMode, Hours, Output, PowerAction, parse_mode};
+    use crate::{ColorMode, Hours, Output, PowerAction, Render, parse_mode};
+
+    #[test]
+    fn a_loose_key_goes_before_the_sections() {
+        let text = "# mío\n[mouse]\nspeed = 0.25\n";
+        let old = Config::parse(text).unwrap();
+        let mut new = old.clone();
+        new.render = Render::Cpu;
+        let edited = edit(text, &old, &new).unwrap();
+        assert_eq!(Config::parse(&edited).unwrap(), new);
+        assert!(edited.contains("# mío"));
+        // El comentario del renglón no se pierde al volver a cambiarla.
+        let text = "render = \"cpu\" # placa rota\n";
+        let old = Config::parse(text).unwrap();
+        let edited = edit(text, &old, &Config::default()).unwrap();
+        assert_eq!(edited, "render = \"auto\" # placa rota\n");
+    }
 
     #[test]
     fn only_what_changed_is_written() {

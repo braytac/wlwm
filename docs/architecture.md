@@ -61,7 +61,8 @@ máximo; un mensaje inválido recibe un error y no cierra el compositor.
 ## Compositor
 
 - Un hilo con `calloop`: Wayland, libinput, DRM, temporizadores e IPC.
-- Render con `GlesRenderer` y seguimiento de daño de smithay. Si no hay GL, `pixman`.
+- Render con `GlesRenderer` y seguimiento de daño de smithay, por GPU o por CPU según `render`. Sin GPU, el OpenGL lo
+  hace Mesa con el procesador ([ADR 0031](adr/0031-modo-de-dibujo.md)). El resto de los programas de wlwm dibuja siempre por CPU.
 - Los bordes y botones de ventana son texturas dibujadas con tiny-skia según la skin, y se
   regeneran solo al cambiar tamaño, estado o skin.
 - La geometría de acople es una función pura (área útil, zona → rectángulo), con pruebas.
@@ -112,7 +113,7 @@ El panel de control escribe el mismo archivo: solo las claves que cambian, sin p
 |---|---|
 | Memoria de 120 MB PSS: medidos 160 MB al arrancar en la Fase 7, y 176 MB después de usar los paneles en la Fase 6, a 1080p sin GPU. El panel de control suma 15 MB mientras está abierto; 48 de ellos son de Mesa dibujando por CPU | repetir en un equipo con GPU; revisar en cada fase |
 | smithay cambia su API | revisión fijada, actualizaciones aisladas |
-| DRM/KMS solo se probó en una máquina virtual, con dibujo por CPU | falta probar en un equipo real |
+| DRM/KMS solo se probó en una máquina virtual, por CPU y con una GPU simulada (virgl) | falta probar en un equipo real |
 | Aplicaciones GTK4 con decoración propia | se respeta la suya; no se fuerza |
 | Copiar Mica sin desenfoque | color sólido por defecto, medido de capturas |
 

@@ -349,6 +349,7 @@ impl App {
     fn told(&mut self, event: IpcEvent) {
         match event {
             IpcEvent::Outputs(outputs) => self.data.outputs = Found::Ready(outputs),
+            IpcEvent::Render(render) => self.data.render = Found::Ready(render),
             IpcEvent::Relay(Relay::Tray(icons)) => self.data.tray = Found::Ready(icons),
             IpcEvent::Error(reason) => {
                 warn!(reason, "wlwm rechazó un pedido");
@@ -415,6 +416,10 @@ impl App {
                 data.outputs = Found::Waiting;
                 self.tell(&IpcRequest::Outputs);
             }
+            Need::Render => {
+                data.render = Found::Waiting;
+                self.tell(&IpcRequest::Render);
+            }
             Need::Tray => {
                 data.tray = Found::Waiting;
                 self.tell(&IpcRequest::Relay(Relay::AskTray));
@@ -457,6 +462,7 @@ impl App {
             check(&mut data.clock),
             check(&mut data.account),
             check(&mut data.outputs),
+            check(&mut data.render),
             check(&mut data.tray),
         ];
         if late.contains(&true) {

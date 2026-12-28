@@ -440,7 +440,7 @@ impl App {
                 self.model.system.keyboard = Keyboard { layouts, active };
                 return self.redraw_bars();
             }
-            Event::Outputs(_) => return,
+            Event::Outputs(_) | Event::Render(_) => return,
             Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
             Event::Captured(path) => return self.worker.ask(Request::Captured(path)),

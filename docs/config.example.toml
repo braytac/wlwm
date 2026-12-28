@@ -3,6 +3,10 @@
 # un aviso indica la línea.
 version = 1
 
+# Quién dibuja la pantalla: auto (la GPU si hay una; si no, el procesador), cpu o gpu.
+# Es lo único que no se aplica al guardar: cambia al volver a iniciar sesión.
+render = "auto"
+
 [appearance]
 skin = "win10"          # carpeta de una skin; ver docs/skins.md
 mode = "light"          # light o dark
