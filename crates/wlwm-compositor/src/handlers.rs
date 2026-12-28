@@ -33,6 +33,7 @@ use smithay::{
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface,
         },
+        input_method::InputMethodSeat,
         output::OutputHandler,
         selection::{
             SelectionHandler,
@@ -142,7 +143,7 @@ impl Wlwm {
     }
 
     /// Ventana de un pedido, ya se muestre o esté por abrirse.
-    fn any_window(&self, surface: &WlSurface) -> Option<Window> {
+    pub(crate) fn any_window(&self, surface: &WlSurface) -> Option<Window> {
         self.window_for(surface)
             .or_else(|| self.unmapped.iter().find(|w| window::owns(w, surface)))
             .cloned()
@@ -372,7 +373,9 @@ impl XdgShellHandler for Wlwm {
 impl Wlwm {
     fn start_popup_grab(&mut self, seat: &Seat<Self>, grab: &mut PopupGrab<Self>, serial: Serial) {
         let previous = grab.previous_serial().unwrap_or(serial);
-        if let Some(keyboard) = seat.get_keyboard() {
+        // Con un método de entrada las teclas pasan por él, y él se las da al programa.
+        let taken = seat.input_method().keyboard_grabbed();
+        if let Some(keyboard) = seat.get_keyboard().filter(|_| !taken) {
             if keyboard.is_grabbed() && !keyboard.has_grab(serial) && !keyboard.has_grab(previous) {
                 grab.ungrab(PopupUngrabStrategy::All);
                 return;

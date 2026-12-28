@@ -56,6 +56,7 @@ use crate::{
     grab::Dropped,
     i18n::Texts,
     icons::Icons,
+    input_method::ReplacedKeymap,
     ipc::{Ipc, KeyboardLayouts},
     menu::SystemMenu,
     overview::Overview,
@@ -228,6 +229,7 @@ pub struct Wlwm {
 
     pub(crate) ipc: Ipc,
     pub(crate) keyboard_layouts: KeyboardLayouts,
+    pub(crate) replaced_keymap: ReplacedKeymap,
     /// Tecla de volumen o brillo que se mantiene apretada.
     pub(crate) repeating: Option<(Keycode, RegistrationToken)>,
     pub(crate) protocols: Protocols,
@@ -293,6 +295,7 @@ impl Wlwm {
             logo_alone: None,
             ipc: Ipc::default(),
             keyboard_layouts: KeyboardLayouts::default(),
+            replaced_keymap: None,
             repeating: None,
             trial: None,
             screens_off: false,
@@ -304,6 +307,7 @@ impl Wlwm {
     /// Aplica una configuración ya validada.
     pub fn apply_config(&mut self, mut config: Config) {
         self.keep_trial(&mut config);
+        self.restore_keymap();
         if let Some(keyboard) = self.seat.get_keyboard() {
             let new = &config.keyboard;
             keyboard.change_repeat_info(new.repeat_rate.into(), new.repeat_delay.into());

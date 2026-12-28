@@ -13,6 +13,7 @@ mod handlers;
 mod i18n;
 mod icons;
 mod input;
+mod input_method;
 mod ipc;
 mod layers;
 mod layout;

@@ -10,7 +10,7 @@ use smithay::{
     },
     desktop::{LayerSurface, Window},
     input::{
-        keyboard::{FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState},
+        keyboard::{FilterResult, KeyboardSource, Keycode, Keysym, KeysymHandle, ModifiersState},
         pointer::{
             AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, Focus, GrabStartData, MotionEvent,
             RelativeMotionEvent,
@@ -87,6 +87,18 @@ impl Wlwm {
     }
 
     pub fn key(&mut self, code: Keycode, key_state: KeyState, time: InputTime) {
+        self.restore_keymap();
+        self.key_from(None, code, key_state, time);
+    }
+
+    /// `source` es el teclado virtual, si no es uno de verdad.
+    pub(crate) fn key_from(
+        &mut self,
+        source: Option<KeyboardSource>,
+        code: Keycode,
+        key_state: KeyState,
+        time: InputTime,
+    ) {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
@@ -101,9 +113,13 @@ impl Wlwm {
         let start_menu =
             key_state == KeyState::Released && self.logo_alone.take_if(|key| *key == code).is_some();
         let serial = SERIAL_COUNTER.next_serial();
-        let intercepted = keyboard.input(self, code, key_state, serial, time, |state, modifiers, key| {
+        let filter = |state: &mut Self, modifiers: &ModifiersState, key: KeysymHandle<'_>| {
             state.filter_key(code, key_state, modifiers, &key)
-        });
+        };
+        let intercepted = match source {
+            Some(source) => keyboard.input_from_source(source, self, code, key_state, serial, time, filter),
+            None => keyboard.input(self, code, key_state, serial, time, filter),
+        };
         if !keyboard.modifier_state().alt {
             self.finish_switch();
         }
@@ -112,6 +128,8 @@ impl Wlwm {
                 self.repeat_binding(code, &binding);
                 self.run_binding(binding);
             }
+            // Un programa no puede cambiar de terminal.
+            Some(Intercepted::Vt(_)) if source.is_some() => {}
             Some(Intercepted::Vt(vt)) => {
                 self.with_backend(|backend, _| backend.change_vt(vt));
             }
@@ -124,7 +142,9 @@ impl Wlwm {
             self.shell_command(ShellCommand::StartMenu);
         }
         // Las opciones de xkb también pueden cambiarla, por ejemplo con Alt+Shift.
-        self.notice_keyboard_layout();
+        if self.replaced_keymap.is_none() {
+            self.notice_keyboard_layout();
+        }
     }
 
     /// Las teclas de volumen y brillo se repiten mientras se mantienen apretadas.

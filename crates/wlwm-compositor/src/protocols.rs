@@ -18,6 +18,7 @@ use smithay::{
         fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState},
         idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
+        input_method::InputMethodManagerState,
         output::OutputManagerState,
         pointer_constraints::{
             ConstraintRemove, PointerConstraintsHandler, PointerConstraintsState, with_pointer_constraint,
@@ -37,7 +38,9 @@ use smithay::{
         },
         shm::ShmState,
         single_pixel_buffer::SinglePixelBufferState,
+        text_input::TextInputManagerState,
         viewporter::ViewporterState,
+        virtual_keyboard::VirtualKeyboardManagerState,
         xdg_activation::{
             XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
         },
@@ -90,6 +93,9 @@ impl Protocols {
         RelativePointerManagerState::new::<Wlwm>(display);
         PointerConstraintsState::new::<Wlwm>(display);
         IdleInhibitManagerState::new::<Wlwm>(display);
+        TextInputManagerState::new::<Wlwm>(display);
+        InputMethodManagerState::new::<Wlwm, _>(display, |_| true);
+        VirtualKeyboardManagerState::new::<Wlwm, _>(display, |_| true);
         PresentationState::new::<Wlwm>(display, Clock::<Monotonic>::new().id() as u32);
 
         let primary_selection = PrimarySelectionState::new::<Wlwm>(display);

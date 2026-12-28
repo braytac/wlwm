@@ -6,6 +6,7 @@
 mod capture;
 mod common;
 mod hostile;
+mod input_method;
 mod ipc;
 mod lock;
 mod monitors;

@@ -32,7 +32,7 @@ fn request(client: &mut TestClient) -> ExtSessionLockV1 {
 }
 
 /// Bloquea y dibuja en el primer monitor.
-fn lock(client: &mut TestClient) -> ExtSessionLockV1 {
+pub fn lock(client: &mut TestClient) -> ExtSessionLockV1 {
     let lock = request(client);
     client.wait(|events| events.lock.locked);
     let output: WlOutput = client.globals.bind(&client.handle, 1..=1, ()).unwrap();
