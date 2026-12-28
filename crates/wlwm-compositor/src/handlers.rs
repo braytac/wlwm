@@ -27,7 +27,7 @@ use smithay::{
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
-    utils::{Logical, Point, Serial},
+    utils::{Logical, Point, Rectangle, Serial},
     wayland::{
         buffer::BufferHandler,
         compositor::{
@@ -179,38 +179,47 @@ impl Wlwm {
 
     fn commit_popup(&mut self, surface: &WlSurface) {
         self.popups.commit(surface);
-        if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface)
-            && !popup.is_initial_configure_sent()
-            && let Err(error) = popup.send_configure()
-        {
-            debug!(%error, "no se pudo configurar un menú emergente");
+        match self.popups.find_popup(surface) {
+            Some(PopupKind::Xdg(popup)) if !popup.is_initial_configure_sent() => {
+                if let Err(error) = popup.send_configure() {
+                    debug!(%error, "no se pudo configurar un menú emergente");
+                }
+            }
+            Some(PopupKind::InputMethod(popup)) => self.place_suggestions(&popup),
+            _ => {}
         }
     }
 
     /// Reubica un menú emergente para que entre en la pantalla.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
-        let Ok(root) = find_popup_root_surface(&kind) else {
+        let Some(mut target) = find_popup_root_surface(&kind)
+            .ok()
+            .and_then(|root| self.monitor_around(&root))
+        else {
             return;
         };
-        let (output, origin) = if let Some(window) = self.window_for(&root) {
+        // El posicionador trabaja en coordenadas de la superficie madre.
+        target.loc -= get_popup_toplevel_coords(&kind);
+        popup.with_pending_state(|state| {
+            state.geometry = state.positioner.get_unconstrained_geometry(target);
+        });
+    }
+
+    /// El monitor donde está `root`, medido desde el contenido de su ventana o panel.
+    pub(crate) fn monitor_around(&self, root: &WlSurface) -> Option<Rectangle<i32, Logical>> {
+        let (output, origin) = if let Some(window) = self.window_for(root) {
             (self.output_of(window), self.content(window).loc)
-        } else if let Some((output, layer)) = self.layer_for(&root) {
+        } else if let Some((output, layer)) = self.layer_for(root) {
             let local = layer_map_for_output(&output).layer_geometry(&layer);
             let loc = self.output_rect(&output).loc + local.map_or_else(Default::default, |rect| rect.loc);
             (Some(output), loc)
         } else {
-            return;
+            return None;
         };
-        let Some(output) = output else {
-            return;
-        };
-        // El posicionador trabaja en coordenadas de la superficie madre.
-        let mut target = self.output_rect(&output);
-        target.loc -= origin + get_popup_toplevel_coords(&kind);
-        popup.with_pending_state(|state| {
-            state.geometry = state.positioner.get_unconstrained_geometry(target);
-        });
+        let mut area = self.output_rect(&output?);
+        area.loc -= origin;
+        Some(area)
     }
 
     /// Datos del arrastre que pidió un cliente, si el botón sigue pulsado sobre él.

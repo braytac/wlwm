@@ -4,10 +4,10 @@
 
 use smithay::{
     backend::input::{Device as _, Event as _, InputEvent, KeyState, KeyboardKeyEvent},
-    desktop::{PopupKind, PopupManager},
+    desktop::{PopupKind, PopupManager, utils::bbox_from_surface_tree},
     input::keyboard::KeymapFile,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Rectangle, SERIAL_COUNTER},
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size},
     wayland::{
         input_method::{InputMethodHandler, InputMethodSeat, PopupSurface},
         text_input::TextInputActivation,
@@ -25,12 +25,14 @@ impl TextInputActivation for Wlwm {}
 
 impl InputMethodHandler for Wlwm {
     fn new_popup(&mut self, surface: PopupSurface) {
+        self.place_suggestions(&surface);
         if let Err(error) = self.popups.track_popup(PopupKind::from(surface)) {
             debug!(%error, "no se pudo mostrar la lista del método de entrada");
         }
     }
 
-    fn popup_repositioned(&mut self, _: PopupSurface) {
+    fn popup_repositioned(&mut self, surface: PopupSurface) {
+        self.place_suggestions(&surface);
         self.queue_redraw();
     }
 
@@ -95,7 +97,39 @@ impl VirtualKeyboardHandler for Wlwm {
     }
 }
 
+/// Debajo de `text`, o arriba si no entra. Todo se mide desde el mismo punto.
+fn beside(
+    text: Rectangle<i32, Logical>,
+    size: Size<i32, Logical>,
+    area: Rectangle<i32, Logical>,
+) -> Point<i32, Logical> {
+    let (right, bottom) = (
+        area.loc.x.saturating_add(area.size.w),
+        area.loc.y.saturating_add(area.size.h),
+    );
+    let x = text.loc.x.min(right.saturating_sub(size.w)).max(area.loc.x);
+    let below = text.loc.y.saturating_add(text.size.h);
+    let above = text.loc.y.saturating_sub(size.h);
+    let fits = below.saturating_add(size.h) <= bottom;
+    let y = if fits || above < area.loc.y { below } else { above };
+    (x, y).into()
+}
+
 impl Wlwm {
+    /// Acomoda la lista de opciones del método de entrada al lado de lo que se escribe.
+    pub(crate) fn place_suggestions(&self, popup: &PopupSurface) {
+        let Some(parent) = popup.get_parent() else {
+            return;
+        };
+        let Some(mut area) = self.monitor_around(&parent.surface) else {
+            return;
+        };
+        // El cursor viene medido desde la superficie, que puede incluir una sombra.
+        area.loc += parent.location.loc;
+        let size = bbox_from_surface_tree(popup.wl_surface(), (0, 0)).size;
+        popup.set_location(beside(popup.text_input_rectangle(), size, area));
+    }
+
     fn is_from_input_method(&self, device: &VirtualKeyboardDevice) -> bool {
         let client = self.seat.input_method().keyboard_grab_client();
         client.is_some() && client == device.client()
@@ -149,3 +183,23 @@ impl Wlwm {
 
 /// El mapa configurado, mientras un teclado virtual usa el suyo.
 pub(crate) type ReplacedKeymap = Option<KeymapFile>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggestions_never_cover_the_text_nor_leave_the_monitor() {
+        let rect = |x, y, w, h| Rectangle::new((x, y).into(), (w, h).into());
+        let area = rect(-100, -100, 800, 600);
+        let size = (200, 30).into();
+        assert_eq!(beside(rect(10, 20, 1, 16), size, area), (10, 36).into());
+        assert_eq!(beside(rect(650, 480, 1, 16), size, area), (500, 450).into());
+        assert_eq!(beside(rect(-300, 0, 1, 16), size, area), (-100, 16).into());
+        // Un programa puede mandar cualquier número.
+        let extremes = [i32::MIN, -1, 0, i32::MAX];
+        for (x, y) in extremes.into_iter().flat_map(|x| extremes.map(|y| (x, y))) {
+            beside(rect(x, y, i32::MAX, i32::MAX), size, area);
+        }
+    }
+}
