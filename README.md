@@ -87,6 +87,10 @@ El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mo
 control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
 editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 
+La pantalla la dibuja la GPU si hay una; si no, el procesador. Para elegirlo está Pantalla → Aceleración en el
+panel de control, `render = "cpu"` en el archivo o `wlwm-session --render cpu`, que sirve si con la GPU no se ve
+nada. Es lo único que pide volver a iniciar sesión. `wlwmctl render` muestra quién está dibujando.
+
 ## Desarrollo
 
 ```sh

@@ -6,6 +6,7 @@ mod blur;
 mod capture;
 mod cursor;
 pub mod drm;
+mod engine;
 mod foreign;
 mod frame;
 pub mod geometry;

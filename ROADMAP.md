@@ -33,7 +33,7 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
   últimos no se ven.
 - Arrastrar un programa de la lista del menú a los mosaicos o a la barra. Hoy, con clic derecho.
 - Vigilar las subcarpetas de `applications` creadas después de arrancar.
-- Más de una GPU, y cambio de GPU en caliente.
+- Más de una GPU, y cambio de GPU o de modo de dibujo sin volver a iniciar sesión.
 - «Mover» y «Tamaño» con el teclado en el menú de sistema.
 - Miniaturas de imágenes en los íconos del escritorio.
 - Cursores animados: se muestra el primer cuadro.

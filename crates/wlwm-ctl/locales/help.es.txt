@@ -9,6 +9,7 @@ Le da una orden al wlwm de $WAYLAND_DISPLAY.
   task-view       abre o cierra la vista de tareas
   keyboard N      cambia a la distribución de teclado N, desde 1
   outputs         muestra los monitores conectados, en JSON
+  render          muestra quién dibuja la pantalla, en JSON
   events          muestra lo que pasa, un objeto JSON por línea, hasta Ctrl+C
   quit            termina wlwm ya, sin preguntar por las ventanas abiertas
   activate APP [DIRECCIÓN…]

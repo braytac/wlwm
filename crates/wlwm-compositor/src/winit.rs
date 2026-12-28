@@ -61,6 +61,7 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
         .map_err(|error| anyhow!("{error}"))
         .context("no se pudieron recibir los eventos de la ventana")?;
 
+    state.notice_renderer(graphics.renderer());
     state.enable_dmabuf(graphics.renderer());
     state.set_backend(Box::new(WinitBackend {
         graphics,

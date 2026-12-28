@@ -1,5 +1,5 @@
 Uso: wlwm [--config ARCHIVO] [--socket NOMBRE] [--print-socket]
-            [-- PROGRAMA [ARGUMENTOS...]]
+            [--render MODO] [-- PROGRAMA [ARGUMENTOS...]]
 
 Desde una terminal virtual, abre la sesión gráfica. Compilado con dev-winit y desde otro
 escritorio, se abre dentro de una ventana.
@@ -7,5 +7,7 @@ escritorio, se abre dentro de una ventana.
   --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
   --socket NOMBRE   nombre del socket Wayland; por defecto, el primero libre
   --print-socket    escribe ese nombre en la salida cuando ya se puede usar
+  --render MODO     quién dibuja la pantalla: auto (la GPU si hay), cpu o gpu; por defecto,
+                    lo que diga la configuración
   -- PROGRAMA       programa que se abre dentro del compositor
   -h, --help        muestra esta ayuda

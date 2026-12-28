@@ -129,7 +129,7 @@ impl Stage {
     }
 
     /// Clic en el medio de un control.
-    pub fn click_on(&mut self, id: &'static str) {
+    pub fn click_on(&mut self, id: impl Into<Id>) {
         let rect = self.toolkit.control(id).rect;
         self.click(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
     }
@@ -260,6 +260,31 @@ mod tests {
         stage.key(Keysym::Return);
         let answer = stage.actions.first();
         assert!(matches!(answer, Some(Action::Answer(Answer::KeepScreens(true)))));
+    }
+
+    #[test]
+    fn changing_who_draws_asks_to_sign_in_again() {
+        let now = |mode: &str| Data {
+            render: Found::Ready(wlwm_ipc::Render {
+                mode: mode.into(),
+                software: false,
+                driver: String::new(),
+            }),
+            ..Data::default()
+        };
+        // Volver a lo que ya usa esta sesión no pide nada.
+        for (running, asks) in [("auto", true), ("cpu", false)] {
+            let mut stage = applet(Applet::Display, now(running));
+            stage.click_on(Id("tab", 3));
+            stage.click_on(Id("render", 1));
+            stage.click_on("ok");
+            assert_eq!(stage.config.render, wlwm_config::Render::Cpu);
+            let notice = stage.actions.iter().find_map(|action| match action {
+                Action::Show(view) => Some(view.outlives_parent()),
+                _ => None,
+            });
+            assert_eq!(notice, asks.then_some(true), "{running}");
+        }
     }
 
     #[test]

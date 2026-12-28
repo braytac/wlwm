@@ -11,6 +11,7 @@ use std::{
 };
 
 use anyhow::Context;
+use wlwm_config::Render;
 
 /// Nombre del escritorio para las normas de freedesktop.org.
 pub const DESKTOP: &str = "wlwm";
@@ -41,8 +42,8 @@ fn is_set(name: &str) -> bool {
 }
 
 /// Vuelve a ejecutar este programa con el entorno armado.
-pub fn restart(config: Option<&Path>) -> anyhow::Error {
-    match command(config) {
+pub fn restart(config: Option<&Path>, render: Option<Render>) -> anyhow::Error {
+    match command(config, render) {
         Ok(mut command) => {
             let error = command.exec();
             clean();
@@ -52,7 +53,7 @@ pub fn restart(config: Option<&Path>) -> anyhow::Error {
     }
 }
 
-fn command(config: Option<&Path>) -> anyhow::Result<Command> {
+fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Command> {
     let own = env::current_exe().context("no se encontró wlwm-session")?;
     let mut variables = vec![
         ("XDG_CURRENT_DESKTOP", OsString::from(DESKTOP)),
@@ -88,6 +89,9 @@ fn command(config: Option<&Path>) -> anyhow::Result<Command> {
     command.arg(crate::READY).envs(variables);
     if let Some(config) = config {
         command.arg("--config").arg(config);
+    }
+    if let Some(render) = render {
+        command.args(["--render", render.name()]);
     }
     // Lo que systemd ya guarda en su registro no hace falta en un archivo.
     if !is_nested() && !is_set("JOURNAL_STREAM") {

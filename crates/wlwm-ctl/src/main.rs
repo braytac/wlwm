@@ -27,6 +27,7 @@ fn parse(args: &[&str]) -> Option<Request> {
         ["task-view"] => Request::TaskView,
         ["keyboard", number] => Request::KeyboardLayout(number.parse::<usize>().ok()?.checked_sub(1)?),
         ["outputs"] => Request::Outputs,
+        ["render"] => Request::Render,
         ["events"] => Request::Subscribe,
         ["quit"] => Request::Quit,
         _ => return None,
@@ -87,6 +88,17 @@ fn main() -> anyhow::Result<()> {
             })?;
             let outputs = answer.context("wlwm no contestó")?;
             writeln!(stdout(), "{}", serde_json::to_string_pretty(&outputs)?)?;
+        }
+        Request::Render => {
+            let mut answer = None;
+            client.listen(|event| {
+                if let Event::Render(render) = event {
+                    answer = Some(render);
+                }
+                answer.is_none()
+            })?;
+            let render = answer.context("wlwm no contestó")?;
+            writeln!(stdout(), "{}", serde_json::to_string_pretty(&render)?)?;
         }
         Request::Subscribe => client.listen(|event| {
             // Termina también si quien leía la salida se fue.

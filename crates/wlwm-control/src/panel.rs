@@ -569,6 +569,7 @@ impl View for Panel {
                 _ => self.go(up, texts),
             },
             ("menu-help", Value::Pick(_)) => cx.act(Action::Show(Box::new(Message {
+                stays: false,
                 title: cx.t("panel.about").to_owned(),
                 text: texts.with("panel.about_text", env!("CARGO_PKG_VERSION")),
                 icon: "dialog-information",

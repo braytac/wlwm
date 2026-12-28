@@ -147,9 +147,10 @@ impl Toolkit {
     }
 
     #[cfg(test)]
-    pub fn control(&self, name: &str) -> &Control {
-        let found = self.controls.iter().find(|control| control.id.0 == name);
-        found.unwrap_or_else(|| panic!("no está {name}"))
+    pub fn control(&self, id: impl Into<Id>) -> &Control {
+        let id = id.into();
+        let found = self.controls.iter().find(|control| control.id == id);
+        found.unwrap_or_else(|| panic!("no está {id:?}"))
     }
 
     #[cfg(test)]

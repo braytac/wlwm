@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use wlwm_config::{Desktop, Fit, Lock, Saver};
+use wlwm_config::{Desktop, Fit, Lock, Render, Saver};
 use wlwm_ipc::{Output, OutputSettings, Request as IpcRequest};
 use wlwm_ui::{Align, Node, Rect, Style};
 
@@ -14,7 +14,7 @@ use crate::{
     art::color,
     control::{Element, Id, Kind, List, Row, Ui, Value, fill, label, place},
     data::{Need, Preview},
-    dialogs::{Chooser, Pages, missing, monitor},
+    dialogs::{Chooser, Message, Pages, missing, monitor},
     screens::{self, Area},
     view::{Action, Answer, Cx, Draft},
     worker::Request,
@@ -30,6 +30,12 @@ const SAVERS: [(Saver, &str); 3] = [
     (Saver::None, "screen.no_saver"),
     (Saver::Blank, "screen.blank"),
     (Saver::Clock, "screen.clock"),
+];
+/// Quién dibuja: su nombre y para qué sirve.
+const RENDERS: [(Render, &str, &str); 3] = [
+    (Render::Auto, "screen.auto", "screen.auto_note"),
+    (Render::Cpu, "screen.cpu", "screen.cpu_note"),
+    (Render::Gpu, "screen.gpu", "screen.gpu_note"),
 ];
 /// Escalas que se ofrecen, en porcentaje.
 const SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 300, 350];
@@ -80,6 +86,7 @@ struct Drag {
 pub struct Display {
     desktop: Draft<Desktop>,
     lock: Draft<Lock>,
+    render: Draft<Render>,
     /// Vacío hasta que contesta el compositor.
     screens: Draft<Vec<OutputSettings>>,
     selected: usize,
@@ -123,6 +130,7 @@ impl Display {
         let display = Self {
             desktop: Draft::new(cx.config.desktop.clone()),
             lock: Draft::new(cx.config.lock.clone()),
+            render: Draft::new(cx.config.render),
             screens: Draft::new(Vec::new()),
             selected: 0,
             drag: None,
@@ -372,6 +380,35 @@ impl Display {
         ui.enable(true);
     }
 
+    fn drawing_page(&self, ui: &mut Ui, cx: &Cx) {
+        ui.group(15.0, 14.0, 354.0, 192.0, cx.t("screen.drawing"));
+        let mut y = 36.0;
+        for (index, (render, name, note)) in RENDERS.into_iter().enumerate() {
+            let on = self.render.value == render;
+            ui.radio(Id("render", index as u32), 27.0, y, cx.t(name), on);
+            ui.paragraph(46.0, y + 17.0, 311.0, 2, cx.t(note));
+            y += 55.0;
+        }
+        let Some(now) = cx.data.render.ready() else {
+            return;
+        };
+        ui.text(15.0, 218.0, 354.0, cx.t("screen.now"));
+        let who = cx.t(if now.software { "screen.cpu" } else { "screen.gpu" });
+        ui.text(27.0, 235.0, 342.0, who);
+        ui.paragraph(27.0, 250.0, 342.0, 2, &now.driver);
+        if self.needs_login(cx) {
+            let icon = ui.icons.find(&["dialog-information"], None, 32, ui.scale);
+            ui.image(Rect::new(15.0, 292.0, 32.0, 32.0), icon);
+            ui.paragraph(57.0, 293.0, 312.0, 2, cx.t("screen.login"));
+        }
+    }
+
+    /// Lo elegido no es con lo que arrancó esta sesión.
+    fn needs_login(&self, cx: &Cx) -> bool {
+        let now = cx.data.render.ready();
+        now.is_none_or(|now| now.mode != self.render.value.name())
+    }
+
     fn screen_event(&mut self, id: Id, value: &Value, cx: &Cx) {
         let outputs = self.outputs(cx);
         let index = id.1 as usize;
@@ -432,17 +469,23 @@ impl Pages for Display {
     }
 
     fn needs(&self) -> &'static [Need] {
-        &[Need::Outputs, Need::Wallpapers]
+        &[Need::Outputs, Need::Wallpapers, Need::Render]
     }
 
     fn tabs(&self, _: &Cx) -> Vec<&'static str> {
-        vec!["screen.desktop", "screen.saver", "screen.settings"]
+        vec![
+            "screen.desktop",
+            "screen.saver",
+            "screen.settings",
+            "screen.acceleration",
+        ]
     }
 
     fn page(&mut self, tab: &str, ui: &mut Ui, cx: &Cx) {
         match tab {
             "screen.desktop" => self.desktop_page(ui, cx),
             "screen.saver" => self.saver_page(ui, cx),
+            "screen.acceleration" => self.drawing_page(ui, cx),
             _ => self.settings_page(ui, cx),
         }
     }
@@ -450,6 +493,12 @@ impl Pages for Display {
     fn event(&mut self, id: Id, value: Value, cx: &mut Cx) {
         if id.0 == "screen" {
             return self.screen_event(id, &value, cx);
+        }
+        if id.0 == "render" {
+            if let Some((render, ..)) = RENDERS.get(id.1 as usize) {
+                self.render.value = *render;
+            }
+            return;
         }
         let outputs = self.outputs(cx);
         let desktop = &mut self.desktop.value;
@@ -550,16 +599,22 @@ impl Pages for Display {
     }
 
     fn is_dirty(&self, _: &Cx) -> bool {
-        self.desktop.is_dirty() || self.lock.is_dirty() || self.screens.is_dirty()
+        self.desktop.is_dirty() || self.lock.is_dirty() || self.render.is_dirty() || self.screens.is_dirty()
     }
 
     fn apply(&mut self, cx: &mut Cx) {
         let desktop = self.desktop.value.clone();
         let lock = self.lock.value.clone();
+        let render = self.render.value;
         cx.configure(|config| {
             config.desktop = desktop;
             config.lock = lock;
+            config.render = render;
         });
+        if self.render.is_dirty() && self.needs_login(cx) {
+            let notice = Message::notice(cx.t("applets.display"), cx.t("screen.login"));
+            cx.act(Action::Show(notice));
+        }
         if self.screens.is_dirty() {
             // Se guarda recién cuando el usuario confirma que se ve bien.
             let outputs = self.screens.value.clone();
@@ -570,6 +625,7 @@ impl Pages for Display {
     fn changed(&mut self, cx: &mut Cx) {
         self.desktop.sync(&cx.config.desktop);
         self.lock.sync(&cx.config.lock);
+        self.render.sync(&cx.config.render);
         if let Some(outputs) = cx.data.outputs.ready() {
             let now: Vec<OutputSettings> = outputs.iter().map(|output| output.settings.clone()).collect();
             // Si cambió cuáles hay, lo que se estaba editando ya no sirve.

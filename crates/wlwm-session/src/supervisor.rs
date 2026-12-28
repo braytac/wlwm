@@ -18,7 +18,7 @@ use signal_hook::{
     iterator::Signals,
 };
 use tracing::{error, info, warn};
-use wlwm_config::Config;
+use wlwm_config::{Config, Render};
 use wlwm_ipc::{Client, Event};
 use wlwm_xdg::{autostart, dirs::Dirs, launch, locale::Locale};
 
@@ -141,7 +141,7 @@ fn with_config(name: &str, config: Option<&Path>) -> Vec<OsString> {
 }
 
 /// Verdadero si la sesión se cerró porque alguien lo pidió.
-pub fn run(config: Option<PathBuf>) -> anyhow::Result<bool> {
+pub fn run(config: Option<PathBuf>, render: Option<Render>) -> anyhow::Result<bool> {
     let start = Instant::now();
     // Lo que queda huérfano pasa a ser hijo de la sesión, y se lo encuentra al cerrar.
     if let Err(error) = set_child_subreaper(Some(getpid())) {
@@ -152,6 +152,9 @@ pub fn run(config: Option<PathBuf>) -> anyhow::Result<bool> {
 
     let mut compositor = with_config("wlwm", config.as_deref());
     compositor.push("--print-socket".into());
+    if let Some(render) = render {
+        compositor.extend(["--render".into(), render.name().into()]);
+    }
     let mut child = Command::new(&compositor[0])
         .args(&compositor[1..])
         .stdin(Stdio::null())

@@ -3,7 +3,7 @@
 use std::{ffi::OsString, path::PathBuf};
 
 use jiff::tz::TimeZone;
-use wlwm_ipc::{Output, TrayIcon};
+use wlwm_ipc::{Output, Render, TrayIcon};
 use wlwm_system::{account::Account, audio::Audio, battery::Battery, clock::Clock, network::Network};
 use wlwm_theme::{Color, Installed, Skin};
 use wlwm_ui::Image;
@@ -42,6 +42,7 @@ pub enum Need {
     Clock,
     Account,
     Outputs,
+    Render,
     Tray,
     Skins,
     Themes,
@@ -205,6 +206,8 @@ pub struct Data {
     pub clock: Found<Clock>,
     pub account: Found<Account>,
     pub outputs: Found<Vec<Output>>,
+    /// Quién dibuja la pantalla.
+    pub render: Found<Render>,
     pub tray: Found<Vec<TrayIcon>>,
     /// Con su aspecto, para la vista previa.
     pub skins: Found<Vec<(Installed, Skin)>>,

@@ -1,4 +1,4 @@
-Usage: wlwm-session [--config FILE]
+Usage: wlwm-session [--config FILE] [--render MODE]
 
 Starts a whole session: the compositor, the desktop, the taskbar and the startup programs.
 It ends when you sign out, and leaves nothing running.
@@ -6,4 +6,5 @@ It ends when you sign out, and leaves nothing running.
 Messages go to ~/.local/state/wlwm/session.log.
 
   --config FILE  configuration; by default, ~/.config/wlwm/config.toml
+  --render MODE  what draws the screen: auto (the GPU if there is one), cpu or gpu
   -h, --help     shows this help

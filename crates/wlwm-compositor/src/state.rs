@@ -52,6 +52,7 @@ use wlwm_theme::{Mode, Skin};
 use wlwm_ui::Fonts;
 
 use crate::{
+    engine::Engine,
     geometry::{FramePart, Layout, Rect, Shape, frame_part},
     grab::Dropped,
     i18n::Texts,
@@ -207,6 +208,7 @@ pub struct Wlwm {
     pub(crate) last_title_click: Option<(Window, Instant, Point<f64, Logical>)>,
     /// Corre en una ventana de otro escritorio.
     pub(crate) nested: bool,
+    pub(crate) engine: Engine,
     pub(crate) menu: Option<SystemMenu>,
     pub(crate) snap_panel: Option<SnapPanel>,
     /// El puntero está detenido sobre «maximizar».
@@ -280,6 +282,7 @@ impl Wlwm {
             pressed: None,
             last_title_click: None,
             nested: false,
+            engine: Engine::default(),
             menu: None,
             snap_panel: None,
             snap_waiting: None,
@@ -413,6 +416,13 @@ impl Wlwm {
             .env("WAYLAND_DISPLAY", socket)
             .env_remove("DISPLAY")
             .env_remove(wlwm_ipc::NESTED);
+        // Que wlwm dibuje por CPU no obliga a los programas que abre.
+        for (name, value) in &self.engine.before {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
         if self.nested {
             command.env(wlwm_ipc::NESTED, "1");
         }
@@ -621,6 +631,11 @@ impl Wlwm {
 
     /// Ofrece a los clientes los formatos de búfer de GPU que entiende el renderizador.
     pub(crate) fn enable_dmabuf(&mut self, renderer: &GlesRenderer) {
+        if self.engine.forced {
+            // Con una GPU presente los programas dibujarían en su memoria, que el procesador no
+            // siempre puede leer. Sin esta oferta mandan memoria común.
+            return;
+        }
         let formats = renderer.dmabuf_formats();
         let mut writable = renderer.egl_context().dmabuf_render_formats().iter();
         self.protocols.capture.gpu = writable.any(|format| format.code == Fourcc::Xrgb8888);

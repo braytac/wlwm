@@ -1,4 +1,4 @@
-Uso: wlwm-session [--config ARCHIVO]
+Uso: wlwm-session [--config ARCHIVO] [--render MODO]
 
 Abre una sesión completa: el compositor, el escritorio, la barra y los programas de inicio
 automático. Termina cuando se cierra la sesión, sin dejar nada corriendo.
@@ -6,4 +6,5 @@ automático. Termina cuando se cierra la sesión, sin dejar nada corriendo.
 Los mensajes quedan en ~/.local/state/wlwm/session.log.
 
   --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
+  --render MODO     quién dibuja la pantalla: auto (la GPU si hay), cpu o gpu
   -h, --help        muestra esta ayuda

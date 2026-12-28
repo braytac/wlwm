@@ -28,6 +28,7 @@ fn help() -> &'static str {
 
 fn main() -> anyhow::Result<ExitCode> {
     let mut config = None;
+    let mut render = None;
     let mut ready = false;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
@@ -40,13 +41,17 @@ fn main() -> anyhow::Result<ExitCode> {
                 Some(path) => config = Some(PathBuf::from(path)),
                 None => bail!("--config\n\n{}", help()),
             },
+            Some("--render") => match args.next().and_then(|name| name.to_str()?.parse().ok()) {
+                Some(mode) => render = Some(mode),
+                None => bail!("--render\n\n{}", help()),
+            },
             Some(READY) => ready = true,
             _ => bail!("{}\n\n{}", arg.to_string_lossy(), help()),
         }
     }
     if !ready {
         // Solo vuelve si falló.
-        return Err(setup::restart(config.as_deref()));
+        return Err(setup::restart(config.as_deref(), render));
     }
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn,wlwm_session=info,wlwm_xdg=info"));
@@ -54,7 +59,7 @@ fn main() -> anyhow::Result<ExitCode> {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
-    let ended_well = supervisor::run(config);
+    let ended_well = supervisor::run(config, render);
     setup::clean();
     Ok(if ended_well? {
         ExitCode::SUCCESS
