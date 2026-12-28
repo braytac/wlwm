@@ -76,7 +76,8 @@ The lock screen needs the PAM rules, which the package installs.
 ## Usage
 
 - Drag a title bar to move the window; drag it to an edge or corner of the screen to snap it.
-- Double-click the title bar to maximize; right-click it to open the system menu.
+- Double-click the title bar to maximize; right-click it to open the system menu, which can also keep the window
+  always on top.
 - On the taskbar, click to open, focus or minimize; middle-click to open another window; scroll to cycle through the
   windows of a group; drag to reorder and right-click to pin.
 - Icons from other programs start out behind the arrow next to the clock; drag them to the taskbar to keep them

@@ -75,7 +75,7 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 ## Uso
 
 - Arrastrar el título mueve la ventana; al borde o a una esquina de la pantalla, la acopla.
-- Doble clic en el título maximiza; clic derecho abre el menú de sistema.
+- Doble clic en el título maximiza; clic derecho abre el menú de sistema, que también la deja siempre encima.
 - En la barra, clic abre, enfoca o minimiza; clic central abre otra ventana; la rueda recorre las de
   un grupo; arrastrar cambia el orden y clic derecho ancla.
 - Los íconos de otros programas empiezan en la flecha junto al reloj; arrastralos a la barra para dejarlos

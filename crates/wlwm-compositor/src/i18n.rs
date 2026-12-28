@@ -27,6 +27,8 @@ pub struct Menu {
     pub restore: String,
     pub minimize: String,
     pub maximize: String,
+    pub on_top: String,
+    pub not_on_top: String,
     pub close: String,
 }
 

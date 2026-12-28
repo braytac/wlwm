@@ -50,11 +50,20 @@ use tracing::debug;
 
 use crate::{
     Wlwm, capture::CaptureState, foreign::ForeignState, lock::LockState, output_management::ManagementState,
-    preview::PreviewState, state::Under,
+    preview::PreviewState, state::Under, window,
 };
 
 /// Validez de un permiso de activación.
 const TOKEN_LIFETIME: Duration = Duration::from_secs(10);
+
+/// Programas que pueden traer su propia ventana al frente sin un permiso válido.
+///
+/// pcmanfm abre las carpetas en la ventana que ya tiene y no le pasa el permiso que recibió, o no
+/// recibe ninguno si lo llaman desde una terminal. Solo pide el foco cuando el usuario abre algo.
+const SELF_RAISING: [&str; 1] = ["pcmanfm"];
+
+/// Marca de un permiso que no salió de una acción reciente del usuario.
+struct Unproven;
 
 pub struct Protocols {
     pub compositor: CompositorState,
@@ -185,12 +194,18 @@ impl XdgActivationHandler for Wlwm {
     /// Solo vale el permiso de quien recibió la última pulsación: así una ventana no le roba
     /// el foco a otra.
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
-        let (Some((serial, _)), Some(keyboard)) = (data.serial, self.seat.get_keyboard()) else {
-            return false;
-        };
-        keyboard
-            .last_enter()
-            .is_some_and(|last_enter| serial.is_no_older_than(&last_enter))
+        let last_enter = self
+            .seat
+            .get_keyboard()
+            .and_then(|keyboard| keyboard.last_enter());
+        let proven = matches!((data.serial, last_enter), (Some((serial, _)), Some(last_enter))
+            if serial.is_no_older_than(&last_enter));
+        if !proven {
+            // Se decide al usarlo, cuando se sabe para qué ventana es.
+            self.drop_old_tokens();
+            data.user_data.insert_if_missing_threadsafe(|| Unproven);
+        }
+        true
     }
 
     fn request_activation(
@@ -200,11 +215,11 @@ impl XdgActivationHandler for Wlwm {
         surface: WlSurface,
     ) {
         self.protocols.activation.remove_token(&token);
-        self.protocols
-            .activation
-            .retain_tokens(|_, data| data.timestamp.elapsed() < TOKEN_LIFETIME);
+        self.drop_old_tokens();
         if token_data.timestamp.elapsed() < TOKEN_LIFETIME
             && let Some(window) = self.window_for(&surface).cloned()
+            && (token_data.user_data.get::<Unproven>().is_none()
+                || SELF_RAISING.contains(&window::names(&window).1.as_str()))
         {
             self.activate(&window);
         }
@@ -228,6 +243,12 @@ impl IdleInhibitHandler for Wlwm {
 }
 
 impl Wlwm {
+    fn drop_old_tokens(&mut self) {
+        self.protocols
+            .activation
+            .retain_tokens(|_, data| data.timestamp.elapsed() < TOKEN_LIFETIME);
+    }
+
     /// El protocolo solo cuenta a quien está a la vista.
     pub(crate) fn update_idle_inhibition(&mut self) {
         self.protocols.idle_inhibitors.retain(IsAlive::alive);

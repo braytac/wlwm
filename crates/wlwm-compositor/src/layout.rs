@@ -1,7 +1,7 @@
 //! Manejo de ventanas: acomodar, minimizar, activar y escritorios virtuales.
 
 use smithay::{
-    desktop::Window,
+    desktop::{Window, space::RenderZindex},
     output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State,
     utils::{IsAlive, Logical, Point, Size},
@@ -169,6 +169,9 @@ impl Wlwm {
                 .as_ref()
                 .map_or(self.desktop, |parent| data(parent).desktop.get()),
         );
+        if parent.as_ref().is_some_and(|parent| data(parent).on_top.get()) {
+            mark_on_top(&window, true);
+        }
         self.recent.insert(0, window.clone());
         self.cleared.clear();
         if saved.layout.get() != Layout::Floating {
@@ -311,15 +314,34 @@ impl Wlwm {
         }
     }
 
-    pub(crate) fn minimize(&mut self, window: &Window) {
-        // Un diálogo se minimiza junto con su ventana.
+    /// La ventana principal de la que cuelga `window`, o ella misma.
+    fn root(&self, window: &Window) -> Window {
         let mut root = window.clone();
+        // Un cliente podría armar un ciclo.
         for _ in 0..self.recent.len() {
             match window::parent(&root).and_then(|parent| self.window_for(&parent)) {
                 Some(parent) => root = parent.clone(),
                 None => break,
             }
         }
+        root
+    }
+
+    /// Deja una ventana y sus diálogos por encima de las comunes, o los devuelve con ellas.
+    pub(crate) fn set_on_top(&mut self, window: &Window, on_top: bool) {
+        let root = self.root(window);
+        for window in std::iter::once(root.clone()).chain(self.descendants(&root)) {
+            mark_on_top(&window, on_top);
+            // Subirla vuelve a ordenar todas. Al soltarla queda primera entre las comunes.
+            self.space.raise_element(&window, false);
+        }
+        self.queue_redraw();
+        self.refresh_pointer();
+    }
+
+    pub(crate) fn minimize(&mut self, window: &Window) {
+        // Un diálogo se minimiza junto con su ventana.
+        let root = self.root(window);
         self.set_minimized(&root, true);
         if self.active.as_ref().is_some_and(|active| !self.is_shown(active)) {
             self.focus_next();
@@ -469,12 +491,24 @@ impl Wlwm {
                 trim: self.shape(window).trim,
                 layout: data(window).layout.get(),
                 minimized: data(window).minimized.get(),
+                on_top: data(window).on_top.get(),
                 desktop: data(window).desktop.get(),
                 shown: self.is_shown(window),
                 active: self.active.as_ref() == Some(window),
             })
             .collect()
     }
+}
+
+/// `Space` ordena primero por esta altura y después por la última que subió.
+fn mark_on_top(window: &Window, on_top: bool) {
+    let height = if on_top {
+        RenderZindex::Top
+    } else {
+        RenderZindex::Shell
+    };
+    data(window).on_top.set(on_top);
+    window.override_z_index(height.into());
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -484,6 +518,7 @@ pub struct WindowInfo {
     pub trim: Trim,
     pub layout: Layout,
     pub minimized: bool,
+    pub on_top: bool,
     pub desktop: usize,
     pub shown: bool,
     pub active: bool,
