@@ -28,7 +28,7 @@ use wlwm_ipc::Command as ShellCommand;
 
 use crate::{
     Wlwm,
-    geometry::{Button, Direction, Edges, FramePart, Layout, nearest},
+    geometry::{Button, Direction, Edges, FramePart, Layout, nearest, nearest_corner},
     grab::{Action, WindowGrab},
     state::Under,
     window::{Resize, data},
@@ -488,15 +488,23 @@ impl Wlwm {
         if pressed && !pointer.is_grabbed() && !self.is_locked() {
             let under = self.under(location);
             self.notify_click(&under);
-            match under {
-                Under::Window(window, ..) => self.focus(Some(&window)),
-                Under::Frame(window, part) => {
-                    self.focus(Some(&window));
-                    self.press_frame(window, part, button, location, serial);
+            if self.press_with_alt(&under, button, location, serial) {
+                // Sin arrastre, por ejemplo al redimensionar una maximizada, tampoco llega al programa.
+                if !pointer.is_grabbed() {
+                    self.swallowed_buttons.insert(button);
+                    return;
                 }
-                Under::Layer(layer, ..) => self.click_layer(layer),
-                Under::Lock(..) => {}
-                Under::Nothing => self.focus(None),
+            } else {
+                match under {
+                    Under::Window(window, ..) => self.focus(Some(&window)),
+                    Under::Frame(window, part) => {
+                        self.focus(Some(&window));
+                        self.press_frame(window, part, button, location, serial);
+                    }
+                    Under::Layer(layer, ..) => self.click_layer(layer),
+                    Under::Lock(..) => {}
+                    Under::Nothing => self.focus(None),
+                }
             }
         }
 
@@ -534,6 +542,41 @@ impl Wlwm {
         } else {
             self.close_menu();
         }
+    }
+
+    /// Alt y un botón sobre cualquier parte de una ventana: el izquierdo la mueve y el derecho la
+    /// redimensiona desde la esquina más cercana. Devuelve si la pulsación era para eso.
+    fn press_with_alt(
+        &mut self,
+        under: &Under,
+        button: u32,
+        location: Point<f64, Logical>,
+        serial: Serial,
+    ) -> bool {
+        let (Under::Window(window, ..) | Under::Frame(window, _)) = under else {
+            return false;
+        };
+        let modifiers = self.seat.get_keyboard().map(|keyboard| keyboard.modifier_state());
+        let only_alt = modifiers.is_some_and(|m| m.alt && !m.ctrl && !m.shift && !m.logo);
+        // Una ventana en pantalla completa no se mueve: el clic es del programa.
+        if !only_alt || data(window).layout.get() == Layout::Fullscreen {
+            return false;
+        }
+        let action = match button {
+            BTN_LEFT => Action::Move,
+            BTN_RIGHT => Action::Resize(nearest_corner(self.content(window), location)),
+            _ => return false,
+        };
+        self.focus(Some(window));
+        if matches!(action, Action::Move) || self.shape(window).resizable {
+            let start = GrabStartData {
+                focus: None,
+                button,
+                location,
+            };
+            self.grab_window(window.clone(), start, action, serial);
+        }
+        true
     }
 
     fn press_frame(
