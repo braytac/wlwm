@@ -1,4 +1,4 @@
-# 0039. Rotación de monitores
+# 0040. Rotación de monitores
 
 **Estado:** aceptado (2026-12-28)
 
