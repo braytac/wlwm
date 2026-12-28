@@ -49,7 +49,7 @@ jobs:
             build-essential ca-certificates dbus-daemon dpkg-dev fonts-dejavu-core git pkg-config rustup \
             libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
             >/dev/null
-          rustup toolchain install 1.100.1 --profile minimal
+          rustup toolchain install 1.100.1 --profile minimal --no-self-update
           rustup default 1.100.1
       - name: Dependencias (Fedora)
         if: matrix.format == 'rpm'
