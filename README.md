@@ -69,9 +69,28 @@ Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, Netw
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
 AccountsService.
 
-Programs that only speak X11, such as VirtualBox, need Xwayland (`xwayland`, `xorg-x11-server-Xwayland` or
-`xorg-xwayland`, depending on the distribution). If it is installed, wlwm starts it; if not, everything else works
-the same. On scaled monitors those programs look enlarged.
+Screen sharing uses `xdg-desktop-portal-wlr`. Input methods, such as fcitx5 or IBus, work in the text fields of
+applications, not yet in wlwm's own.
+
+## X11 applications
+
+Programs that only speak X11, such as VirtualBox, need Xwayland. Without it they do not open, and some crash without
+a message. The packages recommend it without requiring it; if it was not installed:
+
+| Distribution | Install |
+|---|---|
+| Debian, Ubuntu | `sudo apt install xwayland` |
+| Fedora | `sudo dnf install xorg-x11-server-Xwayland` |
+| Arch | `sudo pacman -S xorg-xwayland` |
+
+Then log in again: wlwm looks for it at startup and sets `DISPLAY` by itself. Without Xwayland everything else works
+the same. X11 windows get wlwm's frame, snap and maximize like any other, and share the clipboard.
+
+- On scaled monitors they look enlarged and somewhat blurry.
+- You cannot drag and drop between an X11 program and a Wayland one.
+- If Xwayland crashes, its programs are lost and it only comes back in the next session.
+
+Support arrives in the release after 0.2.0: until then you have to [build it](#building-it).
 
 ## Trying it without installing
 
@@ -124,8 +143,9 @@ The lock screen needs the PAM rules, which the package installs.
 
 `wlwmctl` controls wlwm from a terminal: `wlwmctl --help`.
 
-The look, the icon and GTK themes, the wallpaper, the taskbar, the keyboard, the mouse, the monitors and the power
-settings are changed in the Control Panel, without closing anything. Everything is saved in
+The look, the icon and GTK themes, the wallpaper, the taskbar, the keyboard, the mouse, the monitors (resolution,
+scale and rotation) and power (turning the screen off, suspending, power button and lid) are changed in the Control
+Panel, without closing anything. Everything is saved in
 `~/.config/wlwm/config.toml`, along with the shortcuts, which are edited there. The file is optional and is applied
 when you save it; see the [example](docs/config.example.toml) (comments in Spanish).
 
@@ -144,7 +164,8 @@ cargo test --workspace
 
 The tests run without a display and need `dbus-daemon` and `curl`. The ones that compare
 images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
-installed: button widths depend on the font. `dev-winit` pulls in X11 crates, so it is disabled by default.
+installed: button widths depend on the font. The X11 ones need `Xwayland`,
+and are skipped without it. `dev-winit` pulls in the libraries to open a window on X11, so it is disabled by default.
 
 The documentation is in Spanish:
 

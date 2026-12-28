@@ -43,7 +43,7 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Métodos de entrada en los campos de wlwm, como la búsqueda y Ejecutar. Hoy, solo en los otros programas.
 - Compartir una sola ventana. Depende del portal.
 - Avisarle a logind que la pantalla está bloqueada (`LockedHint`).
-- Girar monitores y usar frecuencia variable.
+- Usar frecuencia variable en los monitores.
 - Límites para programas aislados (`security-context`).
 - Entrar desde GDM y SDDM: usan la misma entrada que greetd, pero solo se probó con greetd.
 - Compilar el paquete en Arch: la receta se armó con lo compilado en Ubuntu.

@@ -68,9 +68,29 @@ guardar. El fondo que elijas en Panel de control → Pantalla gana sobre esos.
 Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
 El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
 
-Los programas que solo hablan X11, como VirtualBox, necesitan Xwayland (`xwayland`, `xorg-x11-server-Xwayland` u
-`xorg-xwayland`, según la distribución). Si está instalado, wlwm lo arranca; si no, todo lo demás anda igual. En
-monitores con escala esos programas se ven agrandados.
+Compartir la pantalla usa `xdg-desktop-portal-wlr`. Los métodos de entrada, como fcitx5 o IBus, andan en los
+campos de los programas, todavía no en los de wlwm.
+
+## Programas de X11
+
+Los programas que solo hablan X11, como VirtualBox, necesitan Xwayland. Sin él no abren, y algunos se caen sin
+avisar. Los paquetes lo recomiendan sin exigirlo; si no quedó instalado:
+
+| Distribución | Instalar |
+|---|---|
+| Debian, Ubuntu | `sudo apt install xwayland` |
+| Fedora | `sudo dnf install xorg-x11-server-Xwayland` |
+| Arch | `sudo pacman -S xorg-xwayland` |
+
+Después volvé a iniciar sesión: wlwm lo busca al arrancar y define `DISPLAY` solo. Sin Xwayland todo lo demás anda
+igual. Las ventanas X11 tienen el marco de wlwm, se acoplan y se maximizan como las otras, y comparten el
+portapapeles.
+
+- En monitores con escala se ven agrandadas y algo borrosas.
+- No se puede arrastrar y soltar entre un programa X11 y uno de Wayland.
+- Si Xwayland se cae, se pierden sus programas y vuelve recién en la próxima sesión.
+
+El soporte llega en la versión que sigue a la 0.2.0: hasta entonces hay que [compilarlo](#compilarlo).
 
 ## Probarlo sin instalar
 
@@ -122,8 +142,9 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 
 `wlwmctl` maneja wlwm desde una terminal: `wlwmctl --help`.
 
-El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mouse, los monitores y la energía se cambian en el panel de
-control, sin cerrar nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
+El aspecto, los temas de íconos y de GTK, el fondo, la barra, el teclado, el mouse, los monitores (resolución, escala y giro) y la
+energía (apagar la pantalla, suspender, botón de encendido y tapa) se cambian en el panel de control, sin cerrar
+nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
 editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 
 La pantalla la dibuja la GPU si hay una; si no, el procesador. Para elegirlo está Pantalla → Aceleración en el
@@ -140,7 +161,9 @@ cargo test --workspace
 
 Las pruebas corren sin pantalla y necesitan `dbus-daemon` y `curl`. Las que comparan imágenes
 necesitan Inter y Noto Sans (paquetes `fonts-inter` y `fonts-noto-core`), y fallan con DejaVu Sans Condensed instalada:
-el ancho de los botones depende de la tipografía. `dev-winit` arrastra crates de X11, por eso viene desactivado.
+el ancho de los botones depende de la tipografía. Las de programas X11 necesitan
+`Xwayland`, y sin él se saltean. `dev-winit` arrastra las bibliotecas para abrir una ventana en X11, por eso viene
+desactivado.
 
 - [Investigación](docs/research.md)
 - [Arquitectura](docs/architecture.md)
