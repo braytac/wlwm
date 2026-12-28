@@ -40,6 +40,7 @@ task_margin = 0
 task_gap = 0
 icon_size = 24
 symbol_size = 24
+start_logo = "windows-11"
 alignment = "center"
 indicator = { open_width = 6, active_width = 16, height = 3, bottom = 5, rounded = true, split = false }
 clock_width = 68

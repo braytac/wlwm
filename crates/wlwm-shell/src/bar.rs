@@ -2,7 +2,7 @@
 
 use wlwm_config::Taskbar as Config;
 use wlwm_theme::{Alignment, Fill};
-use wlwm_ui::{Align, Label, Node, Style};
+use wlwm_ui::{Align, Image, Label, Node, Style};
 
 use crate::{
     flyout::Kind,
@@ -200,10 +200,18 @@ fn centered(symbol: Symbol, side: f32, ctx: &mut Ctx) -> ((f32, f32), Node<Msg>)
     (place, image)
 }
 
-/// El logotipo del tema de íconos, si trae y ya llegó, o el propio.
+/// El logotipo de la skin, o el del tema de íconos si trae y ya llegó.
+fn logo(size: i32, ctx: &mut Ctx) -> Option<Image> {
+    match ctx.skin.taskbar.start_logo {
+        Some(logo) => ctx.images.logo(logo, size),
+        None => ctx.images.icon(LOGO, size),
+    }
+}
+
+/// El logotipo, o el símbolo de wlwm.
 fn start_logo(ctx: &mut Ctx) -> Node<Msg> {
     let size = ctx.skin.taskbar.symbol_size;
-    match ctx.images.icon(LOGO, size) {
+    match logo(size, ctx) {
         Some(logo) => image(Some(logo), size),
         None => ctx.symbol(Symbol::Start, size, ctx.skin.colors.taskbar_start),
     }
@@ -227,9 +235,7 @@ fn start_button(open: bool, ctx: &mut Ctx) -> Node<Msg> {
     let back = Node::space(wide, tall);
     // Un botón que es solo un dibujo, como el de Windows 7, cede su lugar entero al del tema.
     let side = own.shape[2].min(own.shape[3]);
-    let whole = (own.text_size == 0)
-        .then(|| ctx.images.icon(LOGO, side))
-        .flatten();
+    let whole = (own.text_size == 0).then(|| logo(side, ctx)).flatten();
     let back = match (open, &whole) {
         (true, _) => back.style(style(fills.start_button_open)),
         (false, None) => back

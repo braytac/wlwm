@@ -93,6 +93,7 @@ Las medidas son enteros en píxeles lógicos: el monitor las multiplica por su e
 | | `extra_buttons` | si la skin tiene botones de búsqueda y de vista de tareas |
 | | `label_width` | ancho de un programa abierto con su título; cero: solo el ícono |
 | | `start` | botón inicio con forma propia: `width`, `shape` (izquierda, arriba, ancho y alto del fondo), `radius`, `icon_left`, `text_left` y `text_size` (cero: sin la palabra). Sin la clave es como los demás |
+| | `start_logo` | logotipo del botón inicio que viene con wlwm: `windows-11`. Sin la clave es el del tema de íconos |
 | | `preview` | miniaturas: `width`, `height`, `padding`, `gap` |
 | `start_menu` | `layout` | nombre del diseño: `tiles`, `pinned-grid` o `two-column` |
 | `lock_screen` | `centered` | hora arriba en el centro, o abajo a la izquierda |
@@ -270,7 +271,8 @@ no hay ninguno deja el que estaba. No los incluye ni los descarga
 Los que elijas en las pestañas «Íconos» y «GTK» de «Apariencia del escritorio» van antes que los de la skin, hasta
 que vuelvas a poner «Según la apariencia». Son `icon_theme` y `gtk_theme` en `[appearance]`.
 
-Si el tema de íconos en uso trae `start-here.png`, el botón inicio lo muestra en lugar del cubo
+Si el tema de íconos en uso trae `start-here.png`, el botón inicio lo muestra en lugar del cubo. La skin de
+Windows 11 usa siempre el suyo
 ([ADR 0034](adr/0034-logotipo-del-tema.md)).
 
 Cuando es la sesión, wlwm escribe `~/.config/gtk-3.0/settings.ini` y las

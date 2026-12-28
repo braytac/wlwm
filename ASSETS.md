@@ -10,7 +10,8 @@ como referencia.
 | `crates/wlwm-desktop/assets/file.svg` | ícono de archivo, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-desktop/assets/app.svg` | ícono de aplicación, si no hay tema de íconos | dibujado para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-lock/assets/*.svg` | símbolos de la pantalla de bloqueo | dibujados para wlwm | GPL-3.0-or-later |
-| `crates/wlwm-shell/assets/*.svg` | símbolos de la barra y los menús; el del botón inicio es propio, no el logotipo de Windows | dibujados para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-shell/assets/*.svg` | símbolos de la barra y los menús, salvo `windows_11.svg`; `start.svg`, el cubo del botón inicio, es propio | dibujados para wlwm | GPL-3.0-or-later |
+| `crates/wlwm-shell/assets/windows_11.svg` | logotipo del botón inicio en la skin de Windows 11 ([ADR 0034](docs/adr/0034-logotipo-del-tema.md)) | `src/status/32/start-here.svg` de [Win11-icon-theme](https://github.com/braytac/Win11-icon-theme), de yeyushengfan258, sin cambios | GPL-3.0 |
 | `crates/wlwm-control/icons/*.svg` | ícono del panel de control y de sus vistas | dibujados para wlwm | GPL-3.0-or-later |
 | `icons/wlwm-win10/**/*.svg` | íconos que le faltan a `Windows-10-Icons`: archivo sin tipo, Markdown, documento, código, base de datos, certificado, libro, biblioteca y carpeta de recientes | dibujados para wlwm | GPL-3.0-or-later |
 | `crates/wlwm-shell/tests/images/*.png`, `crates/wlwm-control/tests/images/*.png` | capturas de wlwm sin textos ni íconos, para las pruebas | generadas por las pruebas | GPL-3.0-or-later |
