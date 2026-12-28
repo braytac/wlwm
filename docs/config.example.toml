@@ -8,6 +8,10 @@ skin = "win10"          # carpeta de una skin; ver docs/skins.md
 mode = "light"          # light o dark
 accent = ""             # color de énfasis, "#rrggbb"; vacío: el de la skin
 transparency = false    # deja ver lo que hay detrás de la barra y los paneles
+blur = false            # con la transparencia, lo muestra borroso; pide más a la GPU
+icon_theme = ""         # carpeta de un tema de íconos instalado; vacía: el que pide la skin
+gtk_theme = ""          # lo mismo para el tema de los programas GTK
+animations = true       # false: los programas GTK no usan animaciones; wlwm no tiene propias
 gtk = true              # viste igual a los programas GTK; false los devuelve a como estaban.
                         # Sin esta línea, los viste salvo que wlwm corra dentro de otro escritorio
 

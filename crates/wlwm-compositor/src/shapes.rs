@@ -21,19 +21,20 @@ use wlwm_theme::{Color, Shadow};
 use crate::{geometry::Rect, render};
 
 #[derive(Clone)]
-struct Programs {
+pub struct Programs {
     plate: GlesPixelProgram,
-    clip: GlesTexProgram,
+    pub clip: GlesTexProgram,
+    pub blur: GlesTexProgram,
 }
 
 /// Se compilan una vez por renderizador. `None` si el controlador no pudo: quedan esquinas rectas,
-/// sin sombras.
-fn programs(renderer: &mut GlesRenderer) -> Option<Programs> {
+/// sin sombras ni desenfoque.
+pub fn programs(renderer: &mut GlesRenderer) -> Option<Programs> {
     if let Some(programs) = renderer.egl_context().user_data().get::<Option<Programs>>() {
         return programs.clone();
     }
     let programs = compile(renderer)
-        .inspect_err(|error| error!(%error, "sin sombras ni esquinas redondeadas"))
+        .inspect_err(|error| error!(%error, "sin sombras, esquinas redondeadas ni desenfoque"))
         .ok();
     let data = renderer.egl_context().user_data();
     data.insert_if_missing(|| programs.clone());
@@ -68,6 +69,10 @@ fn compile(renderer: &mut GlesRenderer) -> Result<Programs, GlesError> {
     Ok(Programs {
         plate: renderer.compile_custom_pixel_shader(include_str!("shaders/plate.frag"), &plate)?,
         clip: renderer.compile_custom_texture_shader(include_str!("shaders/clip.frag"), &clip)?,
+        blur: renderer.compile_custom_texture_shader(
+            include_str!("shaders/blur.frag"),
+            &names(&[("blur_step", _2f)]),
+        )?,
     })
 }
 

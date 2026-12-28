@@ -2,6 +2,7 @@
 //!
 //! El binario `wlwm` usa esta biblioteca; las pruebas la corren sin pantalla.
 
+mod blur;
 mod capture;
 mod cursor;
 pub mod drm;

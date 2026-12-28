@@ -571,6 +571,7 @@ impl App {
                 themes: skin.themes.clone(),
                 fonts: skin.fonts.clone(),
                 dark: skin.mode == Mode::Dark,
+                animations: self.config.appearance.animations,
             }),
         };
         if gtk.send(request).is_err() {

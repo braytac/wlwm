@@ -109,7 +109,16 @@ impl Appearance {
             Some((theme, None)) => ui.text(30.0, 240.0, 320.0, &theme.name),
             None => {}
         }
-        ui.paragraph(15.0, 290.0, 354.0, 3, cx.t("look.gtk_note"));
+        ui.paragraph(15.0, 288.0, 354.0, 2, cx.t("look.gtk_note"));
+        ui.enable(settings.gtk != Some(false));
+        ui.check(
+            "animations",
+            15.0,
+            326.0,
+            cx.t("look.animations"),
+            settings.animations,
+        );
+        ui.enable(true);
     }
 
     fn preview(&self, cx: &Cx) -> Element {
@@ -341,15 +350,18 @@ impl Pages for Appearance {
         ui.check(
             "transparency",
             240.0,
-            196.0,
+            188.0,
             cx.t("look.transparency"),
             settings.transparency,
         );
-        ui.group(15.0, 220.0, 354.0, 126.0, cx.t("look.accent"));
+        ui.enable(settings.transparency);
+        ui.check("blur", 255.0, 207.0, cx.t("look.blur"), settings.blur);
+        ui.enable(true);
+        ui.group(15.0, 226.0, 354.0, 122.0, cx.t("look.accent"));
         ui.radio(
             "own",
             27.0,
-            240.0,
+            243.0,
             cx.t("look.skin_accent"),
             settings.accent.is_empty(),
         );
@@ -358,7 +370,7 @@ impl Pages for Appearance {
                 continue;
             };
             let x = 27.0 + (SWATCH + 3.0) * (index % 12) as f32;
-            let y = 260.0 + (SWATCH - 2.0) * (index / 12) as f32;
+            let y = 263.0 + (SWATCH - 2.0) * (index / 12) as f32;
             let chosen = settings.accent == *name;
             let border = if chosen { color::BLACK } else { color::FIELD_BORDER };
             let width = if chosen { 2.0 } else { 1.0 };
@@ -369,15 +381,15 @@ impl Pages for Appearance {
                 Kind::Canvas(swatch),
             );
         }
-        ui.text(27.0, 313.0, 130.0, cx.t("look.other_color"));
-        ui.field("custom", 160.0, 310.0, 80.0, &self.custom, false);
+        ui.text(27.0, 316.0, 130.0, cx.t("look.other_color"));
+        ui.field("custom", 160.0, 313.0, 80.0, &self.custom, false);
         let typed = self.custom.parse::<Color>().ok();
         if let Some(paint) = typed {
             let style = Style::fill(paint).border(1.0, color::FIELD_BORDER);
             let sample = Kind::Element(Node::space(0.0, 0.0).style(style));
-            ui.add("", Rect::new(248.0, 310.0, 21.0, 21.0), sample);
+            ui.add("", Rect::new(248.0, 313.0, 21.0, 21.0), sample);
         } else if !self.custom.is_empty() {
-            ui.text(248.0, 313.0, 118.0, "#rrggbb");
+            ui.text(248.0, 316.0, 118.0, "#rrggbb");
         }
     }
 
@@ -421,6 +433,14 @@ impl Pages for Appearance {
                 };
             }
             ("transparency", Value::On(on)) => settings.transparency = on,
+            ("blur", Value::On(on)) => {
+                settings.blur = on;
+                return;
+            }
+            ("animations", Value::On(on)) => {
+                settings.animations = on;
+                return;
+            }
             ("own", _) => {
                 settings.accent.clear();
                 self.custom.clear();

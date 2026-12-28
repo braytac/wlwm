@@ -95,7 +95,7 @@ impl Pages for Taskbar {
     }
 
     fn needs(&self) -> &'static [Need] {
-        &[Need::Tray]
+        &[Need::Tray, Need::Skins]
     }
 
     fn height(&self) -> u32 {
@@ -151,6 +151,11 @@ impl Pages for Taskbar {
             .position(|(monitors, _)| *monitors == settings.monitors);
         ui.combo("monitors", 157.0, 150.0, 200.0, names.to_vec(), at);
         ui.group(15.0, 198.0, 354.0, 72.0, cx.t("bar.buttons"));
+        // Una skin de una versión que no los tenía no los muestra.
+        let skins = cx.data.skins.ready().map_or(&[][..], Vec::as_slice);
+        let skin = &cx.config.appearance.skin;
+        let mut skins = skins.iter().filter(|(installed, _)| installed.id == *skin);
+        ui.enable(skins.all(|(_, skin)| skin.taskbar.extra_buttons));
         ui.check("search", 27.0, 218.0, cx.t("bar.search"), settings.search);
         ui.check(
             "task_view",
@@ -159,6 +164,7 @@ impl Pages for Taskbar {
             cx.t("bar.task_view"),
             settings.task_view,
         );
+        ui.enable(true);
     }
 
     fn event(&mut self, id: Id, value: Value, cx: &mut Cx) {

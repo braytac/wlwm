@@ -29,6 +29,7 @@ pub struct Look {
     pub themes: Themes,
     pub fonts: Fonts,
     pub dark: bool,
+    pub animations: bool,
 }
 
 pub enum Request {
@@ -175,6 +176,7 @@ impl<K: Keys> Gtk<K> {
                 ("cursor-size", Some(size.to_string())),
                 ("font-name", Some(quote(&font))),
                 ("color-scheme", Some(quote(scheme))),
+                ("enable-animations", Some(look.animations.to_string())),
             ],
             settings: vec![
                 ("gtk-theme-name", gtk),
@@ -185,6 +187,10 @@ impl<K: Keys> Gtk<K> {
                 (
                     "gtk-application-prefer-dark-theme",
                     Some(u8::from(look.dark).to_string()),
+                ),
+                (
+                    "gtk-enable-animations",
+                    Some(u8::from(look.animations).to_string()),
                 ),
             ],
         }
@@ -262,6 +268,7 @@ impl<K: Keys> Gtk<K> {
                     "gtk-cursor-theme-size",
                     "gtk-font-name",
                     "gtk-application-prefer-dark-theme",
+                    "gtk-enable-animations",
                 ],
             ),
         );
@@ -278,6 +285,7 @@ impl<K: Keys> Gtk<K> {
                 "cursor-size",
                 "font-name",
                 "color-scheme",
+                "enable-animations",
             ];
             for (key, value) in before(saved, &keys) {
                 self.keys.set(key, value.as_deref())?;
@@ -432,6 +440,7 @@ mod tests {
                 size: 12.0,
             },
             dark,
+            animations: !dark,
         }
     }
 
@@ -453,11 +462,13 @@ mod tests {
         assert_eq!(value(&text, "gtk-theme-name"), Some("Adwaita-dark"));
         assert_eq!(value(&text, "gtk-font-name"), Some("Una,Otra, 9"));
         assert_eq!(value(&text, "gtk-application-prefer-dark-theme"), Some("1"));
+        assert_eq!(value(&text, "gtk-enable-animations"), Some("0"));
         assert_eq!(value(&text, "gtk-icon-theme-name"), None);
         assert!(text.starts_with("# mío\n") && text.ends_with("\n\n[Otra]\nx=1\n"));
         let now = gtk.keys.values.borrow().clone();
         assert_eq!(now["gtk-theme"], "'Adwaita-dark'");
         assert_eq!(now["color-scheme"], "'prefer-dark'");
+        assert_eq!(now["enable-animations"], "false");
         assert_eq!(now["scaling-factor"], "2");
         assert!(!now.contains_key("icon-theme"));
 

@@ -4,6 +4,7 @@ use std::{cell::RefCell, sync::Mutex};
 
 use smithay::{
     backend::renderer::{
+        Color32F,
         element::{
             AsRenderElements, Kind,
             memory::MemoryRenderBufferRenderElement,
@@ -22,11 +23,13 @@ use smithay::{
     wayland::{compositor::with_states, shell::wlr_layer::Layer},
 };
 
+use tracing::warn;
 use wlwm_theme::{Color, Skin};
 use wlwm_ui::{Canvas, Fonts, Label, Rect as Area};
 
 use crate::{
     Wlwm,
+    blur::{Backdrop, Blur},
     frame::Look,
     geometry::{FramePart, Layout, Rect, Trim, frame_rect, zone_rect},
     overview::{self, CLOSE, Overview, Target, Title, TitleLook},
@@ -46,6 +49,7 @@ render_elements! {
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
     Clipped=Clipped,
     Plate=PixelShaderElement,
+    Backdrop=Backdrop,
 }
 
 render_elements! {
@@ -85,6 +89,8 @@ struct View<'a> {
     rect: Rect,
     scale: f64,
     elements: Vec<Shown>,
+    /// Superficies que desenfocan lo que tienen detrás, que empieza en ese lugar de `elements`.
+    blurred: Vec<(usize, LayerSurface, Rect, i32)>,
 }
 
 /// Todo lo visible en `output`, de adelante hacia atrás.
@@ -105,8 +111,10 @@ pub fn elements(
         rect: state.output_rect(output),
         scale: output.current_scale().fractional_scale(),
         elements: Vec::new(),
+        blurred: Vec::new(),
     };
     let result = view.collect(state, cursor);
+    view.blur(solid(state.skin.colors.desktop_background));
     let elements = view.elements;
     state.fonts = Some(fonts);
     result.map(|()| elements)
@@ -131,6 +139,7 @@ pub fn window_elements(
         rect: Rect::from_size(size),
         scale: output.current_scale().fractional_scale(),
         elements: Vec::new(),
+        blurred: Vec::new(),
     };
     let content = state.content(window);
     let frame = frame_rect(content, state.shape(window).trim);
@@ -300,11 +309,51 @@ impl View<'_> {
             );
             let visible = !elements.is_empty();
             self.push(elements);
+            self.mark_blurred(state, surface, rect, visible);
             if visible {
                 self.layer_shadow(state, surface, rect, free);
             }
         }
         Ok(())
+    }
+
+    /// Anota la barra y los paneles, si van con desenfoque.
+    fn mark_blurred(&mut self, state: &Wlwm, surface: &LayerSurface, rect: Rect, visible: bool) {
+        let radius = match surface.namespace() {
+            "wlwm-taskbar" => 0,
+            "wlwm-panel" => state.skin.radius.panel,
+            _ => return,
+        };
+        let settings = &state.config().appearance;
+        if settings.transparency && settings.blur && visible {
+            let mark = (self.elements.len(), surface.clone(), rect, radius);
+            self.blurred.push(mark);
+        } else if let Some(blur) = surface.user_data().get::<RefCell<Blur>>() {
+            blur.borrow_mut().clear();
+        }
+    }
+
+    /// Pone lo desenfocado en su lugar, de atrás hacia adelante: un panel puede tapar la barra.
+    fn blur(&mut self, background: Color32F) {
+        for (index, surface, rect, radius) in std::mem::take(&mut self.blurred).into_iter().rev() {
+            let blur = surface.user_data().get_or_insert(RefCell::<Blur>::default);
+            let backdrop = blur.borrow_mut().element(
+                self.renderer,
+                &self.elements[index..],
+                background,
+                rect.to_physical_precise_round(self.scale),
+                f64::from(radius) * self.scale,
+                self.scale,
+            );
+            match backdrop {
+                Ok(Some(backdrop)) => self
+                    .elements
+                    .insert(index, Shown::Plain(Element::Backdrop(backdrop))),
+                Ok(None) => {}
+                // Queda translúcido, sin desenfocar.
+                Err(error) => warn!(%error, "no se pudo desenfocar"),
+            }
+        }
     }
 
     /// Los paneles de wlwm van con sombra. Los de otros programas traen la suya, si quieren.
