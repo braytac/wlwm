@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="base" cx="0.5" cy="0.52" r="0.78"><stop offset="0" stop-color="#4fc0ee"/><stop offset="0.3" stop-color="#1f8dd0"/><stop offset="0.65" stop-color="#0f5da6"/><stop offset="1" stop-color="#062c63"/></radialGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#f4fdff" stop-opacity="0.95"/><stop offset="0.18" stop-color="#c5f0ff" stop-opacity="0.6"/><stop offset="0.5" stop-color="#6fd0f7" stop-opacity="0.22"/><stop offset="1" stop-color="#6fd0f7" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ray" cx="960" cy="560" r="1150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d8f6ff" stop-opacity="0.42"/><stop offset="0.45" stop-color="#8fdcfb" stop-opacity="0.13"/><stop offset="1" stop-color="#8fdcfb" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9be7ff" stop-opacity="0"/><stop offset="0.45" stop-color="#e9fbff" stop-opacity="0.55"/><stop offset="1" stop-color="#9be7ff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a6e05a" stop-opacity="0"/><stop offset="0.5" stop-color="#c9f07e" stop-opacity="0.5"/><stop offset="1" stop-color="#a6e05a" stop-opacity="0"/></linearGradient>
+    <radialGradient id="dot" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff" stop-opacity="0.7"/><stop offset="0.3" stop-color="#d6f5ff" stop-opacity="0.25"/><stop offset="1" stop-color="#d6f5ff" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="thin" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <g fill="url(#ray)" filter="url(#soft)">
+    <path d="M960 560L2460 560 2454 689Z"/>
+    <path d="M960 560L2421 899 2370 1072Z"/>
+    <path d="M960 560L2297 1240 2215 1381Z"/>
+    <path d="M960 560L2033 1608 1970 1669Z"/>
+    <path d="M960 560L1693 1869 1618 1908Z"/>
+    <path d="M960 560L1321 2016 1234 2035Z"/>
+    <path d="M960 560L1045 2058 900 2059Z"/>
+    <path d="M960 560L450 1971 359 1934Z"/>
+    <path d="M960 560L149 1822 6 1717Z"/>
+    <path d="M960 560L-323 1338 -402 1188Z"/>
+    <path d="M960 560L-500 903 -536 674Z"/>
+    <path d="M960 560L-539 500 -515 288Z"/>
+    <path d="M960 560L-445 35 -406 -59Z"/>
+    <path d="M960 560L-312 -235 -240 -340Z"/>
+    <path d="M960 560L85 -658 174 -717Z"/>
+    <path d="M960 560L509 -871 683 -914Z"/>
+    <path d="M960 560L975 -940 1139 -929Z"/>
+    <path d="M960 560L1316 -897 1401 -874Z"/>
+    <path d="M960 560L1617 -788 1778 -697Z"/>
+    <path d="M960 560L2021 -500 2108 -406Z"/>
+    <path d="M960 560L2310 -95 2368 43Z"/>
+    <path d="M960 560L2437 301 2459 503Z"/>
+  </g>
+  <ellipse cx="960" cy="560" rx="620" ry="480" fill="url(#core)"/>
+  <g filter="url(#thin)">
+    <path d="M-40 850C420 760 700 550 1130 640S1640 790 1960 510L1960 516C1640 804 1420 710 1130 652S420 776 -40 858Z" fill="url(#ribbon)"/>
+    <path d="M-40 858C420 786 700 558 1130 666S1640 798 1960 554L1960 560C1640 812 1420 736 1130 678S420 802 -40 866Z" fill="url(#ribbon)"/>
+    <path d="M-40 866C420 812 700 566 1130 692S1640 806 1960 598L1960 604C1640 820 1420 762 1130 704S420 828 -40 874Z" fill="url(#green)"/>
+    <path d="M-40 874C420 838 700 574 1130 718S1640 814 1960 642L1960 648C1640 828 1420 788 1130 730S420 854 -40 882Z" fill="url(#ribbon)"/>
+    <path d="M-40 882C420 864 700 582 1130 744S1640 822 1960 686L1960 692C1640 836 1420 814 1130 756S420 880 -40 890Z" fill="url(#ribbon)"/>
+    <path d="M-40 890C420 890 700 590 1130 770S1640 830 1960 730L1960 736C1640 844 1420 840 1130 782S420 906 -40 898Z" fill="url(#green)"/>
+    <path d="M-40 898C420 916 700 598 1130 796S1640 838 1960 774L1960 780C1640 852 1420 866 1130 808S420 932 -40 906Z" fill="url(#ribbon)"/>
+  </g>
+  <circle cx="227" cy="708" r="9" fill="url(#dot)"/>
+  <circle cx="1135" cy="626" r="14" fill="url(#dot)"/>
+  <circle cx="1553" cy="579" r="14" fill="url(#dot)"/>
+  <circle cx="1307" cy="194" r="14" fill="url(#dot)"/>
+  <circle cx="1108" cy="548" r="6" fill="url(#dot)"/>
+  <circle cx="1610" cy="470" r="9" fill="url(#dot)"/>
+  <circle cx="1061" cy="551" r="9" fill="url(#dot)"/>
+  <circle cx="1428" cy="199" r="6" fill="url(#dot)"/>
+  <circle cx="1233" cy="928" r="34" fill="url(#dot)"/>
+  <circle cx="756" cy="831" r="14" fill="url(#dot)"/>
+  <circle cx="1277" cy="628" r="14" fill="url(#dot)"/>
+  <circle cx="1692" cy="587" r="34" fill="url(#dot)"/>
+  <circle cx="1780" cy="215" r="6" fill="url(#dot)"/>
+  <circle cx="1030" cy="833" r="14" fill="url(#dot)"/>
+  <circle cx="184" cy="868" r="6" fill="url(#dot)"/>
+  <circle cx="1385" cy="711" r="14" fill="url(#dot)"/>
+  <circle cx="642" cy="853" r="22" fill="url(#dot)"/>
+  <circle cx="1429" cy="475" r="22" fill="url(#dot)"/>
+  <circle cx="1005" cy="483" r="6" fill="url(#dot)"/>
+  <circle cx="1311" cy="239" r="9" fill="url(#dot)"/>
+  <circle cx="180" cy="343" r="22" fill="url(#dot)"/>
+  <circle cx="324" cy="876" r="14" fill="url(#dot)"/>
+  <circle cx="874" cy="520" r="9" fill="url(#dot)"/>
+  <circle cx="225" cy="290" r="22" fill="url(#dot)"/>
+  <circle cx="882" cy="682" r="22" fill="url(#dot)"/>
+  <circle cx="340" cy="958" r="14" fill="url(#dot)"/>
+</svg>
