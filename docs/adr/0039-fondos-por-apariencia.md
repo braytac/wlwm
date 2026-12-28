@@ -1,4 +1,4 @@
-# 0037. Fondo por defecto de cada apariencia
+# 0039. Fondo por defecto de cada apariencia
 
 **Estado:** aceptado (2026-12-28)
 
