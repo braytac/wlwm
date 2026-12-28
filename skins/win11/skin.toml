@@ -14,7 +14,7 @@ icons = ["Win11", "Adwaita", "gnome"]
 cursor = ["Fluent-cursors", "Adwaita"]
 
 [themes.dark]
-gtk = ["Fluent-Dark", "Adwaita-dark"]
+gtk = ["Fluent-Dark", "Adwaita-dark", "wlwm-dark", "Adwaita"]
 icons = ["Win11-dark", "Adwaita", "gnome"]
 cursor = ["Fluent-dark-cursors", "Adwaita"]
 

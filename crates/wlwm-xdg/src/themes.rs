@@ -8,8 +8,8 @@ use std::{
 
 use crate::{dirs::Dirs, ini::Ini, locale::Locale, read_text};
 
-/// Vienen dentro de GTK 3.
-const BUILTIN_GTK: [&str; 3] = ["Adwaita", "Adwaita-dark", "HighContrast"];
+/// Vienen dentro de GTK 3. `Adwaita-dark` no: sin instalarlo, GTK muestra el claro.
+const BUILTIN_GTK: [&str; 2] = ["Adwaita", "HighContrast"];
 
 /// Tamaño máximo de un `index.theme`. El de un tema grande pasa de 100 KB.
 const MAX_BYTES: u64 = 1 << 20;
@@ -198,8 +198,8 @@ mod tests {
         let wanted = names(&["Falta", "Viejo", "Nuevo", "Adwaita"]);
         assert_eq!(gtk(&dirs, &wanted), Some("Nuevo"));
         assert_eq!(
-            gtk(&dirs, &names(&["Falta", "Adwaita-dark"])),
-            Some("Adwaita-dark")
+            gtk(&dirs, &names(&["Adwaita-dark", "HighContrast"])),
+            Some("HighContrast")
         );
         let wanted = names(&["../data/icons/Flechas", "", "Flechas", "Figuras"]);
         assert_eq!(icons(&dirs, &wanted), Some("Figuras"));

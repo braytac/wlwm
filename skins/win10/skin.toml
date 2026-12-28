@@ -19,7 +19,7 @@ icons = ["wlwm-win10", "Windows-10-Icons", "Adwaita", "gnome"]
 cursor = ["Windows-10-Icons", "Adwaita"]
 
 [themes.dark]
-gtk = ["Windows-10-Dark", "Adwaita-dark"]
+gtk = ["Windows-10-Dark", "Adwaita-dark", "wlwm-dark", "Adwaita"]
 icons = ["wlwm-win10", "Windows-10-Icons", "Adwaita", "gnome"]
 cursor = ["Windows-10-Icons", "Adwaita"]
 

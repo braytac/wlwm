@@ -273,6 +273,10 @@ Cada skin nombra temas de GTK, de íconos y de cursor. wlwm usa el primero que e
 no hay ninguno deja el que estaba. No los incluye ni los descarga
 ([ADR 0003](adr/0003-temas-externos.md)).
 
+El tema de GTK del modo oscuro tiene que ser oscuro por sí mismo y decir «dark» en el nombre: así los programas
+abiertos cambian al momento. El último de la lista puede ser `wlwm-dark`, que viene con wlwm
+([ADR 0041](adr/0041-oscuro-sin-preferencia.md)).
+
 Los que elijas en las pestañas «Íconos» y «GTK» de «Apariencia del escritorio» van antes que los de la skin, hasta
 que vuelvas a poner «Según la apariencia». Son `icon_theme` y `gtk_theme` en `[appearance]`.
 

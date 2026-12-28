@@ -57,6 +57,7 @@ install -Dm644 %{wlwm_root}/LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
 %{_bindir}/wlwmctl
 %{_datadir}/applications/wlwm-control.desktop
 %{_datadir}/icons/wlwm-win10
+%{_datadir}/themes/wlwm-dark
 %{_datadir}/wayland-sessions/wlwm.desktop
 %{_datadir}/wlwm
 %dir %{_datadir}/xdg-desktop-portal

@@ -166,6 +166,9 @@ impl<K: Keys> Gtk<K> {
         // La skin mide en píxeles; GTK, en puntos de 1/72 de pulgada con 96 píxeles por pulgada.
         let points = look.fonts.size * 72.0 / 96.0;
         let font = format!("{}, {points}", look.fonts.family.join(","));
+        // Un programa abierto no vuelve a leer `prefer-dark`: si el tema ya es oscuro, no se pide, para
+        // que al pasar a claro no siga usando la variante oscura.
+        let prefer_dark = look.dark && !gtk.as_deref().is_some_and(is_dark);
         let scheme = if look.dark { "prefer-dark" } else { "default" };
         let quoted = |value: &Option<String>| value.as_deref().map(quote);
         Values {
@@ -186,7 +189,7 @@ impl<K: Keys> Gtk<K> {
                 ("gtk-font-name", Some(font)),
                 (
                     "gtk-application-prefer-dark-theme",
-                    Some(u8::from(look.dark).to_string()),
+                    Some(u8::from(prefer_dark).to_string()),
                 ),
                 (
                     "gtk-enable-animations",
@@ -310,6 +313,11 @@ impl<K: Keys> Gtk<K> {
         let real = fs::canonicalize(&self.file);
         store::write(real.as_deref().unwrap_or(&self.file), text)
     }
+}
+
+/// Un tema que es oscuro aunque no se pida la variante oscura.
+fn is_dark(theme: &str) -> bool {
+    theme.to_lowercase().contains("dark")
 }
 
 /// Texto de GVariant.
@@ -457,16 +465,19 @@ mod tests {
 
         // Cambiar dos veces no pisa el respaldo.
         gtk.apply(&look("Adwaita", false)).unwrap();
-        gtk.apply(&look("Adwaita-dark", true)).unwrap();
+        let dark = home.path().join("data/themes/Uno-Dark/gtk-3.0/gtk.css");
+        fs::create_dir_all(dark.parent().unwrap()).unwrap();
+        fs::write(dark, "").unwrap();
+        gtk.apply(&look("Uno-Dark", true)).unwrap();
         let text = fs::read_to_string(&gtk.file).unwrap();
-        assert_eq!(value(&text, "gtk-theme-name"), Some("Adwaita-dark"));
+        assert_eq!(value(&text, "gtk-theme-name"), Some("Uno-Dark"));
         assert_eq!(value(&text, "gtk-font-name"), Some("Una,Otra, 9"));
-        assert_eq!(value(&text, "gtk-application-prefer-dark-theme"), Some("1"));
+        assert_eq!(value(&text, "gtk-application-prefer-dark-theme"), Some("0"));
         assert_eq!(value(&text, "gtk-enable-animations"), Some("0"));
         assert_eq!(value(&text, "gtk-icon-theme-name"), None);
         assert!(text.starts_with("# mío\n") && text.ends_with("\n\n[Otra]\nx=1\n"));
         let now = gtk.keys.values.borrow().clone();
-        assert_eq!(now["gtk-theme"], "'Adwaita-dark'");
+        assert_eq!(now["gtk-theme"], "'Uno-Dark'");
         assert_eq!(now["color-scheme"], "'prefer-dark'");
         assert_eq!(now["enable-animations"], "false");
         assert_eq!(now["scaling-factor"], "2");
@@ -479,6 +490,18 @@ mod tests {
         assert!(!gtk.backup.exists());
         // Sin respaldo no hay nada que hacer.
         gtk.restore().unwrap();
+    }
+
+    #[test]
+    fn a_theme_for_both_modes_is_asked_for_its_dark_variant() {
+        let home = tempfile::tempdir().unwrap();
+        let gtk = gtk(home.path());
+        for dark in [true, false] {
+            gtk.apply(&look("Adwaita", dark)).unwrap();
+            let text = fs::read_to_string(&gtk.file).unwrap();
+            let expected = if dark { "1" } else { "0" };
+            assert_eq!(value(&text, "gtk-application-prefer-dark-theme"), Some(expected));
+        }
     }
 
     #[test]

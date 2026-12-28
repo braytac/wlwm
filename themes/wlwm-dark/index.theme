@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Adwaita (dark)
+Name[es]=Adwaita (oscuro)
+Comment=The dark variant of the theme inside GTK, under a name of its own
+Comment[es]=La variante oscura del tema que trae GTK, con nombre propio
+
+[X-GNOME-Metatheme]
+GtkTheme=wlwm-dark
