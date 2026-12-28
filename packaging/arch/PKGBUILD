@@ -15,6 +15,7 @@ license=(GPL-3.0-or-later)
 depends=(dbus gcc-libs glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs)
 makedepends=(cargo pkgconf)
 optdepends=(
+    'adwaita-icon-theme-legacy: icons of the control panel without the downloaded themes'
     'foot: default terminal'
     'inter-font: font of the interface'
     'mate-polkit: ask for the password when a change needs permission'

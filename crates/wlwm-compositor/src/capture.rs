@@ -1,15 +1,16 @@
 //! Capturas de un monitor o de una ventana, sueltas o seguidas.
 //!
 //! Hay dos protocolos: `ext-image-copy-capture`, el actual, y `wlr-screencopy`, que usan `grim` y
-//! las versiones viejas de xdg-desktop-portal-wlr. Los dos entregan la imagen en memoria común.
+//! las versiones viejas de xdg-desktop-portal-wlr. Los dos entregan la imagen en memoria común; el
+//! segundo también en búferes de la GPU, porque xdg-desktop-portal-wlr 0.7 no comparte la pantalla sin ellos.
 
 use std::time::Duration;
 
 use smithay::{
     backend::{
-        allocator::Fourcc,
+        allocator::{Buffer as _, Fourcc},
         renderer::{
-            Bind, Color32F, ExportMem, Offscreen,
+            Bind, Blit, Color32F, ExportMem, Offscreen, TextureFilter,
             damage::OutputDamageTracker,
             element::RenderElement,
             gles::{GlesRenderer, GlesTexture},
@@ -31,6 +32,7 @@ use smithay::{
     utils::{Buffer, Clock, IsAlive, Logical, Monotonic, Physical, Rectangle, Size, Transform},
     wayland::{
         Dispatch2, GlobalDispatch2,
+        dmabuf::get_dmabuf,
         foreign_toplevel_list::{
             ForeignToplevelHandle, ForeignToplevelListHandler, ForeignToplevelListState,
         },
@@ -55,6 +57,8 @@ use crate::{
 };
 
 const WLR_VERSION: u32 = 3;
+/// Formato de los cuadros de `wlr-screencopy`, en memoria común y de la GPU.
+const WLR_FORMAT: (Format, Fourcc) = (Format::Xrgb8888, Fourcc::Xrgb8888);
 /// Bytes por píxel de los formatos que se ofrecen.
 const PIXEL: i32 = 4;
 
@@ -74,6 +78,8 @@ pub struct CaptureState {
     jobs: Vec<Job>,
     /// Ya se pidió atender los pedidos.
     called: bool,
+    /// Se puede copiar a un búfer de la GPU.
+    pub gpu: bool,
 }
 
 /// Capturas seguidas de lo mismo: se manda un cuadro nuevo solo si algo cambió.
@@ -126,6 +132,7 @@ impl CaptureState {
             streams: Vec::new(),
             jobs: Vec::new(),
             called: false,
+            gpu: false,
         }
     }
 }
@@ -371,6 +378,15 @@ fn copy<E: RenderElement<GlesRenderer>>(
             .render_output(renderer, &mut target, 0, elements, background)?
             .sync
             .wait()?;
+        if let Ok(dmabuf) = get_dmabuf(buffer) {
+            let mut dmabuf = dmabuf.clone();
+            let mut to = renderer.bind(&mut dmabuf)?;
+            let whole = Rectangle::from_size(region.size);
+            renderer
+                .blit(&target, &mut to, region, whole, TextureFilter::Nearest)?
+                .wait()?;
+            return Ok(ready(damage, region));
+        }
         let part = Rectangle::new(
             (region.loc.x, region.loc.y).into(),
             (region.size.w, region.size.h).into(),
@@ -379,12 +395,17 @@ fn copy<E: RenderElement<GlesRenderer>>(
     };
     let pixels = renderer.map_texture(&mapping)?;
     write(buffer, pixels, region.size)?;
+    Ok(ready(damage, region))
+}
+
+/// Lo que cambió, contado desde la esquina de `region`.
+fn ready(damage: Vec<Rectangle<i32, Physical>>, region: Rectangle<i32, Physical>) -> Outcome {
     let damage = damage.into_iter().filter_map(|rect| {
         let mut rect = rect.intersection(region)?;
         rect.loc -= region.loc;
         Some(rect)
     });
-    Ok(Outcome::Ready(damage.collect()))
+    Outcome::Ready(damage.collect())
 }
 
 /// Copia `pixels`, sin espacio entre renglones, al búfer de un cliente.
@@ -587,8 +608,11 @@ impl Dispatch2<WlrManager, Wlwm> for WlrData {
         match size {
             Some(size) => {
                 let (width, height) = (size.w as u32, size.h as u32);
-                frame.buffer(Format::Xrgb8888, width, height, width * PIXEL as u32);
+                frame.buffer(WLR_FORMAT.0, width, height, width * PIXEL as u32);
                 if frame.version() >= 3 {
+                    if state.protocols.capture.gpu {
+                        frame.linux_dmabuf(WLR_FORMAT.1 as u32, width, height);
+                    }
                     frame.buffer_done();
                 }
             }
@@ -629,10 +653,16 @@ impl Dispatch2<WlrFrame, Wlwm> for WlrFrameData {
         }
         let size = wanted.region.size;
         let fits = |data: BufferData| {
-            let wanted = (size.w, size.h, size.w * PIXEL, Format::Xrgb8888);
+            let wanted = (size.w, size.h, size.w * PIXEL, WLR_FORMAT.0);
             (data.width, data.height, data.stride, data.format) == wanted
         };
-        let valid: Result<bool, BufferAccessError> = with_buffer_contents(&buffer, |_, _, data| fits(data));
+        let valid: Result<bool, BufferAccessError> = match get_dmabuf(&buffer) {
+            Ok(dmabuf) => {
+                let same = dmabuf.size() == (size.w, size.h).into();
+                Ok(state.protocols.capture.gpu && same && dmabuf.format().code == WLR_FORMAT.1)
+            }
+            Err(_) => with_buffer_contents(&buffer, |_, _, data| fits(data)),
+        };
         if !matches!(valid, Ok(true)) {
             debug!(?valid, "búfer de captura inválido");
             return frame.post_error(wlr_frame::Error::InvalidBuffer, "el búfer no es el pedido");

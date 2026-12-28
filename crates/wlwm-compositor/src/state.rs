@@ -11,7 +11,7 @@ use std::{
 use anyhow::Context;
 use smithay::{
     backend::{
-        allocator::dmabuf::Dmabuf,
+        allocator::{Fourcc, dmabuf::Dmabuf},
         egl::EGLDevice,
         renderer::{ImportDma, gles::GlesRenderer},
     },
@@ -619,6 +619,8 @@ impl Wlwm {
     /// Ofrece a los clientes los formatos de búfer de GPU que entiende el renderizador.
     pub(crate) fn enable_dmabuf(&mut self, renderer: &GlesRenderer) {
         let formats = renderer.dmabuf_formats();
+        let mut writable = renderer.egl_context().dmabuf_render_formats().iter();
+        self.protocols.capture.gpu = writable.any(|format| format.code == Fourcc::Xrgb8888);
         let device = EGLDevice::device_for_display(renderer.egl_context().display())
             .and_then(|device| device.try_get_render_node())
             .ok()
