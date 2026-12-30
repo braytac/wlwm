@@ -320,6 +320,11 @@ impl Wlwm {
 
     /// Aplica una configuración ya validada.
     pub fn apply_config(&mut self, mut config: Config) {
+        // Sin esto, cada descarga del primer inicio volvería a aplicar monitores y teclado.
+        if self.config.differs_only_in_setup(&config) {
+            self.config.setup = config.setup;
+            return;
+        }
         self.keep_trial(&mut config);
         self.restore_keymap();
         if let Some(keyboard) = self.seat.get_keyboard() {

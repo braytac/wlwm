@@ -68,8 +68,17 @@ guardar. El fondo que elijas en Panel de control → Pantalla gana sobre esos.
 Volumen, red, batería y Bluetooth necesitan PulseAudio o `pipewire-pulse`, NetworkManager, UPower y BlueZ.
 El indicador de lo que no esté no aparece. Cambiar la hora o la cuenta usa timedate1 y AccountsService.
 
+Lo que copiás queda en CopyQ, al lado del reloj. Para que no arranque, desactivalo en los programas de inicio del
+Panel de control.
+
 Compartir la pantalla usa `xdg-desktop-portal-wlr`. Los métodos de entrada, como fcitx5 o IBus, andan en los
 campos de los programas, todavía no en los de wlwm.
+
+## En una ventana
+
+Si ejecutás `wlwm-session` desde una terminal dentro de otro escritorio, X11 o Wayland, wlwm se abre en una ventana.
+Cerrarla lo termina. Apagar, reiniciar y suspender desde esa ventana actúan sobre el equipo real. Con el `.tar.zst`,
+en X11 hace falta además `libxkbcommon-x11`, que `install.sh` no detecta.
 
 ## Programas de X11
 
@@ -97,8 +106,8 @@ Disponible desde la 0.2.1.
 Dentro de tu escritorio. Si tu sesión es X11, instalá también `libxkbcommon-x11-0`.
 
 ```sh
-cargo build --release --workspace --features wlwm-compositor/dev-winit
-PATH="$PWD/target/release:$PATH" wlwm-session
+cargo build --release --workspace
+PATH="$PWD/target/release:$PWD/tools:$PATH" XDG_DATA_DIRS="$PWD/data:$PWD:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" wlwm-session
 ```
 
 El bloqueo necesita las reglas de PAM, que instala el paquete.
@@ -162,8 +171,7 @@ cargo test --workspace
 Las pruebas corren sin pantalla y necesitan `dbus-daemon` y `curl`. Las que comparan imágenes
 necesitan Inter y Noto Sans (paquetes `fonts-inter` y `fonts-noto-core`), y fallan con DejaVu Sans Condensed instalada:
 el ancho de los botones depende de la tipografía. Las de programas X11 necesitan
-`Xwayland`, y sin él se saltean. `dev-winit` arrastra las bibliotecas para abrir una ventana en X11, por eso viene
-desactivado.
+`Xwayland`, y sin él se saltean.
 
 - [Investigación](docs/research.md)
 - [Arquitectura](docs/architecture.md)

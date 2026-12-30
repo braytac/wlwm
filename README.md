@@ -69,8 +69,17 @@ Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, Netw
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
 AccountsService.
 
+What you copy is kept in CopyQ, next to the clock. To stop it from starting, turn it off in the startup programs of
+the Control Panel.
+
 Screen sharing uses `xdg-desktop-portal-wlr`. Input methods, such as fcitx5 or IBus, work in the text fields of
 applications, not yet in wlwm's own.
+
+## In a window
+
+Running `wlwm-session` from a terminal inside another desktop, X11 or Wayland, opens wlwm in a window. Closing it ends
+wlwm. Power off, restart and suspend from that window act on the real computer. With the `.tar.zst`, X11 also needs
+`libxkbcommon-x11`, which `install.sh` does not detect.
 
 ## X11 applications
 
@@ -97,8 +106,8 @@ Supported since 0.2.1.
 Run it inside your current desktop. If your session is X11, also install `libxkbcommon-x11-0`.
 
 ```sh
-cargo build --release --workspace --features wlwm-compositor/dev-winit
-PATH="$PWD/target/release:$PATH" wlwm-session
+cargo build --release --workspace
+PATH="$PWD/target/release:$PWD/tools:$PATH" XDG_DATA_DIRS="$PWD/data:$PWD:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" wlwm-session
 ```
 
 The lock screen needs the PAM rules, which the package installs.
@@ -165,7 +174,7 @@ cargo test --workspace
 The tests run without a display and need `dbus-daemon` and `curl`. The ones that compare
 images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
 installed: button widths depend on the font. The X11 ones need `Xwayland`,
-and are skipped without it. `dev-winit` pulls in the libraries to open a window on X11, so it is disabled by default.
+and are skipped without it.
 
 The documentation is in Spanish:
 

@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use crate::{
@@ -131,6 +132,20 @@ impl Icons {
         }
         icons.add_theme(FALLBACK, &mut seen);
         icons
+    }
+
+    /// Carpetas de los temas en uso y cuándo cambiaron. Si es igual a la de antes, los íconos que
+    /// se muestran son los mismos, aunque se haya instalado otro tema.
+    pub fn stamp(&self) -> Vec<(PathBuf, Option<SystemTime>)> {
+        let roots = self.themes.iter().flat_map(|theme| &theme.roots);
+        roots
+            .map(|root| {
+                (
+                    root.clone(),
+                    fs::metadata(root).and_then(|data| data.modified()).ok(),
+                )
+            })
+            .collect()
     }
 
     /// Suma un tema y después a sus padres, en el orden en que los declara.
@@ -328,6 +343,18 @@ mod tests {
                         .to_owned()
                 })
         }
+    }
+
+    #[test]
+    fn only_the_themes_in_use_change_the_stamp() {
+        let f = Fixture::new();
+        let used = ["Win10".to_owned()];
+        let stamp = || Icons::new(&f.dirs, &used).stamp();
+        let before = stamp();
+        f.theme("user", "Windows-XP", "", &[]);
+        assert_eq!(stamp(), before);
+        f.theme("user", "Win10", "", &[]);
+        assert_ne!(stamp(), before);
     }
 
     #[test]

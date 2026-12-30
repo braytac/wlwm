@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard history (CopyQ)
+Name[es]=Historial del portapapeles (CopyQ)
+Comment=Keeps what you copy, from the notification area
+Comment[es]=Guarda lo que copiás, desde el área de notificación
+Icon=copyq
+Exec=copyq --start-server
+TryExec=copyq
+OnlyShowIn=wlwm;

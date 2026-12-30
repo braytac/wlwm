@@ -39,7 +39,7 @@ pub enum Event {
     Missing(Vec<String>),
     /// Empieza la descarga de Windows 10.
     Downloading,
-    /// Hay algo nuevo en el disco.
+    /// Hay algo nuevo del aspecto de Windows 10. Lo demás llega sin avisar.
     Changed,
     /// Windows 10 quedó completo.
     Ready,
@@ -146,7 +146,11 @@ fn attend(
                     Ok(()) => {
                         info!(what = ?step.what, "descargado");
                         mark(path, |setup| *(step.flag)(setup) = 1);
-                        send(Event::Changed);
+                        // Lo de los otros aspectos no se está viendo: si es el elegido, lo notan
+                        // los que miran las carpetas y la configuración.
+                        if first {
+                            send(Event::Changed);
+                        }
                     }
                     Err(error) => {
                         warn!(what = ?step.what, error, "no se pudo descargar");
@@ -332,6 +336,11 @@ mod tests {
         let all: Vec<What> = FIRST.iter().chain(&REST).map(|step| step.what).collect();
         assert_eq!(ran, all);
         assert_eq!(events.first(), Some(&Event::Downloading));
+        // Los otros aspectos se descargan sin refrescar nada.
+        assert_eq!(
+            events.iter().filter(|event| **event == Event::Changed).count(),
+            FIRST.len()
+        );
         assert!(events.contains(&Event::Ready));
         let setup = read(&path).unwrap();
         assert_eq!((setup.dependencies_installed, setup.icons_w11_downloaded), (1, 1));

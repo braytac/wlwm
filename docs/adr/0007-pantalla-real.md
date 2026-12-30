@@ -1,6 +1,6 @@
 # 0007. Pantalla real con una sola GPU
 
-**Estado:** aceptado (2026-12-27). Lo de los crates de X11 lo reemplaza el [ADR 0043](0043-programas-x11.md).
+**Estado:** aceptado (2026-12-27). Lo de los crates de X11 lo reemplaza el [ADR 0043](0043-programas-x11.md), y lo de `dev-winit`, el [ADR 0044](0044-ventana-en-los-paquetes.md).
 
 **Contexto.** smithay ofrece render entre varias GPU, a costa de otro renderizador y de copias
 entre placas.

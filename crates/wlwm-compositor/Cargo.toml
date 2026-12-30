@@ -12,7 +12,8 @@ name = "wlwm"
 path = "src/main.rs"
 
 [features]
-# Corre dentro de una ventana. Solo para desarrollo: arrastra crates de X11 (ADR 0001).
+default = ["dev-winit"]
+# Dentro de otro escritorio, wlwm corre en una ventana (ADR 0044).
 dev-winit = ["smithay/backend_winit"]
 
 [dependencies]
