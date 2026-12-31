@@ -10,6 +10,7 @@ use std::{
 use crate::{
     apps::Apps,
     dirs::Dirs,
+    entry::Entry,
     ini::{self, Ini},
     read_text,
 };
@@ -319,8 +320,12 @@ impl Defaults {
             }
             removed.extend(Self::ids(list, "Removed Associations", mime));
         }
+        let declares =
+            |id: &str, app: &Entry| !removed.contains(id) && app.mime_types.iter().any(|m| m == mime);
+        // Los de Craft declaran muchos tipos comunes: van solo si no hay otro.
         apps.iter()
-            .find(|(id, app)| !removed.contains(*id) && app.mime_types.iter().any(|m| m == mime))
+            .filter(|(id, app)| declares(id, app))
+            .min_by_key(|(id, _)| crate::appimage::is_craft(id))
             .map(|(id, _)| id.to_owned())
     }
 }

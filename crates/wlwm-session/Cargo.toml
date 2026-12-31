@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 signal-hook.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -20,6 +20,9 @@ wlwm-system.workspace = true
 wlwm-xdg.workspace = true
 zbus.workspace = true
 zruntime.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -30,7 +30,9 @@ Requires:       libglvnd-gles
 Requires:       pam
 Requires:       qt6-qtwayland
 Requires:       libxkbcommon-x11
+Recommends:     desktop-file-utils
 Recommends:     foot
+Recommends:     fuse3
 Recommends:     mate-polkit
 Recommends:     mesa-dri-drivers
 Recommends:     NetworkManager

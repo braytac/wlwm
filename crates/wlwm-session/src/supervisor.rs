@@ -25,7 +25,7 @@ use wlwm_xdg::{autostart, dirs::Dirs, launch, locale::Locale};
 use crate::{
     agent,
     bus::{self, Bus},
-    processes, setup,
+    craft, processes, setup,
 };
 
 /// Espera más larga antes de volver a abrir un programa que se cae.
@@ -150,6 +150,7 @@ pub fn run(config: Option<PathBuf>, render: Option<Render>) -> anyhow::Result<bo
     }
     let (sender, messages) = mpsc::channel();
     watch_signals(sender.clone())?;
+    thread::spawn(craft::watch);
 
     let mut compositor = with_config("wlwm", config.as_deref());
     compositor.push("--print-socket".into());
