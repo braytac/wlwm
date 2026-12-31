@@ -13,3 +13,7 @@ repositorios, y sus paquetes piden la contraseña de root.
 
 **Consecuencias.** La versión del lanzador no está fijada, y la suma viene del mismo lugar que el archivo: se confía
 en GitHub y en quien publica. Quien ya usaba wlwm recibe el lanzador en el próximo inicio.
+
+**VirtualBox.** Con la aceleración 3D de VirtualBox (GPU `SVGA3D`), el lanzador 0.21.3 queda en negro. Ahí wlwm abre
+los programas de Craft con `LIBGL_ALWAYS_SOFTWARE=1`, salvo que la variable ya venga puesta. Lo que abre otro
+programa, como un documento desde el gestor de archivos, no la recibe.

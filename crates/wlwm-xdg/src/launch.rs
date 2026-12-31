@@ -2,7 +2,7 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    io,
+    fs, io,
     os::unix::{fs::PermissionsExt, process::CommandExt},
     path::Path,
     process::{Command, Stdio},
@@ -10,6 +10,7 @@ use std::{
 };
 
 use crate::{
+    appimage::is_craft,
     entry::{Action, Entry, Kind},
     exec::{Context, Target},
 };
@@ -96,6 +97,15 @@ pub fn spawn(command: &[OsString], folder: Option<&Path>, token: Option<&str>) -
     start(command, folder, &how, &name.unwrap_or_default().to_string_lossy())
 }
 
+/// Le dice a Mesa que dibuje con la CPU.
+const SOFTWARE: &str = "LIBGL_ALWAYS_SOFTWARE";
+
+/// Verdadero si `id` tiene que dibujar con la CPU: con la aceleración 3D de VirtualBox, los programas
+/// de Craft quedan en negro. `machine` es el nombre del equipo según DMI.
+fn needs_software_rendering(id: &str, machine: &str) -> bool {
+    is_craft(id) && machine.trim() == "VirtualBox"
+}
+
 /// `id` identifica a la aplicación ante systemd.
 fn start(command: &[OsString], folder: Option<&Path>, how: &How, id: &str) -> Result<(), Error> {
     let Some((program, arguments)) = command.split_first() else {
@@ -120,6 +130,11 @@ fn start(command: &[OsString], folder: Option<&Path>, how: &How, id: &str) -> Re
         .stdin(Stdio::null())
         // Grupo propio: cortar a quien lo abrió no lo corta a él.
         .process_group(0);
+    // Si la variable ya viene puesta, manda lo que eligió el usuario: con 0 usa la aceleración.
+    let machine = fs::read_to_string("/sys/class/dmi/id/product_name").unwrap_or_default();
+    if std::env::var_os(SOFTWARE).is_none() && needs_software_rendering(id, &machine) {
+        process.env(SOFTWARE, "1");
+    }
     // GTK 3 todavía lee la segunda. Una heredada sería de otro programa.
     for name in ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"] {
         match &how.token {
@@ -230,6 +245,16 @@ mod tests {
         assert!(name.ends_with(".scope"));
         assert_ne!(name, scope_name("org.x-y é"));
         assert!(scope_name(&"-".repeat(500)).len() < 255);
+    }
+
+    #[test]
+    fn craft_apps_draw_with_the_cpu_only_in_virtualbox() {
+        for id in ["ai.storyteller.artcraft-launcher", "wlwm-craft-photocraft"] {
+            assert!(needs_software_rendering(id, "VirtualBox\n"), "{id}");
+            assert!(!needs_software_rendering(id, "VMware Virtual Platform\n"), "{id}");
+            assert!(!needs_software_rendering(id, ""), "{id}");
+        }
+        assert!(!needs_software_rendering("firefox-esr", "VirtualBox\n"));
     }
 
     #[test]
