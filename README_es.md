@@ -9,6 +9,16 @@ inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el 
 o XP, y el panel de control, siempre el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
 una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
+## Capturas
+
+Hacé clic en una captura para verla en tamaño completo.
+
+| Windows 10 | Windows 11 |
+|---|---|
+| [![wlwm con la apariencia de Windows 10](docs/screenshots/windows-10.jpg)](docs/screenshots/windows-10.jpg?raw=true) | [![wlwm con la apariencia de Windows 11](docs/screenshots/windows-11.jpg)](docs/screenshots/windows-11.jpg?raw=true) |
+| **Windows 7** | **Windows XP** |
+| [![wlwm con la apariencia de Windows 7](docs/screenshots/windows-7.jpg)](docs/screenshots/windows-7.jpg?raw=true) | [![wlwm con la apariencia de Windows XP](docs/screenshots/windows-xp.jpg)](docs/screenshots/windows-xp.jpg?raw=true) |
+
 ## Instalarlo
 
 Cada [release](https://github.com/braytac/wlwm/releases) trae paquetes para x86_64 y ARM64. No toca los escritorios

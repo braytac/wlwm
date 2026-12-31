@@ -9,6 +9,16 @@ flyouts, notifications, lock screen, screenshots and Control Panel. It can look 
 while the Control Panel always looks like the one in Windows XP. Choose it on the login screen, or try it inside
 a window. What is still missing is listed in the [roadmap](ROADMAP.md) (in Spanish).
 
+## Screenshots
+
+Click a screenshot to see it at full size.
+
+| Windows 10 | Windows 11 |
+|---|---|
+| [![wlwm looking like Windows 10](docs/screenshots/windows-10.jpg)](docs/screenshots/windows-10.jpg?raw=true) | [![wlwm looking like Windows 11](docs/screenshots/windows-11.jpg)](docs/screenshots/windows-11.jpg?raw=true) |
+| **Windows 7** | **Windows XP** |
+| [![wlwm looking like Windows 7](docs/screenshots/windows-7.jpg)](docs/screenshots/windows-7.jpg?raw=true) | [![wlwm looking like Windows XP](docs/screenshots/windows-xp.jpg)](docs/screenshots/windows-xp.jpg?raw=true) |
+
 ## Installation
 
 Each [release](https://github.com/braytac/wlwm/releases) has packages for x86_64 and ARM64. Your existing desktops are
