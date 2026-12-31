@@ -1,0 +1,48 @@
+# Corre las pruebas en los pull requests que cambian el código o algo que las pruebas leen.
+name: Pruebas
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tests.yml
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - data/**
+      - docs/config.example.toml
+      - protocols/**
+      - skins/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: cargo test
+    runs-on: ubuntu-24.04
+    # La misma que arma el .deb.
+    container: ubuntu:24.04
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Dependencias
+        run: |
+          apt-get -qq update
+          DEBIAN_FRONTEND=noninteractive apt-get -qq install --no-install-recommends \
+            build-essential ca-certificates curl dbus-daemon git pkg-config rustup \
+            fonts-dejavu-core fonts-inter fonts-noto-core \
+            libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
+            xwayland \
+            >/dev/null
+          rustup toolchain install 1.100.1 --profile minimal --no-self-update
+          rustup default 1.100.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar
+        run: cargo test --locked --workspace
