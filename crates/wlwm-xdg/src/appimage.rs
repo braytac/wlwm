@@ -3,7 +3,7 @@
 //!
 //! Un AppImage no instala nada, y ni ArtCraft Launcher ni el propio programa dejan declarado qué
 //! abre. Acá se saca esa lista de adentro del AppImage y se la publica en la carpeta del usuario,
-//! en una entrada aparte que no sale en el menú. Solo se declaran los tipos que no abre ningún otro
+//! en una entrada aparte, que solo sale en el menú si el programa no tiene la suya. Solo se declaran los tipos que no abre ningún otro
 //! programa instalado.
 
 use std::{
@@ -81,7 +81,7 @@ pub fn associate(dirs: &Dirs, locale: &Locale) {
     let others = handled(dirs, locale);
     let mut changed = false;
     for (app, appimage) in &found {
-        match publish(data, &Files::new(data, app), appimage, &others, locale) {
+        match publish(dirs, &Files::new(data, app), appimage, &others, locale) {
             Ok(wrote) => changed |= wrote,
             Err(error) => warn!(path = %appimage.display(), %error, "no se pudo asociar"),
         }
@@ -231,12 +231,13 @@ impl Files {
 
 /// Verdadero si cambió algo.
 fn publish(
-    data: &Path,
+    dirs: &Dirs,
     files: &Files,
     appimage: &Path,
     others: &HashSet<String>,
     locale: &Locale,
 ) -> io::Result<bool> {
+    let data = &dirs.data[0];
     let scratch = Scratch::new(data.join(format!("wlwm/craft/.{}.{}", files.app, std::process::id())))?;
     extract(appimage, "usr/share/applications/*.desktop", &scratch.0)?;
     extract(appimage, "usr/share/mime/packages/*.xml", &scratch.0)?;
@@ -276,15 +277,24 @@ fn publish(
         .filter(|mime| !others.contains(*mime))
         .map(|mime| format!("{mime};"))
         .collect();
-    changed |= if mimes.is_empty() {
+    // Sin entrada propia del programa, esta es la del menú.
+    let own = format!("applications/{THEIRS}{}.desktop", files.app);
+    let listed = dirs.data.iter().any(|folder| folder.join(&own).is_file());
+    changed |= if mimes.is_empty() && listed {
         fs::remove_file(&files.desktop).is_ok()
     } else {
         let link = files.link.to_str().and_then(quote);
         let link = link.ok_or_else(|| io::Error::other("la ruta no se puede escribir en Exec"))?;
         let name = entry.name.replace('\\', "\\\\").replace('\n', " ");
+        let menu = if listed {
+            "NoDisplay=true\n".to_owned()
+        } else {
+            let categories: String = entry.categories.iter().map(|name| format!("{name};")).collect();
+            format!("Categories={categories}\n")
+        };
         let text = format!(
             "[Desktop Entry]\nType=Application\nName={name}\nExec={link} %F\nIcon={inside}\n\
-             NoDisplay=true\nMimeType={mimes}\n"
+             {menu}MimeType={mimes}\n"
         );
         write_new(&files.desktop, &text)?
     };
@@ -460,7 +470,8 @@ mod tests {
         let id = "wlwm-craft-photocraft.desktop";
         let entry = apps.get(id).unwrap();
         assert_eq!(entry.mime_types, ["image/vnd.adobe.photoshop"]);
-        assert!(entry.no_display);
+        // Sin entrada del programa, es la del menú.
+        assert!(!entry.no_display);
         let types = Types::load(&dirs);
         let defaults = Defaults::load(&dirs, "wlwm");
         let chosen = |mime| defaults.app_for(mime, &types, &apps);

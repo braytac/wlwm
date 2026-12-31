@@ -119,6 +119,9 @@ The lock screen needs the PAM rules, which the package installs.
   shows the rest. Right click or F2, Delete and Ctrl+C, Ctrl+X and Ctrl+V rename, move to trash, copy, cut and paste.
 - Craft apps (PhotoCraft and the rest) downloaded as AppImage into `~/Applications`, by ArtCraft Launcher or by hand,
   open their files with a double click, without root. A program already installed for a type keeps it.
+- The first session also downloads ArtCraft Launcher as an AppImage into `~/Applications`. It is pinned to the Start
+  menu, and so are WordCraft, GridCraft and PhotoCraft once installed, with the Word, Excel and Photoshop icons of the
+  Windows looks. Unpinned ones do not come back.
 - The Trash is on the desktop: drop files on it, open it to restore or delete them, or empty it from its right-click
   menu. Right click, “Desktop icons…”, chooses which ones show (Trash, Home, Computer, Control Panel) or hides them
   all. It is also in Control Panel, “Display”, “Desktop” tab.

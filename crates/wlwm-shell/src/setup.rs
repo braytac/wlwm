@@ -52,6 +52,8 @@ enum What {
     Icons(&'static str),
     Theme,
     Wallpaper(&'static str),
+    /// ArtCraft Launcher.
+    Launcher,
 }
 
 struct Step {
@@ -76,7 +78,7 @@ const FIRST: [Step; 3] = [
 ];
 
 /// Los demás, cuando el primero está completo.
-const REST: [Step; 6] = [
+const REST: [Step; 7] = [
     Step {
         what: What::Wallpaper("wallpaper_xp"),
         flag: |s| &mut s.wallpaper_xp_downloaded,
@@ -100,6 +102,11 @@ const REST: [Step; 6] = [
     Step {
         what: What::Icons("Win11"),
         flag: |s| &mut s.icons_w11_downloaded,
+    },
+    // Después de los íconos.
+    Step {
+        what: What::Launcher,
+        flag: |s| &mut s.launcher_downloaded,
     },
 ];
 
@@ -198,6 +205,11 @@ fn download(what: What, config: &Path, log: &Path) -> Result<(), String> {
         What::Icons(theme) => {
             let mut command = Command::new("wlwm-themes");
             command.args(["--force", "--icons", theme]);
+            ("wlwm-themes", command)
+        }
+        What::Launcher => {
+            let mut command = Command::new("wlwm-themes");
+            command.arg("--launcher");
             ("wlwm-themes", command)
         }
         What::Theme => {

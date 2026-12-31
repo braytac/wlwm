@@ -7,6 +7,9 @@ use crate::search::plain;
 /// `XDG_CURRENT_DESKTOP` de la sesión.
 pub const DESKTOP: &str = "wlwm";
 
+/// Los que se ponen en el menú inicio apenas están instalados.
+const FEATURED: [&str; 4] = ["artcraft-launcher", "wordcraft", "gridcraft", "photocraft"];
+
 /// Grupo del menú, según las categorías principales de freedesktop.org.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Category {
@@ -82,6 +85,11 @@ impl Catalog {
         let mut menu: Vec<_> = apps
             .iter()
             .filter(|(_, entry)| entry.shown_in(&[DESKTOP]) && installed(entry))
+            // La entrada de wlwm para un AppImage sobra si el programa ya tiene la suya.
+            .filter(|(id, _)| {
+                id.strip_prefix("wlwm-craft-")
+                    .is_none_or(|rest| apps.get(&format!("ai.storyteller.{rest}")).is_none())
+            })
             .map(|(id, entry)| (plain(&entry.name), id.to_owned()))
             .collect();
         menu.sort();
@@ -96,6 +104,21 @@ impl Catalog {
         self.menu
             .iter()
             .filter_map(|id| Some((id.as_str(), self.apps.get(id)?)))
+    }
+
+    /// Los de [`FEATURED`] que están en el menú, con su id.
+    pub fn featured(&self) -> Vec<(&'static str, String)> {
+        FEATURED
+            .into_iter()
+            .filter_map(|name| {
+                let ids = [
+                    format!("ai.storyteller.{name}.desktop"),
+                    format!("wlwm-craft-{name}.desktop"),
+                ];
+                let id = ids.into_iter().find(|id| self.menu.contains(id))?;
+                Some((name, id))
+            })
+            .collect()
     }
 
     /// Letra bajo la que va un nombre: `A` a `Z`, `#` para números y signos.
@@ -132,6 +155,25 @@ mod tests {
         assert_eq!(of("b.desktop"), [Category::Multimedia]);
         assert_eq!(of("c.desktop"), [Category::Other]);
         assert_eq!(of("d.desktop"), [Category::Other]);
+    }
+
+    #[test]
+    fn craft_apps_go_once_and_first_in_their_own_entry() {
+        let catalog = catalog(&[
+            ("ai.storyteller.wordcraft.desktop", "Name=WordCraft\nExec=x"),
+            ("wlwm-craft-wordcraft.desktop", "Name=WordCraft\nExec=x"),
+            ("wlwm-craft-gridcraft.desktop", "Name=GridCraft\nExec=x"),
+            ("ai.storyteller.filmcraft.desktop", "Name=FilmCraft\nExec=x"),
+        ]);
+        assert_eq!(catalog.shown().count(), 3);
+        let featured = catalog.featured();
+        assert_eq!(
+            featured,
+            [
+                ("wordcraft", "ai.storyteller.wordcraft.desktop".to_owned()),
+                ("gridcraft", "wlwm-craft-gridcraft.desktop".to_owned()),
+            ]
+        );
     }
 
     #[test]
