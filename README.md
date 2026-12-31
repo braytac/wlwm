@@ -122,6 +122,7 @@ The lock screen needs the PAM rules, which the package installs.
 - The first session also downloads ArtCraft Launcher as an AppImage into `~/Applications`. It is pinned to the Start
   menu, and so are WordCraft, GridCraft and PhotoCraft once installed, with the Word, Excel and Photoshop icons of the
   Windows looks. Unpinned ones do not come back.
+- Right click a program in the Start menu, “Send to desktop”, to put a shortcut there.
 - The Trash is on the desktop: drop files on it, open it to restore or delete them, or empty it from its right-click
   menu. Right click, “Desktop icons…”, chooses which ones show (Trash, Home, Computer, Control Panel) or hides them
   all. It is also in Control Panel, “Display”, “Desktop” tab.

@@ -61,6 +61,7 @@ cancel = "Cancelar"
 [menu]
 open = "Abrir"
 pin_start = "Anclar a Inicio"
+send_desktop = "Enviar al escritorio"
 unpin_start = "Desanclar de Inicio"
 pin_taskbar = "Anclar a la barra de tareas"
 unpin_taskbar = "Desanclar de la barra de tareas"

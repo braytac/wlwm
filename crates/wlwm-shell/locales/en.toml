@@ -61,6 +61,7 @@ cancel = "Cancel"
 [menu]
 open = "Open"
 pin_start = "Pin to Start"
+send_desktop = "Send to desktop"
 unpin_start = "Unpin from Start"
 pin_taskbar = "Pin to taskbar"
 unpin_taskbar = "Unpin from taskbar"

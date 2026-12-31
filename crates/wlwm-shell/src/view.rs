@@ -41,6 +41,8 @@ pub enum Msg {
     ToggleTaskbarPin(String),
     PinToStart(String),
     UnpinFromStart(String),
+    /// Crea en el escritorio un acceso directo a un programa.
+    SendToDesktop(String),
     MoveToFront(String),
     ResizeTile(String, TileSize),
     OpenFolder(PathBuf),
