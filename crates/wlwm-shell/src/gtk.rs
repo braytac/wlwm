@@ -6,6 +6,7 @@
 use std::{
     collections::BTreeMap,
     fs, io,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc::{self, Sender},
@@ -23,6 +24,8 @@ use crate::store;
 const SCHEMA: &str = "org.gnome.desktop.interface";
 const SECTION: &str = "[Settings]";
 const DEFAULT_CURSOR_SIZE: u32 = 24;
+/// Empieza con punto para no figurar entre los temas que se pueden elegir.
+const LIGHT_COPY: &str = ".wlwm-light-";
 /// Lo que se le da a Qt para que vea un cambio antes del siguiente.
 const RELOAD_PAUSE: Duration = Duration::from_millis(200);
 
@@ -139,8 +142,11 @@ struct Gtk<K> {
 
 impl<K: Keys> Gtk<K> {
     fn apply(&self, look: &Look) -> io::Result<()> {
-        let values = self.values(look);
+        let mut values = self.values(look);
         if self.nested {
+            if !look.dark && self.outside_prefers_dark() {
+                self.use_light_copy(&mut values);
+            }
             let before = self.keys.get("icon-theme")?;
             self.reload_icons(before.as_deref().map(|name| name.trim_matches('\'')), &values);
             self.set_keys(&values);
@@ -160,6 +166,54 @@ impl<K: Keys> Gtk<K> {
         }
         info!(theme = ?values.settings[0].1, "se cambió el aspecto de los programas GTK");
         Ok(())
+    }
+
+    /// `settings.ini` es el del escritorio de afuera.
+    fn outside_prefers_dark(&self) -> bool {
+        let text = self.read().ok().flatten().unwrap_or_default();
+        matches!(
+            value(&text, "gtk-application-prefer-dark-theme"),
+            Some("1" | "true")
+        )
+    }
+
+    /// Con `prefer-dark` puesto, GTK da la variante oscura de cualquier tema, y por GSettings no se
+    /// puede pedir otra cosa. Una copia sin esa variante se ve clara igual.
+    fn use_light_copy(&self, values: &mut Values) {
+        let Some(theme) = values.settings[0].1.clone() else {
+            return;
+        };
+        match self.light_copy(&theme) {
+            Ok(Some(copy)) => {
+                values.gsettings[0].1 = Some(quote(&copy));
+                values.settings[0].1 = Some(copy);
+            }
+            Ok(None) => {}
+            Err(error) => warn!(%error, theme, "el tema va a usar su variante oscura"),
+        }
+    }
+
+    /// Nombre de la copia: un tema que solo trae el CSS claro de `theme`.
+    fn light_copy(&self, theme: &str) -> io::Result<Option<String>> {
+        let (Some(css), Some(data)) = (themes::gtk_css(&self.dirs, theme), self.dirs.data.first()) else {
+            return Ok(None);
+        };
+        let name = format!("{LIGHT_COPY}{theme}");
+        let folder = data.join("themes").join(&name).join("gtk-3.0");
+        fs::create_dir_all(&folder)?;
+        let escaped = css.replace('\\', "\\\\").replace('"', "\\\"");
+        store::write(&folder.join("gtk.css"), &format!("@import url(\"{escaped}\");\n"))?;
+        // GTK carga los recursos de un tema solo si están al lado del CSS que abre.
+        let resources = Path::new(&css).with_file_name("gtk.gresource");
+        let link = folder.join("gtk.gresource");
+        match fs::remove_file(&link) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        if resources.is_file() {
+            symlink(resources, link)?;
+        }
+        Ok(Some(name))
     }
 
     /// Los programas Qt abiertos releen los íconos solo cuando cambia el nombre del tema de GTK, y con
@@ -606,6 +660,39 @@ mod tests {
         assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'Adwaita'");
         assert_eq!(fs::read_to_string(&gtk.file).unwrap(), outside);
         assert!(!gtk.backup.exists());
+    }
+
+    #[test]
+    fn nested_stays_light_when_the_outer_desktop_prefers_dark() {
+        let home = tempfile::tempdir().unwrap();
+        let mut gtk = gtk(home.path());
+        gtk.nested = true;
+        fs::create_dir_all(gtk.file.parent().unwrap()).unwrap();
+        fs::write(&gtk.file, "[Settings]\ngtk-application-prefer-dark-theme=1\n").unwrap();
+        let theme = home.path().join("data/themes/Uno/gtk-3.20");
+        fs::create_dir_all(&theme).unwrap();
+        for name in ["gtk.css", "gtk-dark.css", "gtk.gresource"] {
+            fs::write(theme.join(name), "").unwrap();
+        }
+        let old = theme.with_file_name("gtk-3.0");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("gtk.css"), "").unwrap();
+        let copy = home.path().join("data/themes/.wlwm-light-Uno/gtk-3.0");
+        // Dos veces: la copia ya existe.
+        for _ in 0..2 {
+            gtk.apply(&look("Uno", false)).unwrap();
+            assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'.wlwm-light-Uno'");
+        }
+        let css = fs::read_to_string(copy.join("gtk.css")).unwrap();
+        assert_eq!(
+            css,
+            format!("@import url(\"{}\");\n", theme.join("gtk.css").display())
+        );
+        assert!(copy.join("gtk.gresource").is_symlink());
+        assert!(!copy.join("gtk-dark.css").exists());
+        // En oscuro, el tema tal cual.
+        gtk.apply(&look("Uno", true)).unwrap();
+        assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'Uno'");
     }
 
     #[test]

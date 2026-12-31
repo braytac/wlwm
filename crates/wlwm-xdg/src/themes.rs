@@ -117,6 +117,21 @@ pub fn gtk<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {
     })
 }
 
+/// El CSS de un tema de GTK 3 sin la variante oscura, como lo elige GTK: el de la versión más
+/// nueva. Los que vienen dentro de GTK salen de sus recursos.
+pub fn gtk_css(dirs: &Dirs, name: &str) -> Option<String> {
+    if BUILTIN_GTK.contains(&name) {
+        return Some(format!("resource:///org/gtk/libgtk/theme/{name}/gtk.css"));
+    }
+    places(dirs, ".themes", "themes", name).find_map(|theme| {
+        let versions = (0..=24).rev().step_by(2);
+        let css = versions
+            .map(|minor| theme.join(format!("gtk-3.{minor}/gtk.css")))
+            .find(|css| css.is_file())?;
+        css.into_os_string().into_string().ok()
+    })
+}
+
 /// Primer tema de íconos de `names` instalado. Uno oculto, que solo completa a otro, no cuenta si
 /// ese otro falta.
 pub fn icons<'a>(dirs: &Dirs, names: &'a [String]) -> Option<&'a str> {

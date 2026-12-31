@@ -116,6 +116,10 @@ fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Comm
     }
     let mut command = Command::new(own);
     command.arg(crate::READY).envs(variables);
+    // Fijaría el tema de todos los programas, sin importar la apariencia.
+    if profile.is_some() {
+        command.env_remove("GTK_THEME");
+    }
     if let Some(config) = config {
         command.arg("--config").arg(config);
     }
