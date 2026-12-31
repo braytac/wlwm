@@ -45,6 +45,12 @@ impl Grid {
         )
     }
 
+    /// La celda que está en `point`.
+    pub fn at(self, point: (f64, f64), scroll: u32) -> Cell {
+        let cell = |at: f64, side: f32| (at.max(0.0) / f64::from(side.max(1.0))) as u32;
+        (cell(point.0, self.cell.0) + scroll, cell(point.1, self.cell.1))
+    }
+
     /// Cuántas celdas se corre algo arrastrado desde `from` hasta `to`.
     pub fn offset(self, from: (f64, f64), to: (f64, f64)) -> (i64, i64) {
         let cells = |from: f64, to: f64, cell: f32| ((to - from) / f64::from(cell.max(1.0))).round() as i64;

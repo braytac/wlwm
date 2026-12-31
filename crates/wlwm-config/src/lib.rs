@@ -189,8 +189,16 @@ pub struct Desktop {
     /// Ruta absoluta de una imagen. Vacía: el fondo que trae wlwm.
     pub wallpaper: PathBuf,
     pub fit: Fit,
-    /// Muestra los archivos de la carpeta Escritorio.
+    /// Muestra íconos: los del sistema y los archivos de la carpeta Escritorio.
     pub icons: bool,
+    /// Ícono de la papelera.
+    pub trash: bool,
+    /// Ícono de la carpeta personal.
+    pub home: bool,
+    /// Ícono del sistema de archivos.
+    pub computer: bool,
+    /// Ícono del panel de control.
+    pub control_panel: bool,
 }
 
 impl Default for Desktop {
@@ -199,6 +207,10 @@ impl Default for Desktop {
             wallpaper: PathBuf::new(),
             fit: Fit::Fill,
             icons: true,
+            trash: true,
+            home: false,
+            computer: false,
+            control_panel: false,
         }
     }
 }

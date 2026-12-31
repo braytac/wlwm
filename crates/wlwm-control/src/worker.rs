@@ -28,7 +28,7 @@ use wlwm_xdg::{
     launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
-    themes,
+    themes, trash,
     typed::{Typed, interpret},
 };
 
@@ -71,7 +71,17 @@ const MAX_FILES: usize = 5000;
 /// Tamaño máximo de una hoja de estilos de GTK. Las de los temas grandes pasan de 200 KB.
 const MAX_STYLE: u64 = 4 << 20;
 
+/// Algo que se hace con la papelera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrashChange {
+    Restore(OsString),
+    Delete(OsString),
+    Empty,
+}
+
 pub enum Request {
+    /// Hace el cambio, si hay uno, y vuelve a leer la papelera.
+    Trash(Option<TrashChange>),
     Save {
         path: PathBuf,
         old: Box<Config>,
@@ -119,6 +129,7 @@ pub enum Response {
     Layouts(Vec<Layout>),
     Machine(Machine),
     Startup(Vec<Startup>),
+    Trash(Vec<trash::Item>, Option<String>),
     Zones(Vec<Zone>),
     Folder(Folder),
     /// No se pudo hacer algo, con su motivo.
@@ -411,6 +422,7 @@ impl Reader {
             Request::Layouts => return Some(Response::Layouts(layouts())),
             Request::Machine => return Some(Response::Machine(machine())),
             Request::Startup => return Some(Response::Startup(self.read_startup())),
+            Request::Trash(change) => return Some(self.trash(change)),
             Request::Zones => return Some(Response::Zones(zones())),
             Request::Folder(path) => return Some(Response::Folder(folder(path))),
             Request::Enable(id, enabled) => {
@@ -552,6 +564,21 @@ impl Reader {
         found.sort_by_key(|path| path.file_name().map(|name| name.to_ascii_lowercase()));
         found.dedup();
         found
+    }
+
+    fn trash(&self, change: Option<TrashChange>) -> Response {
+        let Some(data) = self.dirs.data.first() else {
+            return Response::Trash(Vec::new(), None);
+        };
+        let changed = match change {
+            None => Ok(()),
+            Some(TrashChange::Restore(name)) => trash::restore(data, &name).map(drop),
+            Some(TrashChange::Delete(name)) => trash::delete(data, &name),
+            Some(TrashChange::Empty) => trash::empty(data),
+        };
+        let items = trash::list(data);
+        let error = changed.err().map(|error| error.to_string());
+        Response::Trash(items.unwrap_or_default(), error)
     }
 
     fn read_startup(&mut self) -> Vec<Startup> {

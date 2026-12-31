@@ -4,7 +4,7 @@
 
 **Decisión.**
 
-- Borrar envía a la papelera de freedesktop.org (`$XDG_DATA_HOME/Trash`), sin preguntar. No hay borrado definitivo.
+- Borrar envía a la papelera de freedesktop.org (`$XDG_DATA_HOME/Trash`), sin preguntar. El borrado definitivo es desde la Papelera (ADR 0048).
 - Pegar nunca pisa: agrega un número al nombre.
 - El portapapeles usa `x-special/gnome-copied-files` y `text/uri-list`, como los gestores de archivos.
 - Los lugares se guardan en `$XDG_STATE_HOME/wlwm/desktop.toml`, por nombre, recién al arrastrar un ícono.

@@ -5,6 +5,7 @@ mod applets;
 mod art;
 mod control;
 mod data;
+mod desktop;
 mod dialogs;
 mod frame;
 mod i18n;
@@ -26,7 +27,7 @@ use anyhow::bail;
 use tracing_subscriber::EnvFilter;
 use wlwm_xdg::locale::Locale;
 
-use applets::Applet;
+use app::Start;
 
 /// Ayuda en el idioma de la sesión.
 fn help() -> &'static str {
@@ -38,7 +39,7 @@ fn help() -> &'static str {
 
 fn main() -> anyhow::Result<()> {
     let mut config = wlwm_config::default_path();
-    let mut applet = None;
+    let mut start = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -50,8 +51,8 @@ fn main() -> anyhow::Result<()> {
                 Some(path) => config = Some(PathBuf::from(path)),
                 None => bail!("--config\n\n{}", help()),
             },
-            Some(name) if applet.is_none() && Applet::named(name).is_some() => {
-                applet = Applet::named(name);
+            Some(name) if start.is_none() && Start::named(name).is_some() => {
+                start = Start::named(name);
             }
             _ => bail!("{}\n\n{}", arg.to_string_lossy(), help()),
         }
@@ -62,5 +63,5 @@ fn main() -> anyhow::Result<()> {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
-    app::run(config, applet)
+    app::run(config, start)
 }

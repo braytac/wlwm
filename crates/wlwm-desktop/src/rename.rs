@@ -8,8 +8,9 @@ use wlwm_ui::{
     Fonts, Label, Length, Node, Style,
     field::{Edit, Field},
 };
+use wlwm_xdg::trash::split_name;
 
-use crate::{files::split_name, i18n::Texts};
+use crate::i18n::Texts;
 
 pub const SIZE: (u32, u32) = (360, 112);
 const MARGIN: f32 = 14.0;

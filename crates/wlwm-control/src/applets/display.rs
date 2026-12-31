@@ -14,6 +14,7 @@ use crate::{
     art::color,
     control::{Element, Id, Kind, List, Row, Ui, Value, fill, label, place},
     data::{Need, Preview},
+    desktop::DesktopIcons,
     dialogs::{Chooser, Message, Pages, missing, monitor},
     screens::{self, Area},
     view::{Action, Answer, Cx, Draft},
@@ -222,7 +223,7 @@ impl Display {
         let names = FITS.map(|(_, name)| cx.t(name).to_owned()).to_vec();
         let at = FITS.iter().position(|(fit, _)| *fit == settings.fit);
         ui.combo("fit", 297.0, 257.0, 75.0, names, at);
-        ui.check("icons", 15.0, 332.0, cx.t("screen.icons"), settings.icons);
+        ui.button("icons", 15.0, 332.0, 170.0, cx.t("icons.button"));
     }
 
     fn saver_page(&self, ui: &mut Ui, cx: &Cx) {
@@ -532,8 +533,9 @@ impl Pages for Display {
                 }
                 return;
             }
-            ("icons", Value::On(on)) => {
-                desktop.icons = *on;
+            ("icons", _) => {
+                let dialog = DesktopIcons::new(cx);
+                cx.act(Action::Show(Box::new(dialog)));
                 return;
             }
             ("saver", Value::Pick(row)) => {
@@ -626,7 +628,9 @@ impl Pages for Display {
         let lock = self.lock.value.clone();
         let render = self.render.value;
         cx.configure(|config| {
-            config.desktop = desktop;
+            // Los íconos los guarda su propio cuadro.
+            config.desktop.wallpaper = desktop.wallpaper;
+            config.desktop.fit = desktop.fit;
             config.lock = lock;
             config.render = render;
         });

@@ -125,6 +125,9 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 - Los íconos del escritorio se arrastran y recuerdan su lugar; «Ordenar por nombre» los vuelve a acomodar. Si no
   entran, la rueda muestra el resto. Clic derecho o F2, Supr y Ctrl+C, Ctrl+X y Ctrl+V cambian el nombre, envían a la
   papelera, copian, cortan y pegan.
+- La Papelera está en el escritorio: soltale archivos encima, abrila para restaurar o eliminar, o vaciala con clic
+  derecho. Clic derecho, «Íconos del escritorio…», elige cuáles se ven (Papelera, Carpeta personal, Equipo, Panel de
+  control) o los esconde todos. También está en Panel de control, «Pantalla», pestaña «Escritorio».
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 - «Todos los programas» los agrupa por categoría. Para verlos todos juntos: Panel de control, «Barra de tareas y menú

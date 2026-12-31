@@ -37,6 +37,57 @@ pub struct File {
     pub icon: IconRef,
 }
 
+/// Íconos que no son archivos. Se distinguen por una ruta que ningún archivo del escritorio tiene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    Home,
+    Computer,
+    Trash,
+    ControlPanel,
+}
+
+impl System {
+    pub const ALL: [Self; 4] = [Self::Home, Self::Computer, Self::Trash, Self::ControlPanel];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Home => "wlwm:home",
+            Self::Computer => "wlwm:computer",
+            Self::Trash => "wlwm:trash",
+            Self::ControlPanel => "wlwm:control",
+        }
+    }
+
+    pub fn path(self) -> PathBuf {
+        self.name().into()
+    }
+
+    pub fn of(path: &Path) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|system| path == Path::new(system.name()))
+    }
+
+    /// El ícono que se muestra. `full` dice si la papelera tiene algo.
+    pub fn file(self, label: String, full: bool) -> File {
+        let (names, generic): (&[&str], _) = match self {
+            Self::Home => (&["user-home", "folder-home"], Generic::Folder),
+            Self::Computer => (&["computer"], Generic::Folder),
+            Self::Trash if full => (&["user-trash-full", "user-trash"], Generic::Folder),
+            Self::Trash => (&["user-trash"], Generic::Folder),
+            Self::ControlPanel => (&["preferences-system", "preferences-desktop"], Generic::App),
+        };
+        File {
+            path: self.path(),
+            label,
+            icon: IconRef {
+                names: names.iter().map(|name| (*name).to_owned()).collect(),
+                generic,
+            },
+        }
+    }
+}
+
 /// Lista lo que hay en `folder`: primero las carpetas y después lo demás, por nombre.
 pub fn scan(folder: &Path, types: &Types, locale: &Locale) -> Vec<File> {
     let Ok(entries) = fs::read_dir(folder) else {
