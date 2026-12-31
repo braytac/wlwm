@@ -196,6 +196,6 @@ The documentation is in Spanish:
 
 **Publishing a release.** With the version set in `Cargo.toml` and `packaging/arch/PKGBUILD`, create the `vX.Y.Z` tag
 on `main`. GitHub compiles, builds the `.deb`, `.rpm` and `.tar.zst` packages for x86_64 and ARM64 and the AUR
-recipe, tests them and creates the release. The AUR recipe is then uploaded by hand: `PKGBUILD` and `.SRCINFO`.
+recipe, tests them and creates the release. The AUR recipe is then uploaded by hand: `PKGBUILD`, `.SRCINFO` and `wlwm.install`.
 
 Licensed under GPL-3.0-or-later. Independent project, not affiliated with Microsoft.

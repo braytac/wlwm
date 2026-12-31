@@ -1,6 +1,6 @@
 #!/bin/bash
 # Arma el paquete fuente de AUR «wlwm-bin», que instala los .tar.zst de la release sin compilar.
-# Necesita makepkg, sin ser root. Lo que sale es lo que se sube a AUR: PKGBUILD y .SRCINFO.
+# Necesita makepkg, sin ser root. Lo que sale es lo que se sube a AUR: PKGBUILD, .SRCINFO y wlwm.install.
 #
 #   packaging/aur/build.sh CARPETA_CON_LOS_TAR_ZST [SALIDA]
 set -euo pipefail
@@ -30,6 +30,7 @@ EOF
 provides=("wlwm=\$pkgver")
 conflicts=(wlwm)
 options=(!strip !debug)
+install=wlwm.install
 source_x86_64=("\$url/releases/download/v\$pkgver/wlwm-\$pkgver-x86_64.tar.zst")
 source_aarch64=("\$url/releases/download/v\$pkgver/wlwm-\$pkgver-aarch64.tar.zst")
 sha256sums_x86_64=('$(sum x86_64)')
@@ -45,5 +46,6 @@ EOF
 
 # makepkg comprueba las sumas: usa los archivos de acá, que quizás todavía no estén publicados.
 cp "$dist/wlwm-$version-"*.tar.zst "$work/"
+cp "$root/packaging/arch/wlwm.install" "$work/"
 mkdir -p "$out"
 (cd "$work" && SRCPKGDEST="$out" makepkg --source)

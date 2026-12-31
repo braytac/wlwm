@@ -43,6 +43,7 @@ optdepends=(
 )
 backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm etc/xdg/autostart/wlwm-copyq.desktop)
 options=(!debug !lto)
+install=wlwm.install
 
 _root="$startdir/../.."
 

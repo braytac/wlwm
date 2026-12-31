@@ -191,6 +191,6 @@ el ancho de los botones depende de la tipografía. Las de programas X11 necesita
 
 **Publicar una versión.** Con la versión puesta en `Cargo.toml` y en `packaging/arch/PKGBUILD`, crear la etiqueta
 `vX.Y.Z` en `main`. GitHub compila, arma los `.deb`, `.rpm` y `.tar.zst` para x86_64 y ARM64 y la receta de AUR,
-los prueba y crea la release. Después, la receta se sube a AUR a mano: `PKGBUILD` y `.SRCINFO`.
+los prueba y crea la release. Después, la receta se sube a AUR a mano: `PKGBUILD`, `.SRCINFO` y `wlwm.install`.
 
 Licencia GPL-3.0-or-later. Proyecto independiente, sin relación con Microsoft.
