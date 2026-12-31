@@ -6,7 +6,7 @@
 # shellcheck shell=bash disable=SC2034,SC2154
 
 pkgname=wlwm
-pkgver=0.2.2
+pkgver=0.2.3
 pkgrel=1
 pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
 arch=(x86_64 aarch64)
@@ -43,6 +43,7 @@ optdepends=(
 )
 backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm etc/xdg/autostart/wlwm-copyq.desktop)
 options=(!debug !lto)
+install=wlwm.install
 
 _root="$startdir/../.."
 

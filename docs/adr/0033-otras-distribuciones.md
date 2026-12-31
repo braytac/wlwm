@@ -11,7 +11,7 @@ sirven para una sesión: tiene que instalar su entrada de la pantalla de ingreso
 - `install.sh` revisa antes de copiar que estén las bibliotecas y las reglas de PAM del sistema. No
   pisa la configuración que ya está en `/etc`, y anota lo que instaló para poder quitarlo. No usa `ldd` ni `find`: Void y openSUSE no los traen siempre.
 - AUR: `wlwm-bin`, que instala ese `.tar.zst`. Se genera en cada release, con las dependencias de
-  `packaging/arch/PKGBUILD`, como paquete fuente (`.src.tar.gz`, con `PKGBUILD` y `.SRCINFO`).
+  `packaging/arch/PKGBUILD`, como paquete fuente (`.src.tar.gz`, con `PKGBUILD`, `.SRCINFO` y `wlwm.install`).
 - Con el nombre de una release, el workflow le agrega estos dos sin tocar lo que ya tenía.
 
 **Consecuencias.** Pide glibc 2.39 o posterior: no sirve en Alpine (musl) ni en NixOS. Subir la receta a
