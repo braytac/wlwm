@@ -156,6 +156,14 @@ energía (apagar la pantalla, suspender, botón de encendido y tapa) se cambian 
 nada. Todo queda en `~/.config/wlwm/config.toml`, junto con los atajos, que se
 editan ahí. El archivo es opcional y se aplica al guardarlo; ver el [ejemplo](docs/config.example.toml).
 
+Los programas GTK y los de Qt cambian de íconos, colores y letra junto con la apariencia, también los que están
+abiertos. Para los de Qt, la sesión define `QT_QPA_PLATFORMTHEME=gtk3`; si ya la tenés definida, por ejemplo para usar
+`qt6ct`, se respeta y los de Qt siguen lo que diga esa otra herramienta. Los de Qt 5 necesitan su complemento de GTK
+(en Debian y Ubuntu, `qt5-gtk-platformtheme`, que el paquete recomienda).
+Con los íconos de las apariencias de Windows, `pcmanfm-qt`, Thunar y Dolphin se muestran con el mismo ícono que
+`pcmanfm`, y CopyQ va en la bandeja con el ícono de pegar.
+Dentro de su ventana, Dolphin dibuja sus propios íconos (Breeze).
+
 La pantalla la dibuja la GPU si hay una; si no, el procesador. Para elegirlo está Pantalla → Aceleración en el
 panel de control, `render = "cpu"` en el archivo o `wlwm-session --render cpu`, que sirve si con la GPU no se ve
 nada. Es lo único que pide volver a iniciar sesión. `wlwmctl render` muestra quién está dibujando.

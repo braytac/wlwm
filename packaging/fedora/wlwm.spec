@@ -21,6 +21,8 @@ Requires:       dconf
 Requires:       git-core
 Requires:       glib2
 Requires:       gsettings-desktop-schemas
+# El complemento con el que Qt sigue el tema de GTK viene con Qt, pero no trae GTK.
+Requires:       gtk3
 Requires:       rsms-inter-fonts
 Requires:       unzip
 Requires:       libglvnd-egl

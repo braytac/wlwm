@@ -21,7 +21,7 @@ const OWN_FOLDER: &str = "WLWM_RUNTIME_DIR";
 const OWN_BUS: &str = "WLWM_DBUS_PID";
 
 /// Lo que también tienen que conocer los servicios de D-Bus y de systemd.
-pub const EXPORTED: [&str; 9] = [
+pub const EXPORTED: [&str; 10] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XDG_CURRENT_DESKTOP",
@@ -31,6 +31,7 @@ pub const EXPORTED: [&str; 9] = [
     "XDG_RUNTIME_DIR",
     "DESKTOP_SESSION",
     "ELECTRON_OZONE_PLATFORM_HINT",
+    "QT_QPA_PLATFORMTHEME",
 ];
 
 /// Verdadero si ya hay otro escritorio: la sesión va en una ventana y no toca la de afuera.
@@ -65,6 +66,10 @@ fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Comm
     if !is_set("ELECTRON_OZONE_PLATFORM_HINT") {
         // Sin esto, las versiones viejas de Electron van por X11 aunque puedan ir por Wayland.
         variables.push(("ELECTRON_OZONE_PLATFORM_HINT", "auto".into()));
+    }
+    if !is_set("QT_QPA_PLATFORMTHEME") {
+        // Así Qt toma de GTK el tema de íconos, los colores y la letra, y cambian con la apariencia.
+        variables.push(("QT_QPA_PLATFORMTHEME", "gtk3".into()));
     }
     let mut has_bus = is_set("DBUS_SESSION_BUS_ADDRESS");
     if is_set("XDG_RUNTIME_DIR") {

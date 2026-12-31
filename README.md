@@ -158,6 +158,14 @@ Panel, without closing anything. Everything is saved in
 `~/.config/wlwm/config.toml`, along with the shortcuts, which are edited there. The file is optional and is applied
 when you save it; see the [example](docs/config.example.toml) (comments in Spanish).
 
+GTK and Qt applications change icons, colors and font along with the look, including the ones already open. For Qt,
+the session sets `QT_QPA_PLATFORMTHEME=gtk3`; if you already have it set, for example to use `qt6ct`, it is kept and
+Qt applications follow that tool instead. Qt 5 applications need its GTK plugin (on Debian and Ubuntu,
+`qt5-gtk-platformtheme`, which the package recommends).
+With the icons of the Windows looks, `pcmanfm-qt`, Thunar and Dolphin are shown with the same icon as `pcmanfm`,
+and CopyQ is shown in the tray with the paste icon.
+Inside its window, Dolphin draws its own icons (Breeze).
+
 The screen is drawn by the GPU if there is one, and by the processor otherwise. To choose, use Display →
 Acceleration in the Control Panel, `render = "cpu"` in the file, or `wlwm-session --render cpu`, which helps if
 nothing shows up when using the GPU. This is the only setting that requires logging in again. `wlwmctl render` shows

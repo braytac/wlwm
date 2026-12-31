@@ -10,6 +10,7 @@ use std::{
     process::{Command, Stdio},
     sync::mpsc::{self, Sender},
     thread,
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ use crate::store;
 const SCHEMA: &str = "org.gnome.desktop.interface";
 const SECTION: &str = "[Settings]";
 const DEFAULT_CURSOR_SIZE: u32 = 24;
+/// Lo que se le da a Qt para que vea un cambio antes del siguiente.
+const RELOAD_PAUSE: Duration = Duration::from_millis(200);
 
 /// Lo que se pide a los programas.
 #[derive(Debug, Clone)]
@@ -141,6 +144,7 @@ impl<K: Keys> Gtk<K> {
             self.write(&new)?;
         }
         if backup.gsettings.is_some() {
+            self.reload_icons(&text, &values);
             for (key, value) in &values.gsettings {
                 if value.is_some()
                     && let Err(error) = self.keys.set(key, value.as_deref())
@@ -151,6 +155,34 @@ impl<K: Keys> Gtk<K> {
         }
         info!(theme = ?values.settings[0].1, "se cambió el aspecto de los programas GTK");
         Ok(())
+    }
+
+    /// Los programas Qt abiertos releen los íconos solo cuando cambia el nombre del tema de GTK, y con
+    /// los que haya en ese momento. Por eso, cuando cambian los íconos, van primero, después otro tema
+    /// y, al escribir el resto, el definitivo. Hace falta también si el definitivo es el mismo de antes,
+    /// como entre XP y 7.
+    fn reload_icons(&self, old: &str, values: &Values) {
+        let new = |key| {
+            values
+                .settings
+                .iter()
+                .find(|(name, _)| *name == key)?
+                .1
+                .as_deref()
+        };
+        let (Some(theme), Some(icons)) = (new("gtk-theme-name"), new("gtk-icon-theme-name")) else {
+            return;
+        };
+        // La primera vez no hay con qué comparar.
+        if value(old, "gtk-icon-theme-name").is_none_or(|before| before == icons) {
+            return;
+        }
+        for (key, value) in [("icon-theme", icons), ("gtk-theme", stand_in(theme))] {
+            if let Err(error) = self.keys.set(key, Some(&quote(value))) {
+                warn!(key, %error, "no se pudo cambiar");
+            }
+            thread::sleep(RELOAD_PAUSE);
+        }
     }
 
     /// Los temas que no están instalados quedan como estaban.
@@ -320,6 +352,17 @@ fn is_dark(theme: &str) -> bool {
     theme.to_lowercase().contains("dark")
 }
 
+/// Otro tema, claro u oscuro como `theme`, para pasar por él un momento.
+fn stand_in(theme: &str) -> &'static str {
+    // `wlwm-dark` viene con wlwm; `Default` es otro nombre del Adwaita que trae GTK.
+    let [first, second] = if is_dark(theme) {
+        ["wlwm-dark", "Adwaita-dark"]
+    } else {
+        ["Adwaita", "Default"]
+    };
+    if theme == first { second } else { first }
+}
+
 /// Texto de GVariant.
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
@@ -400,6 +443,8 @@ mod tests {
     struct Memory {
         broken: bool,
         values: RefCell<BTreeMap<String, String>>,
+        /// Lo que se fue cambiando, en orden.
+        log: RefCell<Vec<(String, Option<String>)>>,
     }
 
     impl Keys for Memory {
@@ -412,6 +457,7 @@ mod tests {
 
         fn set(&self, key: &str, value: Option<&str>) -> io::Result<()> {
             assert!(!self.broken);
+            self.log.borrow_mut().push((key.into(), value.map(str::to_owned)));
             let mut values = self.values.borrow_mut();
             match value {
                 Some(value) => values.insert(key.into(), value.into()),
@@ -540,6 +586,52 @@ mod tests {
         fs::write(&gtk.backup, "esto no es un respaldo").unwrap();
         assert!(gtk.apply(&look("Adwaita", false)).is_err());
         assert!(!gtk.file.exists() && gtk.keys.values.borrow().is_empty());
+    }
+
+    #[test]
+    fn new_icons_go_through_another_theme() {
+        let home = tempfile::tempdir().unwrap();
+        let gtk = gtk(home.path());
+        for name in ["Unos", "Otros"] {
+            let index = home.path().join(format!("data/icons/{name}/index.theme"));
+            fs::create_dir_all(index.parent().unwrap()).unwrap();
+            fs::write(index, format!("[Icon Theme]\nName={name}\n")).unwrap();
+        }
+        let with = |icons: &str| {
+            let mut look = look("Adwaita", false);
+            look.themes.icons = vec![icons.into()];
+            gtk.keys.log.borrow_mut().clear();
+            gtk.apply(&look).unwrap();
+            let log = gtk.keys.log.borrow();
+            let themes = log
+                .iter()
+                .filter(|(key, _)| key == "gtk-theme" || key == "icon-theme");
+            themes.filter_map(|(_, value)| value.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(with("Unos"), ["'Adwaita'", "'Unos'"]);
+        // Sin cambios no hace falta.
+        assert_eq!(with("Unos"), ["'Adwaita'", "'Unos'"]);
+        assert_eq!(with("Otros"), ["'Otros'", "'Default'", "'Adwaita'", "'Otros'"]);
+        // Si además cambia el tema, los íconos van antes que el definitivo.
+        let theme = home.path().join("data/themes/Nuevo/gtk-3.0/gtk.css");
+        fs::create_dir_all(theme.parent().unwrap()).unwrap();
+        fs::write(theme, "").unwrap();
+        let mut both = look("Nuevo", false);
+        both.themes.icons = vec!["Unos".into()];
+        gtk.keys.log.borrow_mut().clear();
+        gtk.apply(&both).unwrap();
+        let log = gtk.keys.log.borrow();
+        let order: Vec<_> = log.iter().take(3).map(|(key, _)| key.as_str()).collect();
+        assert_eq!(order, ["icon-theme", "gtk-theme", "gtk-theme"]);
+        assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'Nuevo'");
+    }
+
+    #[test]
+    fn the_stand_in_is_another_theme_of_the_same_shade() {
+        for theme in ["Windows-10", "Windows-10-Dark", "Adwaita", "wlwm-dark"] {
+            assert_ne!(stand_in(theme), theme);
+            assert_eq!(is_dark(stand_in(theme)), is_dark(theme));
+        }
     }
 
     #[test]

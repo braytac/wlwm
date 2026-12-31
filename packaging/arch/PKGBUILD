@@ -20,6 +20,8 @@ depends=(
     unzip
     # Historial del portapapeles, en la bandeja.
     copyq qt6-wayland
+    # Lo que lleva el tema de GTK a los programas Qt: el complemento viene con Qt, pero GTK es opcional.
+    gtk3
 )
 makedepends=(cargo pkgconf)
 optdepends=(

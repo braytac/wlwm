@@ -219,7 +219,8 @@ fn hidden(ctx: &mut Ctx) -> Children {
     let (_, items) = system.split_tray(&ctx.store.tray_shown);
     for (index, item) in (0..).zip(items) {
         let place = (index % metrics.hidden_columns, index / metrics.hidden_columns);
-        let icon = tray::icon(&item.icon, metrics.icon_size, color, ctx);
+        let shown = tray::shown_icon(item, &ctx.skin.themes.icons);
+        let icon = tray::icon(&shown, metrics.icon_size, color, ctx);
         let node = area(cell, cell, vec![((middle, middle), icon)])
             .hover(control(ctx).filled(ctx.skin.colors.row_hover))
             .on(Msg::TrayIcon(item.key.clone()));
