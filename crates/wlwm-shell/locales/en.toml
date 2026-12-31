@@ -149,6 +149,8 @@ captured = "Screenshot saved"
 captured_body = "Ready to paste. Click here to open it."
 not_opened = "Could not open \"{}\""
 not_opened_body = "Check that the program is installed."
+file_failed = "Could not change “{}”"
+file_failed_body = "Check permissions, free space and that the name is not taken."
 
 [calendar]
 months = "January,February,March,April,May,June,July,August,September,October,November,December"

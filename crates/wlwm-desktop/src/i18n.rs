@@ -1,4 +1,4 @@
-//! Textos del menú del escritorio.
+//! Textos del escritorio.
 
 use serde::Deserialize;
 use wlwm_xdg::locale::Locale;
@@ -11,6 +11,14 @@ const EN: &str = include_str!("../locales/en.toml");
 pub struct Texts {
     pub open: String,
     pub refresh: String,
+    pub sort: String,
+    pub cut: String,
+    pub copy: String,
+    pub paste: String,
+    pub rename: String,
+    pub trash: String,
+    pub new_name: String,
+    pub rename_help: String,
     pub new_folder: String,
     pub open_folder: String,
     pub terminal: String,

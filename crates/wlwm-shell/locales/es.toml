@@ -149,6 +149,8 @@ captured = "Captura de pantalla guardada"
 captured_body = "Ya la podés pegar. Tocá acá para abrirla."
 not_opened = "No se pudo abrir «{}»"
 not_opened_body = "Fijate que el programa esté instalado."
+file_failed = "No se pudo cambiar «{}»"
+file_failed_body = "Fijate los permisos y el espacio libre, y que el nombre no esté usado."
 
 [calendar]
 months = "enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre"

@@ -385,6 +385,15 @@ impl App {
         self.warn(title, body);
     }
 
+    pub fn warn_file_failed(&mut self, name: &str) {
+        let texts = &self.model.texts.notices;
+        let (title, body) = (
+            filled(&texts.file_failed, &[name]),
+            texts.file_failed_body.clone(),
+        );
+        self.warn(title, body);
+    }
+
     /// Muestra el volumen o el brillo un momento.
     pub fn show_display(&mut self, slider: Slider) {
         let Some(output) = self.current_output().filter(|_| self.display(slider).is_some()) else {

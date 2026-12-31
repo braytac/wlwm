@@ -2,18 +2,24 @@
 //!
 //! No conoce Wayland, así que se prueba solo.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 
 use wlwm_theme::Skin;
 use wlwm_ui::{Align, Fonts, Image, Label, Length, Node, Rect, Scene, Style};
 
 use crate::{
     folder::{File, IconRef},
-    grid::{Direction, Grid},
+    grid::{self, Direction, Grid},
+    places::{Cell, Places},
 };
 
 /// Renglones que se muestran del nombre del único ícono seleccionado.
 const FULL_LINES: usize = 6;
+/// Puntos que junta un touchpad o la rueda antes de correr una columna.
+const SCROLL_STEP: f64 = 15.0;
 /// Lo que se puede mover el puntero entre los dos clics de un doble clic.
 const CLICK_DISTANCE: f64 = 4.0;
 
@@ -45,6 +51,16 @@ impl Marquee {
     }
 }
 
+/// Íconos tomados con el botón izquierdo.
+struct Drag {
+    from: (f64, f64),
+    to: (f64, f64),
+    /// Ya se movió lo suficiente para no ser un clic.
+    moving: bool,
+    /// Sobre el que se pulsó.
+    index: usize,
+}
+
 #[derive(Default)]
 pub struct Icons {
     files: Vec<File>,
@@ -57,6 +73,11 @@ pub struct Icons {
     pointer: Option<(f64, f64)>,
     marquee: Option<Marquee>,
     last_click: Option<Click>,
+    drag: Option<Drag>,
+    places: Places,
+    /// Columnas que quedaron fuera de la vista, a la izquierda.
+    scroll: u32,
+    scrolled: f64,
 }
 
 impl Icons {
@@ -79,8 +100,9 @@ impl Icons {
         (self.current, self.anchor) = (find(self.current), find(self.anchor));
         self.files = files;
         self.selected = selected;
-        // El recuadro se refería a la lista anterior.
+        // El recuadro y lo arrastrado se referían a la lista anterior.
         self.marquee = None;
+        self.drag = None;
         let wanted: Vec<_> = self.files.iter().map(|file| &file.icon).collect();
         self.images.retain(|icon, _| wanted.contains(&icon));
     }
@@ -105,7 +127,66 @@ impl Icons {
         self.images.clear();
     }
 
-    fn selection(&self) -> Vec<PathBuf> {
+    pub fn set_places(&mut self, places: Places) {
+        self.places = places;
+    }
+
+    pub fn places(&self) -> &Places {
+        &self.places
+    }
+
+    /// Cambió el nombre de un archivo: conserva su lugar.
+    pub fn renamed(&mut self, from: &Path, to: &Path) {
+        self.places.rename(from, to);
+    }
+
+    /// Vuelve al orden por nombre.
+    pub fn sort(&mut self) {
+        self.places.clear();
+        self.scroll = 0;
+    }
+
+    /// El único seleccionado, si su nombre es el del archivo: un acceso directo muestra otro.
+    pub fn renamable(&self) -> Option<PathBuf> {
+        let mut selected = self
+            .files
+            .iter()
+            .zip(&self.selected)
+            .filter(|(_, selected)| **selected);
+        let (file, _) = selected.next()?;
+        let name = file.path.file_name()?.to_str()?;
+        (selected.next().is_none() && name == file.label).then(|| file.path.clone())
+    }
+
+    fn cells(&self, grid: Grid) -> Vec<Cell> {
+        let paths = self.files.iter().map(|file| file.path.as_path());
+        self.places.arrange(paths, grid.rows())
+    }
+
+    /// Cuánto se puede correr la vista.
+    fn max_scroll(cells: &[Cell], grid: Grid) -> u32 {
+        let last = cells.iter().map(|cell| cell.0 + 1).max().unwrap_or(0);
+        last.saturating_sub(grid.columns())
+    }
+
+    /// Movió la rueda. Verdadero si cambió la vista.
+    pub fn wheel(&mut self, amount: f64, grid: Grid) -> bool {
+        self.scrolled += amount;
+        let columns = (self.scrolled / SCROLL_STEP).trunc();
+        self.scrolled -= columns * SCROLL_STEP;
+        let max = Self::max_scroll(&self.cells(grid), grid);
+        let old = self.scroll;
+        self.scroll = (i64::from(old.min(max)) + columns as i64).clamp(0, max.into()) as u32;
+        old != self.scroll
+    }
+
+    /// Deja a la vista la columna.
+    fn reveal(&mut self, column: u32, grid: Grid) {
+        let first = column.saturating_sub(grid.columns() - 1);
+        self.scroll = self.scroll.clamp(first, column);
+    }
+
+    pub fn selection(&self) -> Vec<PathBuf> {
         self.files
             .iter()
             .zip(&self.selected)
@@ -160,11 +241,22 @@ impl Icons {
             self.selected[index] = !self.selected[index];
             (self.current, self.anchor) = (Some(index), Some(index));
         } else {
-            self.select_only(index);
+            // Sobre uno ya elegido no se toca la selección: quizás se arrastran todos.
+            if !self.selected[index] {
+                self.select_only(index);
+            }
+            (self.current, self.anchor) = (Some(index), Some(index));
             if second {
+                self.select_only(index);
                 return vec![path];
             }
             self.last_click = Some(Click { time, at, path });
+            self.drag = Some(Drag {
+                from: at,
+                to: at,
+                moving: false,
+                index,
+            });
         }
         Vec::new()
     }
@@ -172,6 +264,7 @@ impl Icons {
     /// Clic derecho: lo que hay que tener en cuenta para el menú. `None` si fue sobre el fondo.
     pub fn context(&mut self, target: Option<usize>) -> Option<Vec<PathBuf>> {
         self.last_click = None;
+        self.drag = None;
         match target.filter(|index| *index < self.files.len()) {
             Some(index) if self.selected[index] => {}
             Some(index) => self.select_only(index),
@@ -183,8 +276,53 @@ impl Icons {
         Some(self.selection())
     }
 
-    pub fn release(&mut self) {
+    /// Se soltó el botón izquierdo. Verdadero si se movieron íconos y hay que guardar sus lugares.
+    pub fn release(&mut self, grid: Grid) -> bool {
         self.marquee = None;
+        let Some(drag) = self.drag.take() else {
+            return false;
+        };
+        if !drag.moving {
+            if drag.index < self.files.len() {
+                self.select_only(drag.index);
+            }
+            return false;
+        }
+        self.last_click = None;
+        let (columns, rows) = grid.offset(drag.from, drag.to);
+        if columns == 0 && rows == 0 {
+            return false;
+        }
+        let mut cells = self.cells(grid);
+        let mut taken: HashSet<Cell> = cells
+            .iter()
+            .zip(&self.selected)
+            .filter(|(_, selected)| !**selected)
+            .map(|(cell, _)| *cell)
+            .collect();
+        for (cell, _) in cells
+            .iter_mut()
+            .zip(&self.selected)
+            .filter(|(_, selected)| **selected)
+        {
+            let column = (i64::from(cell.0) + columns).max(0) as u32;
+            let row = (i64::from(cell.1) + rows).clamp(0, i64::from(grid.rows()) - 1) as u32;
+            // Si el lugar está ocupado, va al siguiente libre.
+            let mut next = u64::from(column) * u64::from(grid.rows()) + u64::from(row);
+            *cell = loop {
+                let free = (
+                    (next / u64::from(grid.rows())) as u32,
+                    (next % u64::from(grid.rows())) as u32,
+                );
+                if taken.insert(free) {
+                    break free;
+                }
+                next += 1;
+            };
+        }
+        let paths = self.files.iter().map(|file| file.path.as_path());
+        self.places.set(paths.zip(cells));
+        true
     }
 
     /// Movió el puntero; `None` si salió. `scene` es lo que se está mostrando.
@@ -192,6 +330,11 @@ impl Icons {
     /// Verdadero si hay que volver a dibujar.
     pub fn motion(&mut self, at: Option<(f64, f64)>, scene: &Scene<usize>) -> bool {
         let old = std::mem::replace(&mut self.pointer, at);
+        if let (Some(drag), Some(at)) = (&mut self.drag, at) {
+            drag.to = at;
+            drag.moving |= (drag.from.0 - at.0).hypot(drag.from.1 - at.1) > CLICK_DISTANCE;
+            return drag.moving;
+        }
         if let (Some(marquee), Some(at)) = (&mut self.marquee, at) {
             marquee.to = at;
             self.selected.clone_from(&marquee.kept);
@@ -208,14 +351,15 @@ impl Icons {
 
     /// Movió la selección con una flecha.
     pub fn arrow(&mut self, direction: Direction, extend: bool, grid: Grid) {
-        let count = self.files.len().min(grid.capacity());
-        if count == 0 {
+        if self.files.is_empty() {
             return;
         }
+        let cells = self.cells(grid);
         let index = match self.current {
-            Some(index) => grid.step(index.min(count - 1), direction, count),
+            Some(index) => grid::step(&cells, index.min(cells.len() - 1), direction),
             None => 0,
         };
+        self.reveal(cells[index].0, grid);
         if extend {
             self.select_to(index);
         } else {
@@ -236,18 +380,20 @@ impl Icons {
         self.selection()
     }
 
-    /// Lo que se ve en una superficie de `size`.
     /// Lo que hay que dibujar de una superficie de `size`: las columnas con íconos, o todo
-    /// mientras se arrastra el recuadro.
+    /// mientras se arrastra algo o hay íconos fuera de la vista.
     pub fn extent(&self, size: (u32, u32), skin: &Skin) -> (u32, u32) {
-        if self.marquee.is_some() {
+        if self.marquee.is_some() || self.drag.as_ref().is_some_and(|drag| drag.moving) {
             return size;
         }
         let metrics = &skin.desktop;
         let grid = Grid::new(size, (metrics.cell_width, metrics.cell_height));
-        // Se llenan de arriba abajo, así que el último está en la columna de más a la derecha.
-        let last = self.files.len().min(grid.capacity()).saturating_sub(1);
-        let right = grid.position(last).0.ceil() as u32 + metrics.cell_width as u32;
+        let cells = self.cells(grid);
+        if Self::max_scroll(&cells, grid) > 0 {
+            return size;
+        }
+        let last = cells.iter().map(|cell| cell.0).max().unwrap_or(0);
+        let right = (last + 1) * metrics.cell_width as u32;
         (right.min(size.0), size.1)
     }
 
@@ -255,27 +401,50 @@ impl Icons {
         let metrics = &skin.desktop;
         let grid = Grid::new(size, (metrics.cell_width, metrics.cell_height));
         let single = self.selected.iter().filter(|selected| **selected).count() == 1;
+        let cells = self.cells(grid);
+        let max = Self::max_scroll(&cells, grid);
+        let scroll = self.scroll.min(max);
+        let dragged = self.drag.as_ref().filter(|drag| drag.moving);
         let mut children = Vec::new();
-        let mut front = None;
-        for (index, file) in self.files.iter().enumerate().take(grid.capacity()) {
+        let mut front = Vec::new();
+        for (index, (file, cell)) in self.files.iter().zip(cells).enumerate() {
             let selected = self.selected[index];
+            let moving = dragged.filter(|_| selected);
+            if moving.is_none() && !(scroll..scroll + grid.columns()).contains(&cell.0) {
+                continue;
+            }
             let lines = if selected && single {
                 FULL_LINES
             } else {
                 metrics.label_lines as usize
             };
-            let child = (
-                grid.position(index),
-                self.icon(index, file, selected, lines, skin),
-            );
-            // El nombre completo puede tapar al ícono de abajo.
-            if selected && single {
-                front = Some(child);
+            let (mut x, mut y) = grid.position(cell, scroll);
+            if let Some(drag) = moving {
+                x += (drag.to.0 - drag.from.0) as f32;
+                y += (drag.to.1 - drag.from.1) as f32;
+            }
+            let child = ((x, y), self.icon(index, file, selected, lines, skin));
+            // El nombre completo puede tapar al ícono de abajo, y lo arrastrado va encima.
+            if selected && (single || moving.is_some()) {
+                front.push(child);
             } else {
                 children.push(child);
             }
         }
         children.extend(front);
+        // Flechas que avisan que hay más íconos a un lado.
+        for (shown, mark, x) in [(scroll > 0, "«", 4.0), (scroll < max, "»", size.0 as f32 - 24.0)] {
+            if shown {
+                let label = Label {
+                    shadow: Some(skin.colors.desktop_text_shadow),
+                    ..Label::new(mark, skin.colors.desktop_text).size(24)
+                };
+                children.push((
+                    (x, size.1 as f32 - 40.0),
+                    Node::label(label).width(Length::Fixed(20.0)),
+                ));
+            }
+        }
         if let Some(marquee) = &self.marquee {
             let rect = marquee.rect();
             let accent = skin.colors.accent;
@@ -288,8 +457,10 @@ impl Icons {
                     .style(style(fill, accent)),
             ));
         }
-        // Mientras se dibuja el recuadro nada se resalta bajo el puntero.
-        let pointer = self.pointer.filter(|_| self.marquee.is_none());
+        // Mientras se dibuja el recuadro o se arrastra, nada se resalta bajo el puntero.
+        let pointer = self
+            .pointer
+            .filter(|_| self.marquee.is_none() && dragged.is_none());
         let size = (size.0 as f32, size.1 as f32);
         Scene::new(Node::stack(children), size, fonts, pointer)
     }
@@ -391,7 +562,7 @@ mod tests {
         fn press(&mut self, at: (f64, f64), time: u32, modifiers: Modifiers) -> Vec<PathBuf> {
             let target = self.scene().at(at).copied();
             let opened = self.icons.press(target, at, time, modifiers, 500);
-            self.icons.release();
+            self.icons.release(Grid::new(SIZE, (100, 100)));
             opened
         }
 
@@ -456,7 +627,7 @@ mod tests {
         // Al achicarlo se suelta lo que ya no toca.
         assert!(desktop.icons.motion(Some(EMPTY), &scene));
         assert_eq!(desktop.selected(), "d");
-        desktop.icons.release();
+        desktop.icons.release(Grid::new(SIZE, (100, 100)));
         assert!(!desktop.icons.motion(Some((349.0, 250.0)), &scene));
         assert!(desktop.icons.motion(Some(A), &scene));
     }
@@ -490,11 +661,57 @@ mod tests {
     }
 
     #[test]
-    fn what_does_not_fit_is_left_out() {
+    fn what_does_not_fit_is_scrolled_to() {
         let mut desktop = Desktop::new();
         desktop.set("abcdefghijklmnopqrstuvwxyz");
+        let grid = Grid::new(SIZE, (100, 100));
+        let shown = |desktop: &mut Desktop| {
+            let scene = desktop.scene();
+            scene.within(Rect::new(0.0, 0.0, 1e6, 1e6)).count()
+        };
+        assert_eq!(shown(&mut desktop), 12);
+        assert!(!desktop.icons.wheel(-SCROLL_STEP, grid));
+        // Nueve columnas y se ven cuatro.
+        assert!(desktop.icons.wheel(100.0 * SCROLL_STEP, grid));
+        assert_eq!(shown(&mut desktop), 11);
+        assert_eq!(desktop.scene().at(A).copied(), Some(15));
+        desktop.icons.arrow(Direction::Down, false, grid);
+        assert_eq!(desktop.scene().at(A).copied(), Some(0));
+    }
+
+    #[test]
+    fn dragging_moves_and_keeps_the_place() {
+        let mut desktop = Desktop::new();
+        let grid = Grid::new(SIZE, (100, 100));
         let scene = desktop.scene();
-        let all = scene.within(Rect::new(0.0, 0.0, 1e6, 1e6)).count();
-        assert_eq!(all, 12);
+        desktop.icons.press(Some(0), A, 0, NONE, 500);
+        assert!(!desktop.icons.motion(Some((52.0, 21.0)), &scene) || desktop.icons.drag.is_none());
+        assert!(desktop.icons.motion(Some((350.0, 220.0)), &scene));
+        assert_eq!(desktop.icons.extent(SIZE, &desktop.skin), SIZE);
+        assert!(desktop.icons.release(grid));
+        assert_eq!(desktop.scene().at((350.0, 220.0)).copied(), Some(0));
+        assert_eq!(desktop.scene().at(A).copied(), None);
+        // Uno nuevo ocupa el hueco y el movido no se corre.
+        desktop.set("0abcde");
+        assert_eq!(desktop.scene().at(A).copied(), Some(0));
+        assert_eq!(desktop.scene().at((350.0, 220.0)).copied(), Some(1));
+        desktop.icons.sort();
+        assert_eq!(desktop.scene().at((350.0, 220.0)).copied(), None);
+    }
+
+    #[test]
+    fn dragging_a_selection_keeps_it() {
+        let mut desktop = Desktop::new();
+        let grid = Grid::new(SIZE, (100, 100));
+        desktop.press(A, 0, NONE);
+        desktop.press(B, 1000, CTRL);
+        let scene = desktop.scene();
+        desktop.icons.press(Some(1), B, 2000, NONE, 500);
+        desktop.icons.motion(Some((250.0, 120.0)), &scene);
+        assert!(desktop.icons.release(grid));
+        assert_eq!(desktop.selected(), "ab");
+        // Un clic sin arrastrar deja solo ese.
+        desktop.press((250.0, 120.0), 9000, NONE);
+        assert_eq!(desktop.selected(), "b");
     }
 }

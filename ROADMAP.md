@@ -31,8 +31,8 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 - Nombres de las distribuciones de teclado en español: los de xkb vienen en inglés.
 - Animaciones al abrir paneles y ventanas, y carpetas de anclados en el menú de Windows 11.
 - Al acoplar una ventana, ofrecer las demás para los lugares libres.
-- Mover, renombrar y borrar íconos del escritorio, papelera, y desplazarse cuando no entran. Hoy los
-  últimos no se ven.
+- Ícono de la papelera en el escritorio, con restaurar y vaciar. Hoy se hace desde el gestor de archivos.
+- Arrastrar archivos entre el escritorio y otros programas, o soltarlos sobre una carpeta.
 - Arrastrar un programa de la lista del menú a los mosaicos o a la barra. Hoy, con clic derecho.
 - Vigilar las subcarpetas de `applications` creadas después de arrancar.
 - Más de una GPU, y cambio de GPU o de modo de dibujo sin volver a iniciar sesión.

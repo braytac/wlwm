@@ -2,13 +2,14 @@
 
 use std::{
     ffi::OsString,
-    fs, io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
 };
 
-use smithay_client_toolkit::reexports::calloop::channel::Sender;
+use smithay_client_toolkit::{data_device_manager::ReadPipe, reexports::calloop::channel::Sender};
 use tracing::{info, warn};
 use wlwm_config::Fit;
 use wlwm_ui::{
@@ -28,6 +29,7 @@ use wlwm_xdg::{
 
 use crate::{
     download,
+    files::{self, Clip},
     folder::{self, File, Generic, IconRef},
 };
 
@@ -71,6 +73,24 @@ pub enum Request {
     },
 }
 
+/// Lo que cambia archivos. Va en su hilo: copiar puede tardar mucho.
+pub enum Operation {
+    /// Lo que entregue `pipe`, en formato `mime`, se pega en `folder`.
+    Paste {
+        folder: PathBuf,
+        mime: &'static str,
+        pipe: ReadPipe,
+    },
+    Rename {
+        path: PathBuf,
+        name: String,
+    },
+    Trash(Vec<PathBuf>),
+}
+
+/// Lo más que se lee del portapapeles.
+const MAX_CLIP: u64 = 4 * 1024 * 1024;
+
 /// Pedido de un fondo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Drawing {
@@ -83,6 +103,7 @@ pub struct Drawing {
 /// Hilos que atienden los pedidos. Terminan cuando se suelta.
 pub struct Worker {
     pub files: mpsc::Sender<Request>,
+    pub operations: mpsc::Sender<Operation>,
     pub wallpapers: mpsc::Sender<Drawing>,
     /// Fondos por defecto que faltan.
     pub downloads: mpsc::Sender<wlwm_theme::Wallpaper>,
@@ -98,9 +119,59 @@ pub enum Response {
     Wallpaper(Image),
     /// Se descargó el fondo por defecto.
     Downloaded,
+    Renamed {
+        from: PathBuf,
+        to: PathBuf,
+    },
+}
+
+fn operate(operation: Operation, data: Option<&Path>, responses: &Sender<Response>) {
+    let failed = |path: &Path, error: &io::Error| {
+        warn!(path = %path.display(), %error, "no se pudo cambiar el archivo");
+        not_changed(&path.file_name().unwrap_or_default().to_string_lossy());
+    };
+    match operation {
+        Operation::Paste { folder, mime, pipe } => {
+            let mut text = String::new();
+            if let Err(error) = pipe.take(MAX_CLIP).read_to_string(&mut text) {
+                warn!(%error, "no se pudo leer el portapapeles");
+                return;
+            }
+            for (path, error) in files::paste(&folder, &Clip::parse(mime, &text)) {
+                failed(&path, &error);
+            }
+        }
+        Operation::Rename { path, name } => match files::rename(&path, &name) {
+            // Solo falla si el programa está cerrando.
+            Ok(to) => drop(responses.send(Response::Renamed { from: path, to })),
+            Err(error) => failed(&path, &error),
+        },
+        Operation::Trash(paths) => {
+            let now = jiff::ZonedDateTime::now()
+                .strftime("%Y-%m-%dT%H:%M:%S")
+                .to_string();
+            for path in paths {
+                let trashed = match data {
+                    Some(data) => files::trash(&path, data, &now),
+                    None => Err(io::Error::other("no hay dónde poner la papelera")),
+                };
+                if let Err(error) = trashed {
+                    failed(&path, &error);
+                }
+            }
+        }
+    }
 }
 
 pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
+    let (operations, requests) = mpsc::channel();
+    let data = dirs.data.first().cloned();
+    let sender = responses.clone();
+    thread::spawn(move || {
+        while let Ok(operation) = requests.recv() {
+            operate(operation, data.as_deref(), &sender);
+        }
+    });
     let (files, requests) = mpsc::channel();
     let sender = responses.clone();
     thread::spawn(move || {
@@ -140,6 +211,7 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
         }
     });
     Worker {
+        operations,
         files,
         wallpapers,
         downloads,
@@ -149,6 +221,15 @@ pub fn start(dirs: Dirs, responses: Sender<Response>) -> Worker {
 /// Le pide a la barra que avise que algo no se pudo abrir.
 fn not_opened(name: &str) {
     let request = wlwm_ipc::Request::NotOpened(name.to_owned());
+    let sent = wlwm_ipc::Client::connect().and_then(|mut client| client.send(&request));
+    if let Err(error) = sent {
+        warn!(%error, "no se pudo avisar en pantalla");
+    }
+}
+
+/// Lo mismo, con un archivo que no se pudo cambiar.
+fn not_changed(name: &str) {
+    let request = wlwm_ipc::Request::FileFailed(name.to_owned());
     let sent = wlwm_ipc::Client::connect().and_then(|mut client| client.send(&request));
     if let Err(error) = sent {
         warn!(%error, "no se pudo avisar en pantalla");
