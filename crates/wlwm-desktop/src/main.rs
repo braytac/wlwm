@@ -2,11 +2,14 @@
 
 mod app;
 mod download;
+mod files;
 mod folder;
 mod grid;
 mod i18n;
 mod icons;
 mod menu;
+mod places;
+mod rename;
 mod worker;
 
 use std::path::PathBuf;

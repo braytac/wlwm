@@ -122,6 +122,9 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 - Los íconos de otros programas empiezan en la flecha junto al reloj; arrastralos a la barra para dejarlos
   a la vista.
 - Detenerse sobre «maximizar» muestra los diseños de acople, con la skin de Windows 11.
+- Los íconos del escritorio se arrastran y recuerdan su lugar; «Ordenar por nombre» los vuelve a acomodar. Si no
+  entran, la rueda muestra el resto. Clic derecho o F2, Supr y Ctrl+C, Ctrl+X y Ctrl+V cambian el nombre, envían a la
+  papelera, copian, cortan y pegan.
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 - «Todos los programas» los agrupa por categoría. Para verlos todos juntos: Panel de control, «Barra de tareas y menú

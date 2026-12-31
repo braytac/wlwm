@@ -115,6 +115,8 @@ The lock screen needs the PAM rules, which the package installs.
 
 ## Usage
 
+- Desktop icons can be dragged and keep their place; “Sort by name” rearranges them. When they do not fit, the wheel
+  shows the rest. Right click or F2, Delete and Ctrl+C, Ctrl+X and Ctrl+V rename, move to trash, copy, cut and paste.
 - Drag a title bar to move the window; drag it to an edge or corner of the screen to snap it.
 - Double-click the title bar to maximize; right-click it to open the system menu, which can also keep the window
   always on top.

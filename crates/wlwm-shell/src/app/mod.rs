@@ -498,6 +498,7 @@ impl App {
             Event::Outputs(_) | Event::Render(_) => return,
             Event::Relay(relay) => return self.relayed(relay),
             Event::NotOpened(name) => return self.warn_not_opened(&name),
+            Event::FileFailed(name) => return self.warn_file_failed(&name),
             Event::Captured(path) => return self.worker.ask(Request::Captured(path)),
             Event::Error(error) => return warn!(error, "wlwm no entendió un pedido"),
         };

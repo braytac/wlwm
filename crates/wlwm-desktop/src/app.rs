@@ -10,6 +10,12 @@ use anyhow::Context;
 use smithay_client_toolkit::{
     activation::{ActivationHandler, ActivationState, RequestData},
     compositor::{CompositorHandler, CompositorState, Region},
+    data_device_manager::{
+        DataDeviceManagerState, WritePipe,
+        data_device::{DataDevice, DataDeviceHandler},
+        data_offer::{DataOfferHandler, DragOffer},
+        data_source::{CopyPasteSource, DataSourceHandler},
+    },
     delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
     reexports::{
@@ -22,6 +28,9 @@ use smithay_client_toolkit::{
             Connection, QueueHandle,
             globals::registry_queue_init,
             protocol::{
+                wl_data_device::WlDataDevice,
+                wl_data_device_manager::DndAction,
+                wl_data_source::WlDataSource,
                 wl_keyboard::WlKeyboard,
                 wl_output::{Transform, WlOutput},
                 wl_pointer::WlPointer,
@@ -62,11 +71,14 @@ use wlwm_xdg::{
 };
 
 use crate::{
+    files::{self, Clip},
     grid::{Direction, Grid},
     i18n::Texts,
     icons::{Icons, Modifiers},
     menu::{self, Action},
-    worker::{self, CONTROL, Drawing, Request, Response, Worker},
+    places,
+    rename::Rename,
+    worker::{self, CONTROL, Drawing, Operation, Request, Response, Worker},
 };
 
 /// Al copiar o descomprimir llegan muchos cambios juntos.
@@ -109,6 +121,13 @@ struct OpenMenu {
     pointer: Option<(f64, f64)>,
 }
 
+/// El cuadro para cambiar un nombre.
+struct RenameBox {
+    rename: Rename,
+    panel: Panel,
+    dirty: bool,
+}
+
 /// Lo que manda la parte del menú que no es una fila.
 const NO_ROW: usize = usize::MAX;
 
@@ -145,6 +164,14 @@ struct App {
     /// Última pulsación.
     serial: u32,
     menu: Option<OpenMenu>,
+    renaming: Option<RenameBox>,
+
+    data_devices: Option<DataDeviceManagerState>,
+    data_device: Option<DataDevice>,
+    /// Lo que se puso en el portapapeles, mientras siga ahí.
+    clip: Option<(CopyPasteSource, Clip)>,
+    /// Dónde se guardan los lugares de los íconos.
+    places_path: Option<PathBuf>,
 
     screens: Vec<Screen>,
     /// Los íconos van en un solo monitor, como en Windows.
@@ -182,9 +209,15 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         })
     });
     let skin = load_skin(&config).unwrap_or_else(|| Skin::builtin(Look::from(&config.appearance)));
+    let places_path = places::default_path();
+    let mut icons = Icons::default();
+    if let Some(path) = &places_path {
+        icons.set_places(places::load(path));
+    }
     let compositor = CompositorState::bind(&globals, &qh).context("falta wl_compositor")?;
     let subcompositor = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)
         .context("falta wl_subcompositor")?;
+    let queue_handle = qh.clone();
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -213,9 +246,14 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         starting: VecDeque::new(),
         serial: 0,
         menu: None,
+        renaming: None,
+        data_devices: DataDeviceManagerState::bind(&globals, &queue_handle).ok(),
+        data_device: None,
+        clip: None,
+        places_path,
         screens: Vec::new(),
         icons_panel: None,
-        icons: Icons::default(),
+        icons,
         dirty: false,
         theme_stamp: Vec::new(),
         asked_wallpaper: (PathBuf::new(), None),
@@ -278,6 +316,7 @@ fn watch_clicks(handle: &LoopHandle<'static, App>) {
     let received = receive(handle, receiver, |app, event| {
         if matches!(event, wlwm_ipc::Event::ClickedOutside) {
             app.menu = None;
+            app.renaming = None;
         }
     });
     if let Err(error) = received {
@@ -411,6 +450,11 @@ impl App {
                 }
             }
             Response::Downloaded => self.ask_wallpapers(),
+            Response::Renamed { from, to } => {
+                self.icons.renamed(&from, &to);
+                self.save_places();
+                self.scan();
+            }
             Response::Wallpaper(image) => {
                 for screen in &mut self.screens {
                     let content = &mut screen.wallpaper.content;
@@ -576,6 +620,7 @@ impl App {
     /// Dibuja los íconos si cambió algo y el compositor está listo.
     fn draw(&mut self) {
         self.draw_menu();
+        self.draw_rename();
         let Some((_, icons)) = &mut self.icons_panel else {
             return;
         };
@@ -596,6 +641,13 @@ impl App {
 
     /// Cambió el tamaño o la escala de una superficie.
     fn resized(&mut self, surface: &WlSurface, change: impl FnOnce(&mut Surface<usize>)) {
+        if let Some(open) = &mut self.renaming
+            && open.panel.content.wl_surface() == surface
+        {
+            change(&mut open.panel.content);
+            open.dirty = true;
+            return;
+        }
         if let Some(open) = &mut self.menu
             && open.panel.content.wl_surface() == surface
         {
@@ -669,12 +721,14 @@ impl App {
     /// Abre el menú de lo que hay bajo `at`, en el monitor de los íconos.
     fn open_menu(&mut self, target: Option<usize>, at: (f64, f64)) {
         self.menu = None;
+        self.renaming = None;
         self.dirty = true;
         let selected = self.icons.context(target);
+        let renamable = self.icons.renamable();
         let (Some(folder), Some((output, icons))) = (&self.folder, &self.icons_panel) else {
             return;
         };
-        let (menu, actions) = menu::build(selected, folder, self.control, &self.texts);
+        let (menu, actions) = menu::build(selected, renamable, folder, self.control, &self.texts);
         let (width, height) = menu.size(&self.skin.context_menu, &mut self.fonts);
         let room = icons.panel.content.size();
         let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
@@ -700,6 +754,20 @@ impl App {
         let action = self.menu.as_ref().and_then(|open| open.actions.get(row)).cloned();
         match action {
             Some(Action::Refresh) => self.scan(),
+            Some(Action::Sort) => {
+                self.icons.sort();
+                self.save_places();
+                self.dirty = true;
+            }
+            Some(Action::Copy(paths)) => self.copy(paths, false),
+            Some(Action::Cut(paths)) => self.copy(paths, true),
+            Some(Action::Paste(folder)) => self.paste(folder),
+            Some(Action::Trash(paths)) => self.operate(Operation::Trash(paths)),
+            Some(Action::Rename(path)) => {
+                // El cuadro reemplaza al menú.
+                self.menu = None;
+                return self.open_rename(path);
+            }
             Some(Action::NewFolder(folder)) => {
                 let name = self.texts.new_folder.clone();
                 self.ask(Request::NewFolder { folder, name });
@@ -754,13 +822,22 @@ impl App {
             Action::Open(paths) => self.ask(Request::Open { paths, how }),
             Action::Terminal(folder) => self.ask(Request::Terminal { folder, how }),
             Action::Control(applet) => self.ask(Request::Control { applet, how }),
-            Action::Refresh | Action::NewFolder(_) => {}
+            _ => {}
         }
     }
 
     fn open(&mut self, paths: Vec<PathBuf>) {
         if !paths.is_empty() {
             self.start(Action::Open(paths));
+        }
+    }
+
+    fn new_seat_device(&mut self, qh: &QueueHandle<Self>, seat: &WlSeat) {
+        if self.data_device.is_none() {
+            self.data_device = self
+                .data_devices
+                .as_ref()
+                .map(|manager| manager.get_data_device(qh, seat));
         }
     }
 
@@ -794,7 +871,114 @@ impl App {
         true
     }
 
-    fn key(&mut self, key: Keysym) {
+    fn operate(&self, operation: Operation) {
+        if self.worker.operations.send(operation).is_err() {
+            error!("el hilo que cambia archivos terminó");
+        }
+    }
+
+    fn save_places(&self) {
+        if let Some(path) = &self.places_path
+            && let Err(error) = places::save(path, self.icons.places())
+        {
+            warn!(%error, "no se pudieron guardar los lugares de los íconos");
+        }
+    }
+
+    /// Pone archivos en el portapapeles. Hace falta tener el teclado y una pulsación reciente.
+    fn copy(&mut self, paths: Vec<PathBuf>, cut: bool) {
+        let (Some(manager), Some(device)) = (&self.data_devices, &self.data_device) else {
+            return;
+        };
+        if paths.is_empty() {
+            return;
+        }
+        let source =
+            manager.create_copy_paste_source(&self.qh, [files::GNOME_FILES, files::URI_LIST, files::TEXT]);
+        source.set_selection(device, self.serial);
+        self.clip = Some((source, Clip { paths, cut }));
+    }
+
+    fn paste(&mut self, folder: PathBuf) {
+        let Some(offer) = self
+            .data_device
+            .as_ref()
+            .and_then(|device| device.data().selection_offer())
+        else {
+            return;
+        };
+        let mime = [files::GNOME_FILES, files::URI_LIST]
+            .into_iter()
+            .find(|mime| offer.with_mime_types(|offered| offered.iter().any(|other| other == mime)));
+        let Some(mime) = mime else {
+            return;
+        };
+        match offer.receive(mime.to_owned()) {
+            Ok(pipe) => self.operate(Operation::Paste { folder, mime, pipe }),
+            Err(error) => warn!(%error, "no se pudo pedir el portapapeles"),
+        }
+    }
+
+    fn open_rename(&mut self, path: PathBuf) {
+        let Some((output, _)) = &self.icons_panel else {
+            return;
+        };
+        let Some(rename) = Rename::new(path) else {
+            return;
+        };
+        let (width, height) = crate::rename::SIZE;
+        // Sin anclar queda en el centro del monitor.
+        let panel = self.panel(output, Layer::Top, "wlwm-rename");
+        panel.layer.set_anchor(Anchor::empty());
+        panel.layer.set_size(width, height);
+        panel
+            .layer
+            .set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        panel.layer.commit();
+        self.renaming = Some(RenameBox {
+            rename,
+            panel,
+            dirty: true,
+        });
+    }
+
+    fn draw_rename(&mut self) {
+        let Some(open) = &mut self.renaming else {
+            return;
+        };
+        let content = &mut open.panel.content;
+        if !open.dirty || !content.ready() {
+            return;
+        }
+        open.dirty = false;
+        let (width, height) = content.size();
+        let node = open.rename.view(&self.skin, &self.texts, &mut self.fonts);
+        let scene = Scene::new(node, (width as f32, height as f32), &mut self.fonts, None);
+        if let Err(error) = content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
+            warn!(%error, "no se pudo dibujar el cuadro");
+        }
+    }
+
+    fn rename_key(&mut self, key: Keysym, text: Option<&str>) {
+        let Some(open) = &mut self.renaming else {
+            return;
+        };
+        open.dirty = true;
+        match key {
+            Keysym::Escape => self.renaming = None,
+            Keysym::Return | Keysym::KP_Enter => {
+                let (path, name) = open.rename.accept();
+                self.renaming = None;
+                self.operate(Operation::Rename { path, name });
+            }
+            _ => open.rename.key(key, text, self.modifiers.ctrl),
+        }
+    }
+
+    fn key(&mut self, key: Keysym, text: Option<&str>) {
+        if self.renaming.is_some() {
+            return self.rename_key(key, text);
+        }
         if self.menu.is_some() {
             return self.menu_key(key);
         }
@@ -816,6 +1000,21 @@ impl App {
             Keysym::Escape => {
                 self.icons.clear_selection();
                 self.dirty = true;
+                return;
+            }
+            Keysym::c | Keysym::C if self.modifiers.ctrl => return self.copy(self.icons.selection(), false),
+            Keysym::x | Keysym::X if self.modifiers.ctrl => return self.copy(self.icons.selection(), true),
+            Keysym::v | Keysym::V if self.modifiers.ctrl => {
+                if let Some(folder) = self.folder.clone() {
+                    self.paste(folder);
+                }
+                return;
+            }
+            Keysym::Delete => return self.operate(Operation::Trash(self.icons.selection())),
+            Keysym::F2 => {
+                if let Some(path) = self.icons.renamable() {
+                    self.open_rename(path);
+                }
                 return;
             }
             _ => return,
@@ -848,7 +1047,8 @@ impl CompositorHandler for App {
             .iter_mut()
             .map(|screen| &mut screen.wallpaper.content);
         let menu = self.menu.iter_mut().map(|open| &mut open.panel.content);
-        for content in icons.chain(wallpapers).chain(menu) {
+        let renaming = self.renaming.iter_mut().map(|open| &mut open.panel.content);
+        for content in icons.chain(wallpapers).chain(menu).chain(renaming) {
             if content.wl_surface() == surface {
                 content.frame_done();
             }
@@ -889,6 +1089,7 @@ impl LayerShellHandler for App {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         // Se fue el monitor.
         self.menu.take_if(|open| open.panel.layer == *layer);
+        self.renaming.take_if(|open| open.panel.layer == *layer);
         self.screens.retain(|screen| screen.wallpaper.layer != *layer);
         if self
             .icons_panel
@@ -917,7 +1118,9 @@ impl SeatHandler for App {
         &mut self.seats
     }
 
-    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+    fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat) {
+        self.new_seat_device(qh, &seat);
+    }
 
     fn new_capability(
         &mut self,
@@ -926,6 +1129,8 @@ impl SeatHandler for App {
         seat: WlSeat,
         capability: Capability,
     ) {
+        // Un lugar que ya estaba al arrancar no llama a `new_seat`.
+        self.new_seat_device(qh, &seat);
         match capability {
             Capability::Pointer if self.pointer.is_none() => {
                 if let Ok(pointer) = self.seats.get_pointer(qh, &seat) {
@@ -995,12 +1200,21 @@ impl PointerHandler for App {
             if self.menu_pointer(event) {
                 continue;
             }
+            if let Some(open) = &self.renaming {
+                // Un clic afuera lo cierra sin cambiar nada.
+                let outside = open.panel.content.wl_surface() != &event.surface;
+                if !(outside && matches!(event.kind, PointerEventKind::Press { .. })) {
+                    continue;
+                }
+                self.renaming = None;
+            }
             let Some((_, icons)) = &self.icons_panel else {
                 continue;
             };
             if icons.panel.content.wl_surface() != &event.surface {
                 continue;
             }
+            let grid = self.grid(&icons.panel.content);
             let (scene, at) = (icons.drawing.scene(), event.position);
             match event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
@@ -1019,8 +1233,15 @@ impl PointerHandler for App {
                     self.open_menu(target, at);
                 }
                 PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
-                    self.icons.release();
+                    if self.icons.release(grid) {
+                        self.save_places();
+                    }
                     self.dirty = true;
+                }
+                PointerEventKind::Axis {
+                    horizontal, vertical, ..
+                } => {
+                    self.dirty |= self.icons.wheel(horizontal.absolute + vertical.absolute, grid);
                 }
                 _ => {}
             }
@@ -1052,13 +1273,13 @@ impl KeyboardHandler for App {
         event: KeyEvent,
     ) {
         self.serial = serial;
-        self.key(event.keysym);
+        self.key(event.keysym, event.utf8.as_deref());
     }
 
     fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, _: u32, event: KeyEvent) {
         // Mantener apretado Intro no abre lo mismo muchas veces.
         if !matches!(event.keysym, Keysym::Return | Keysym::KP_Enter) {
-            self.key(event.keysym);
+            self.key(event.keysym, event.utf8.as_deref());
         }
     }
 
@@ -1090,6 +1311,69 @@ impl ActivationHandler for App {
             self.start_now(action, Some(token));
         }
     }
+}
+
+impl DataDeviceHandler for App {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlDataDevice,
+        _: f64,
+        _: f64,
+        _: &WlSurface,
+    ) {
+    }
+
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
+
+    // Lo ofrecido se mira recién al pegar.
+    fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+
+    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+}
+
+// Todavía no se arrastra entre el escritorio y otros programas.
+impl DataOfferHandler for App {
+    fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+
+    fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+}
+
+impl DataSourceHandler for App {
+    fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
+
+    fn send_request(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        source: &WlDataSource,
+        mime: String,
+        mut pipe: WritePipe,
+    ) {
+        let Some((_, clip)) = self.clip.as_ref().filter(|(ours, _)| ours.inner() == source) else {
+            return;
+        };
+        let data = clip.data(&mime);
+        // Quien pide puede tardar en leer, o ser este mismo programa.
+        std::thread::spawn(move || {
+            if let Err(error) = std::io::Write::write_all(&mut pipe, data.as_bytes()) {
+                warn!(%error, "no se pudo entregar el portapapeles");
+            }
+        });
+    }
+
+    fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {
+        self.clip.take_if(|(ours, _)| ours.inner() == source);
+    }
+
+    fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
+
+    fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
+
+    fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: DndAction) {}
 }
 
 impl ShmHandler for App {

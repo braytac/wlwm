@@ -42,6 +42,8 @@ pub enum Request {
     KeyboardLayout(usize),
     /// Contarle a la barra que no se pudo abrir algo, para que lo avise.
     NotOpened(String),
+    /// Contarle a la barra que un archivo no se pudo copiar, mover o renombrar.
+    FileFailed(String),
     /// Contarle a la barra que se guardó una captura de pantalla.
     Captured(PathBuf),
     /// Los monitores conectados. Se contesta con [`Event::Outputs`].
@@ -91,6 +93,8 @@ pub enum Event {
     Relay(Relay),
     /// No se pudo abrir algo.
     NotOpened(String),
+    /// No se pudo copiar, mover o renombrar un archivo.
+    FileFailed(String),
     /// Se guardó una captura de pantalla.
     Captured(PathBuf),
     /// El pedido no se entendió.

@@ -3348,6 +3348,7 @@ name = "wlwm-desktop"
 version = "0.2.3"
 dependencies = [
  "anyhow",
+ "jiff",
  "serde",
  "smithay-client-toolkit",
  "tempfile",

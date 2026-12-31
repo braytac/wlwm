@@ -72,7 +72,7 @@ fn parse(text: &str) -> Result<Vec<Recent>, roxmltree::Error> {
 }
 
 /// Ruta de una dirección `file://` de este equipo.
-fn local_path(uri: &str) -> Option<PathBuf> {
+pub fn local_path(uri: &str) -> Option<PathBuf> {
     let encoded = uri.strip_prefix("file://")?;
     if !encoded.starts_with('/') {
         return None;
