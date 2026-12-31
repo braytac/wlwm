@@ -145,7 +145,8 @@ pub struct Appearance {
     pub skin: String,
     pub mode: ColorMode,
     /// Cambia también el tema, los íconos, el cursor y la fuente de los programas GTK; falso los
-    /// devuelve a como estaban. Sin valor, los cambia salvo dentro de otro escritorio.
+    /// devuelve a como estaban. Sin valor, los cambia. Dentro de otro escritorio cambia solo los que
+    /// se abren en esa ventana, sin tocar la configuración de afuera.
     pub gtk: Option<bool>,
     /// Color de énfasis, `#rrggbb`. Vacío: el de la skin.
     pub accent: String,

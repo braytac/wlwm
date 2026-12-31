@@ -17,6 +17,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_LINE: usize = 64 * 1024;
 /// Variable de entorno que reciben los programas si wlwm corre en una ventana de otro escritorio.
 pub const NESTED: &str = "WLWM_NESTED";
+/// Anidada, los programas usan ajustes de GTK propios: cambiarlos no toca los del escritorio de afuera.
+pub const OWN_SETTINGS: &str = "WLWM_OWN_SETTINGS";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

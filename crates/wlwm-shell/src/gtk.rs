@@ -50,6 +50,7 @@ pub fn start(dirs: Dirs, backup: PathBuf) -> Sender<Request> {
             dirs,
             backup,
             keys: GSettings,
+            nested: std::env::var_os(wlwm_ipc::NESTED).is_some(),
         };
         while let Ok(mut request) = receiver.recv() {
             // Si se acumularon, solo importa el último.
@@ -131,11 +132,21 @@ struct Gtk<K> {
     file: PathBuf,
     backup: PathBuf,
     keys: K,
+    /// Dentro de otro escritorio solo se escribe en GSettings, que ahí es propio: `settings.ini` y el
+    /// respaldo son los de afuera.
+    nested: bool,
 }
 
 impl<K: Keys> Gtk<K> {
     fn apply(&self, look: &Look) -> io::Result<()> {
         let values = self.values(look);
+        if self.nested {
+            let before = self.keys.get("icon-theme")?;
+            self.reload_icons(before.as_deref().map(|name| name.trim_matches('\'')), &values);
+            self.set_keys(&values);
+            info!(icons = ?values.settings[1].1, "se cambió el aspecto de los programas GTK de la ventana");
+            return Ok(());
+        }
         let text = self.read()?;
         let backup = self.back_up(text.as_deref(), &values)?;
         let text = text.unwrap_or_default();
@@ -144,14 +155,8 @@ impl<K: Keys> Gtk<K> {
             self.write(&new)?;
         }
         if backup.gsettings.is_some() {
-            self.reload_icons(&text, &values);
-            for (key, value) in &values.gsettings {
-                if value.is_some()
-                    && let Err(error) = self.keys.set(key, value.as_deref())
-                {
-                    warn!(key, %error, "no se pudo cambiar");
-                }
-            }
+            self.reload_icons(value(&text, "gtk-icon-theme-name"), &values);
+            self.set_keys(&values);
         }
         info!(theme = ?values.settings[0].1, "se cambió el aspecto de los programas GTK");
         Ok(())
@@ -161,7 +166,7 @@ impl<K: Keys> Gtk<K> {
     /// los que haya en ese momento. Por eso, cuando cambian los íconos, van primero, después otro tema
     /// y, al escribir el resto, el definitivo. Hace falta también si el definitivo es el mismo de antes,
     /// como entre XP y 7.
-    fn reload_icons(&self, old: &str, values: &Values) {
+    fn reload_icons(&self, before: Option<&str>, values: &Values) {
         let new = |key| {
             values
                 .settings
@@ -174,7 +179,7 @@ impl<K: Keys> Gtk<K> {
             return;
         };
         // La primera vez no hay con qué comparar.
-        if value(old, "gtk-icon-theme-name").is_none_or(|before| before == icons) {
+        if before.is_none_or(|before| before == icons) {
             return;
         }
         for (key, value) in [("icon-theme", icons), ("gtk-theme", stand_in(theme))] {
@@ -182,6 +187,16 @@ impl<K: Keys> Gtk<K> {
                 warn!(key, %error, "no se pudo cambiar");
             }
             thread::sleep(RELOAD_PAUSE);
+        }
+    }
+
+    fn set_keys(&self, values: &Values) {
+        for (key, value) in &values.gsettings {
+            if value.is_some()
+                && let Err(error) = self.keys.set(key, value.as_deref())
+            {
+                warn!(key, %error, "no se pudo cambiar");
+            }
         }
     }
 
@@ -479,6 +494,7 @@ mod tests {
             backup: home.join("state/gtk-backup.toml"),
             dirs,
             keys: Memory::default(),
+            nested: false,
         }
     }
 
@@ -576,6 +592,20 @@ mod tests {
         gtk.apply(&look("Adwaita", false)).unwrap();
         gtk.restore().unwrap();
         assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'Viejo'");
+    }
+
+    #[test]
+    fn nested_only_changes_its_own_keys() {
+        let home = tempfile::tempdir().unwrap();
+        let mut gtk = gtk(home.path());
+        gtk.nested = true;
+        fs::create_dir_all(gtk.file.parent().unwrap()).unwrap();
+        let outside = "[Settings]\ngtk-icon-theme-name=breeze-dark\n";
+        fs::write(&gtk.file, outside).unwrap();
+        gtk.apply(&look("Adwaita", false)).unwrap();
+        assert_eq!(gtk.keys.values.borrow()["gtk-theme"], "'Adwaita'");
+        assert_eq!(fs::read_to_string(&gtk.file).unwrap(), outside);
+        assert!(!gtk.backup.exists());
     }
 
     #[test]

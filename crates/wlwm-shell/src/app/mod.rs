@@ -635,10 +635,13 @@ impl App {
             return;
         };
         let skin = &self.model.skin;
+        let nested = std::env::var_os(wlwm_ipc::NESTED).is_some();
         let request = match self.config.appearance.gtk {
+            // Anidada no hay nada que devolver: lo de afuera no se tocó.
+            Some(false) if nested => return,
             Some(false) => gtk::Request::Restore,
-            // La configuración de GTK es la del otro escritorio.
-            None if std::env::var_os(wlwm_ipc::NESTED).is_some() => return,
+            // Sin ajustes propios, la configuración de GTK es la del otro escritorio.
+            _ if nested && std::env::var_os(wlwm_ipc::OWN_SETTINGS).is_none() => return,
             _ => gtk::Request::Apply(gtk::Look {
                 themes: skin.themes.clone(),
                 fonts: skin.fonts.clone(),
