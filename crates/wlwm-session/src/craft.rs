@@ -94,7 +94,7 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         let partial = home.join("parte");
         let script = "#!/bin/sh\nmkdir -p \"squashfs-root/${2%/*}\"\nprintf '[Desktop Entry]\\nType=Application\\n\
-                      Name=P\\nExec=p\\nMimeType=image/x-psd;\\n' >\"squashfs-root/$2\"\n";
+                      Name=P\\nExec=p\\nMimeType=image/x-psd;\\n' >\"squashfs-root/${2%/*}/p.${2##*.}\"\n";
         fs::write(&partial, script).unwrap();
         fs::set_permissions(&partial, fs::Permissions::from_mode(0o755)).unwrap();
         fs::rename(&partial, folder.join("photocraft-1.0.AppImage")).unwrap();

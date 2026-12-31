@@ -11,8 +11,9 @@ tipos en ese caso.
 - Escribe `wlwm-craft-<programa>.desktop`, fuera del menú, que apunta a un enlace y no al AppImage: así el `AppRun`
   del programa sigue creando su entrada del menú, y el lanzador puede reescribir la suya sin pisar esta.
 - Solo declara los tipos que no abre ningún otro programa instalado. Lo que elija el usuario siempre gana.
-- Solo mira archivos con nombre de programa de Craft y con permiso de ejecución, porque extraer ejecuta el archivo.
+- Mira los AppImage que anotó ArtCraft Launcher en el menú, estén donde estén, y en `~/Applications` los que tienen
+  nombre de programa de Craft. Siempre con permiso de ejecución, porque extraer ejecuta el archivo.
 
-**Consecuencias.** Un programa de Craft nuevo hay que sumarlo a la lista. Un visor instalado después de la asociación
+**Consecuencias.** Un programa nuevo bajado a mano hay que sumarlo a la lista; instalado por el lanzador, no. Un visor instalado después de la asociación
 se tiene en cuenta recién en la sesión siguiente o al cambiar algo en `~/Applications`. Fuera de una sesión de wlwm no
 se asocia nada.

@@ -1,4 +1,5 @@
-//! Asocia tipos de archivo a los AppImage de Craft que haya en `~/Applications`.
+//! Asocia tipos de archivo a los AppImage de Craft: los que haya en `~/Applications` y los que haya
+//! instalado ArtCraft Launcher, donde sea.
 //!
 //! Un AppImage no instala nada, y ni ArtCraft Launcher ni el propio programa dejan declarado qué
 //! abre. Acá se saca esa lista de adentro del AppImage y se la publica en la carpeta del usuario,
@@ -17,10 +18,19 @@ use std::{
 
 use tracing::{info, warn};
 
-use crate::{apps::Apps, dirs::Dirs, entry::Entry, locale::Locale, read_text, write_text};
+use crate::{
+    apps::Apps,
+    dirs::Dirs,
+    entry::{Entry, Kind},
+    exec::Context,
+    locale::Locale,
+    read_text, write_text,
+};
 
-/// Los únicos que se miran: sacar la lista ejecuta el comienzo del archivo.
-const CRAFT: [&str; 18] = [
+/// Los que se reconocen por el nombre del archivo, aunque se hayan bajado a mano: sacar la lista
+/// ejecuta el comienzo del archivo, así que no se mira cualquiera. Los demás entran por la entrada
+/// que les escribe el lanzador.
+const CRAFT: [&str; 22] = [
     "anicraft",
     "artcraft",
     "cadcraft",
@@ -32,9 +42,13 @@ const CRAFT: [&str; 18] = [
     "filmcraft",
     "gridcraft",
     "lightcraft",
+    "mailcraft",
     "materialcraft",
+    "notacraft",
     "pdfcraft",
     "photocraft",
+    "printcraft",
+    "solidcraft",
     "soundcraft",
     "texturecraft",
     "vectorcraft",
@@ -43,6 +57,8 @@ const CRAFT: [&str; 18] = [
 const PREFIX: &str = "wlwm-craft-";
 /// Id de las entradas que escriben los propios programas y su lanzador.
 const THEIRS: &str = "ai.storyteller.";
+/// Marca de las entradas que escribe ArtCraft Launcher.
+const LAUNCHER: &str = "X-ArtCraft-Launcher=true";
 const MAX_BYTES: u64 = 1 << 20;
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -56,20 +72,32 @@ pub fn folder(dirs: &Dirs) -> PathBuf {
     dirs.home.join("Applications")
 }
 
-/// Pone las asociaciones de acuerdo con lo que hay en [`folder`].
+/// Pone las asociaciones de acuerdo con los AppImage que hay.
 pub fn associate(dirs: &Dirs, locale: &Locale) {
     let data = &dirs.data[0];
-    let found = newest(&folder(dirs));
+    let mut found = newest(&folder(dirs));
+    // Lo que anotó el lanzador sabe dónde está cada uno y manda sobre el nombre del archivo.
+    found.extend(installed(data, locale));
     let others = handled(dirs, locale);
     let mut changed = false;
-    for app in CRAFT {
-        let files = Files::new(data, app);
-        match found.get(app) {
-            Some(appimage) => match publish(data, &files, appimage, &others, locale) {
-                Ok(wrote) => changed |= wrote,
-                Err(error) => warn!(path = %appimage.display(), %error, "no se pudo asociar"),
-            },
-            None => changed |= files.remove(),
+    for (app, appimage) in &found {
+        match publish(data, &Files::new(data, app), appimage, &others, locale) {
+            Ok(wrote) => changed |= wrote,
+            Err(error) => warn!(path = %appimage.display(), %error, "no se pudo asociar"),
+        }
+    }
+    // Los que estaban asociados y ya no están.
+    for link in fs::read_dir(data.join("wlwm/craft"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = link.file_name();
+        let gone = name
+            .to_str()
+            .filter(|app| !app.starts_with('.') && !found.contains_key(*app));
+        if let Some(app) = gone {
+            changed |= Files::new(data, app).remove();
         }
     }
     if changed {
@@ -79,28 +107,73 @@ pub fn associate(dirs: &Dirs, locale: &Locale) {
     }
 }
 
-/// El AppImage ejecutable más nuevo de cada programa.
-fn newest(folder: &Path) -> BTreeMap<&'static str, PathBuf> {
-    let mut found: BTreeMap<&'static str, (SystemTime, PathBuf)> = BTreeMap::new();
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let Some(app) = name.to_str().and_then(app_of) else {
+/// Los AppImage que instaló ArtCraft Launcher, según las entradas del menú que escribe.
+fn installed(data: &Path, locale: &Locale) -> BTreeMap<String, PathBuf> {
+    let mut found = BTreeMap::new();
+    for file in fs::read_dir(data.join("applications"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = file.path();
+        let Ok(text) = read_text(&path, MAX_BYTES) else {
             continue;
         };
-        let path = entry.path();
-        let Ok(data) = fs::metadata(&path) else {
-            continue;
-        };
-        // Sin permiso de ejecución todavía no es un programa que el usuario haya querido usar.
-        if !data.is_file() || data.permissions().mode() & 0o111 == 0 {
+        if !text.lines().any(|line| line.trim() == LAUNCHER) {
             continue;
         }
-        let modified = data.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let Ok(entry) = Entry::parse(&path, &text, locale) else {
+            continue;
+        };
+        let Kind::Application { exec, .. } = &entry.kind else {
+            continue;
+        };
+        let program = exec.commands(Context::default()).into_iter().next();
+        let Some(appimage) = program.and_then(|command| command.into_iter().next()) else {
+            continue;
+        };
+        let appimage = PathBuf::from(appimage);
+        // `ai.storyteller.gridcraft.desktop` es `gridcraft`.
+        let app = path
+            .file_stem()
+            .and_then(|stem| stem.to_str()?.rsplit('.').next());
+        let named = appimage.extension().is_some_and(|e| e == "AppImage");
+        if let Some(app) = app
+            && named
+            && appimage.is_absolute()
+            && runnable(&appimage).is_some()
+        {
+            found.insert(app.to_owned(), appimage);
+        }
+    }
+    found
+}
+
+/// Cuándo se modificó, si es un archivo que se puede ejecutar.
+fn runnable(path: &Path) -> Option<SystemTime> {
+    let data = fs::metadata(path).ok()?;
+    // Sin permiso de ejecución todavía no es un programa que el usuario haya querido usar.
+    (data.is_file() && data.permissions().mode() & 0o111 != 0)
+        .then(|| data.modified().unwrap_or(SystemTime::UNIX_EPOCH))
+}
+
+/// El AppImage ejecutable más nuevo de cada programa conocido.
+fn newest(folder: &Path) -> BTreeMap<String, PathBuf> {
+    let mut found: BTreeMap<&str, (SystemTime, PathBuf)> = BTreeMap::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let path = entry.path();
+        let (Some(app), Some(modified)) = (name.to_str().and_then(app_of), runnable(&path)) else {
+            continue;
+        };
         if found.get(app).is_none_or(|(time, _)| modified > *time) {
             found.insert(app, (modified, path));
         }
     }
-    found.into_iter().map(|(app, (_, path))| (app, path)).collect()
+    found
+        .into_iter()
+        .map(|(app, (_, path))| (app.to_owned(), path))
+        .collect()
 }
 
 /// `photocraft-0.25.0-linux-x86_64.AppImage` es de `photocraft`.
@@ -129,7 +202,7 @@ fn handled(dirs: &Dirs, locale: &Locale) -> HashSet<String> {
 
 /// Lo que se escribe por cada programa.
 struct Files {
-    app: &'static str,
+    app: String,
     /// La entrada apunta a este enlace y no al AppImage: el `AppRun` de cada programa no crea su
     /// entrada del menú si otra nombra el archivo.
     link: PathBuf,
@@ -138,9 +211,9 @@ struct Files {
 }
 
 impl Files {
-    fn new(data: &Path, app: &'static str) -> Self {
+    fn new(data: &Path, app: &str) -> Self {
         Self {
-            app,
+            app: app.to_owned(),
             link: data.join("wlwm/craft").join(app),
             desktop: data.join(format!("applications/{PREFIX}{app}.desktop")),
             types: data.join(format!("mime/packages/{PREFIX}{app}.xml")),
@@ -165,13 +238,25 @@ fn publish(
     locale: &Locale,
 ) -> io::Result<bool> {
     let scratch = Scratch::new(data.join(format!("wlwm/craft/.{}.{}", files.app, std::process::id())))?;
-    let inside = format!("{THEIRS}{}", files.app);
-    let desktop = format!("usr/share/applications/{inside}.desktop");
-    let types = format!("usr/share/mime/packages/{inside}.xml");
-    extract(appimage, &desktop, &scratch.0)?;
-    extract(appimage, &types, &scratch.0)?;
-    let extracted = scratch.0.join("squashfs-root");
-    let entry = Entry::load(&extracted.join(desktop), locale).map_err(io::Error::other)?;
+    extract(appimage, "usr/share/applications/*.desktop", &scratch.0)?;
+    extract(appimage, "usr/share/mime/packages/*.xml", &scratch.0)?;
+    let extracted = scratch.0.join("squashfs-root/usr/share");
+    // El nombre de adentro no siempre sale del nombre del programa.
+    let first = |folder: &str, extension: &str| {
+        fs::read_dir(extracted.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|file| file.path())
+            .find(|path| path.extension().is_some_and(|e| e == extension))
+    };
+    let desktop = first("applications", "desktop").ok_or_else(|| io::Error::other("no trae .desktop"))?;
+    let entry = Entry::load(&desktop, locale).map_err(io::Error::other)?;
+    let inside = desktop
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
 
     let mut changed = false;
     if fs::read_link(&files.link).ok().as_deref() != Some(appimage) {
@@ -180,9 +265,10 @@ fn publish(
         symlink(appimage, &files.link)?;
         changed = true;
     }
-    changed |= match read_text(&extracted.join(types), MAX_BYTES) {
-        Ok(text) => write_new(&files.types, &text)?,
-        Err(_) => fs::remove_file(&files.types).is_ok(),
+    let types = first("mime/packages", "xml").and_then(|path| read_text(&path, MAX_BYTES).ok());
+    changed |= match types {
+        Some(text) => write_new(&files.types, &text)?,
+        None => fs::remove_file(&files.types).is_ok(),
     };
     let mimes: String = entry
         .mime_types
@@ -203,7 +289,7 @@ fn publish(
         write_new(&files.desktop, &text)?
     };
     if changed {
-        info!(programa = files.app, path = %appimage.display(), "tipos de archivo asociados");
+        info!(programa = %files.app, path = %appimage.display(), "tipos de archivo asociados");
     }
     Ok(changed)
 }
@@ -298,10 +384,11 @@ mod tests {
     /// Un guion que responde a `--appimage-extract` como un AppImage.
     fn appimage(path: &Path, mimes: &str) {
         let script = format!(
-            "#!/bin/sh\nmkdir -p \"squashfs-root/${{2%/*}}\"\ncase $2 in\n*.desktop) printf \
+            "#!/bin/sh\nmkdir -p \"squashfs-root/${{2%/*}}\"\nout=\"squashfs-root/${{2%/*}}/ai.storyteller.photocraft.${{2##*.}}\"\n\
+             case $2 in\n*.desktop) printf \
              '[Desktop Entry]\\nType=Application\\nName=PhotoCraft\\nExec=photocraft %%F\\n\
-             MimeType={mimes}\\n' >\"squashfs-root/$2\";;\n*.xml) echo '<mime-info/>' \
-             >\"squashfs-root/$2\";;\nesac\n"
+             MimeType={mimes}\\n' >\"$out\";;\n*.xml) echo '<mime-info/>' \
+             >\"$out\";;\nesac\n"
         );
         fs::write(path, script).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
@@ -319,6 +406,32 @@ mod tests {
         ] {
             assert_eq!(app_of(name), app, "{name}");
         }
+    }
+
+    #[test]
+    fn whatever_the_launcher_installed_anywhere() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().to_path_buf();
+        let dirs = Dirs::from(|name| match name {
+            "HOME" => Some(home.clone().into_os_string()),
+            "XDG_DATA_DIRS" => Some(home.join("system").into_os_string()),
+            _ => None,
+        });
+        // Un programa que wlwm no conoce, en otra carpeta.
+        let file = home.join("nuevo-2.0.AppImage");
+        appimage(&file, "image/x-psd;");
+        let menu = dirs.data[0].join("applications");
+        fs::create_dir_all(&menu).unwrap();
+        let entry = format!(
+            "[Desktop Entry]\nType=Application\nName=Nuevo\nExec=\"{}\" %F\n{LAUNCHER}\n",
+            file.display()
+        );
+        fs::write(menu.join("ai.storyteller.nuevo.desktop"), entry).unwrap();
+        associate(&dirs, &Locale::new("es"));
+        assert!(menu.join("wlwm-craft-nuevo.desktop").exists());
+        fs::remove_file(&file).unwrap();
+        associate(&dirs, &Locale::new("es"));
+        assert!(!menu.join("wlwm-craft-nuevo.desktop").exists());
     }
 
     #[test]
