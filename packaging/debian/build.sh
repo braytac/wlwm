@@ -39,15 +39,15 @@ libraries="$(cd "$work" && dpkg-shlibdeps -O "$tree"/usr/bin/wlwm "$tree"/usr/bi
     "$tree/usr/bin/wlwmctl" | sed -n 's/^shlibs:Depends=//p')"
 [ -n "$libraries" ]
 
-# EGL y OpenGL ES se cargan al arrancar, así que no aparecen entre las enlazadas.
+# EGL, OpenGL ES y la de teclado de X11 se cargan al ejecutar, así que no aparecen entre las enlazadas.
 cat >"$tree/DEBIAN/control" <<EOF
 Package: wlwm
 Version: $version
 Architecture: $arch
 Maintainer: braytac <braytac@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN "$tree" | cut -f1)
-Depends: $libraries, adwaita-icon-theme, curl, dbus-bin | dbus, dconf-gsettings-backend, fonts-inter, git, gnome-icon-theme | adwaita-icon-theme-legacy, gnome-themes-extra, gsettings-desktop-schemas, libegl1, libgles2, libglib2.0-bin, libpam-runtime, unzip
-Recommends: dbus-user-session, foot, libgl1-mesa-dri, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs, xwayland
+Depends: $libraries, adwaita-icon-theme, ca-certificates, copyq, curl, dbus-bin | dbus, dconf-gsettings-backend, fonts-inter, git, gnome-icon-theme | adwaita-icon-theme-legacy, gnome-themes-extra, gsettings-desktop-schemas, libegl1, libgles2, libglib2.0-bin, libpam-runtime, libxkbcommon-x11-0, qt6-gtk-platformtheme, qt6-wayland, unzip
+Recommends: dbus-user-session, foot, libgl1-mesa-dri, libxcb-cursor0, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, qt5-gtk-platformtheme, qtwayland5, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs, xwayland
 Suggests: accountsservice, bluez, greetd, pcmanfm, sassc
 Section: x11
 Priority: optional

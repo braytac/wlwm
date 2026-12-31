@@ -2,6 +2,7 @@
 
 use wlwm_theme::{ClockAlign, Color, TrayLayout};
 use wlwm_ui::{Align, Label, Node, Style};
+use wlwm_xdg::icons::is_windows_look;
 
 use crate::{
     audio::Audio,
@@ -176,7 +177,8 @@ pub fn view(part: &Part, clock: &(String, String), open: Option<Kind>, ctx: &mut
     match &part.piece {
         Piece::Gap => {}
         Piece::Icon(item) => {
-            let icon = icon(&item.icon, metrics.icon_size, color, ctx);
+            let shown = shown_icon(item, &ctx.skin.themes.icons);
+            let icon = icon(&shown, metrics.icon_size, color, ctx);
             children.push((((width - size) / 2.0, middle), icon));
         }
         Piece::Glyphs(glyphs) => {
@@ -223,6 +225,19 @@ pub fn view(part: &Part, clock: &(String, String), open: Option<Kind>, ctx: &mut
         }
     }
     area(width, height, children).on(part.msg.clone())
+}
+
+/// Lo que se dibuja para `item`. Con los íconos de las apariencias de Windows, CopyQ se muestra con el
+/// de pegar del tema y no con sus tijeras, que manda ya dibujadas.
+pub fn shown_icon(item: &Item, icon_themes: &[String]) -> Icon {
+    if item.id.starts_with("CopyQ") && is_windows_look(icon_themes) {
+        Icon::Name {
+            name: "edit-paste".into(),
+            folder: None,
+        }
+    } else {
+        item.icon.clone()
+    }
 }
 
 /// Ícono de otro programa, o uno genérico si no manda ninguno.
@@ -378,4 +393,32 @@ pub fn wheel(msg: &Msg) -> bool {
         msg,
         Msg::Flyout(Kind::Volume | Kind::Quick, _) | Msg::System(Do::Slide(_) | Do::Mute)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::tray::Status;
+
+    #[test]
+    fn copyq_shows_the_paste_icon_with_windows_icons() {
+        let item = |id: &str| Item {
+            key: String::new(),
+            id: id.into(),
+            title: String::new(),
+            status: Status::Active,
+            icon: Icon::None,
+            tip: String::new(),
+            is_menu: false,
+            menu: None,
+        };
+        let themes = |name: &str| vec![name.to_owned()];
+        let paste = Icon::Name {
+            name: "edit-paste".into(),
+            folder: None,
+        };
+        assert_eq!(shown_icon(&item("CopyQ_copyq"), &themes("Windows-7")), paste);
+        assert_eq!(shown_icon(&item("CopyQ_copyq"), &themes("Papirus")), Icon::None);
+        assert_eq!(shown_icon(&item("otro"), &themes("Windows-7")), Icon::None);
+    }
 }

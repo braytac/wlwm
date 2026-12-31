@@ -594,6 +594,15 @@ fn parse_mode(text: &str) -> Option<Mode> {
 }
 
 impl Config {
+    /// Verdadero si `other` solo cambia `[setup]`, lo que anota el primer inicio: no se ve.
+    pub fn differs_only_in_setup(&self, other: &Self) -> bool {
+        self.setup != other.setup
+            && Self {
+                setup: self.setup,
+                ..other.clone()
+            } == *self
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|error| error.to_string())?;
         config.validate()?;
@@ -714,6 +723,17 @@ pub fn default_path() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_first_start_notes_is_not_a_change() {
+        let old = Config::default();
+        let mut new = old.clone();
+        assert!(!old.differs_only_in_setup(&new));
+        new.setup.icons_xp_downloaded = 1;
+        assert!(old.differs_only_in_setup(&new));
+        new.programs.terminal = vec!["qterminal".into()];
+        assert!(!old.differs_only_in_setup(&new));
+    }
 
     #[test]
     fn empty_file_is_the_default() {

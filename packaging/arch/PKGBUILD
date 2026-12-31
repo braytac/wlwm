@@ -6,18 +6,22 @@
 # shellcheck shell=bash disable=SC2034,SC2154
 
 pkgname=wlwm
-pkgver=0.2.0
+pkgver=0.2.2
 pkgrel=1
 pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
 arch=(x86_64 aarch64)
 url='https://github.com/braytac/wlwm'
 license=(GPL-3.0-or-later)
 depends=(
-    curl dbus gcc-libs git glibc libglvnd libinput libseat.so libxkbcommon mesa pam systemd-libs
+    curl dbus gcc-libs git glibc libglvnd libinput libseat.so libxkbcommon libxkbcommon-x11 mesa pam systemd-libs
     # La apariencia: tema de GTK, íconos de respaldo, letra, y lo que lleva los cambios a los programas.
     adwaita-icon-theme adwaita-icon-theme-legacy dconf glib2 gnome-themes-extra gsettings-desktop-schemas inter-font
     # La letra de Windows 10 viene en un .zip.
     unzip
+    # Historial del portapapeles, en la bandeja.
+    copyq qt6-wayland
+    # Lo que lleva el tema de GTK a los programas Qt: el complemento viene con Qt, pero GTK es opcional.
+    gtk3
 )
 makedepends=(cargo pkgconf)
 optdepends=(
@@ -34,8 +38,10 @@ optdepends=(
     'pcmanfm-gtk3: file manager'
     'sassc: build the Windows 11 theme'
     'xorg-xwayland: run X11 applications'
+    'xcb-util-cursor: Qt applications through X11'
+    'qt5-wayland: Qt 5 applications'
 )
-backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm)
+backup=(etc/pam.d/wlwm-lock etc/xdg/xdg-desktop-portal-wlr/wlwm etc/xdg/autostart/wlwm-copyq.desktop)
 options=(!debug !lto)
 
 _root="$startdir/../.."

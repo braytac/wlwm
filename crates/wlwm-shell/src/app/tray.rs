@@ -246,7 +246,7 @@ impl App {
     /// Empieza a llevar un ícono de un lado a otro.
     pub fn start_icon_drag(&mut self, key: &str, output: &WlOutput) {
         let item = self.model.system.tray.iter().find(|item| item.key == key);
-        let Some(icon) = item.map(|item| item.icon.clone()) else {
+        let Some(icon) = item.map(|item| tray::shown_icon(item, &self.model.skin.themes.icons)) else {
             return;
         };
         self.stop_hovering();

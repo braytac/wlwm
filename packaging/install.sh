@@ -27,6 +27,7 @@ file data/xdg-desktop-portal-wlr/wlwm etc/xdg/xdg-desktop-portal-wlr/wlwm
 file data/xdg-desktop-portal/wlwm-portals.conf usr/share/xdg-desktop-portal/wlwm-portals.conf
 file data/wayland-sessions/wlwm.desktop usr/share/wayland-sessions/wlwm.desktop
 file data/applications/wlwm-control.desktop usr/share/applications/wlwm-control.desktop
+file data/autostart/wlwm-copyq.desktop etc/xdg/autostart/wlwm-copyq.desktop
 file data/systemd/user/wlwm-session.target usr/lib/systemd/user/wlwm-session.target
 file docs/config.example.toml usr/share/doc/wlwm/config.example.toml
 file data/wallpapers.toml usr/share/doc/wlwm/wallpapers.toml

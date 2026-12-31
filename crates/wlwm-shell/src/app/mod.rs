@@ -73,6 +73,12 @@ use crate::{
     worker::{self, Request, Response, Start, Worker},
 };
 
+/// El historial del portapapeles (CopyQ) queda a la vista desde el primer inicio.
+const CLIPBOARD: &str = "CopyQ_copyq";
+
+/// Lo que devuelve `Icons::stamp`.
+type ThemeStamp = Vec<(PathBuf, Option<std::time::SystemTime>)>;
+
 /// Al instalar un paquete llegan muchos cambios juntos.
 const QUIET: Duration = Duration::from_millis(300);
 
@@ -159,6 +165,9 @@ struct App {
     gtk: Option<Sender<gtk::Request>>,
     hovering: Hovering,
     leaving: Leaving,
+    dirs: Dirs,
+    /// Temas de íconos en uso, para no recargar cuando se instala otro.
+    theme_stamp: ThemeStamp,
 }
 
 pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
@@ -243,6 +252,8 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         gtk: store_path
             .as_deref()
             .map(|path| gtk::start(dirs.clone(), gtk::backup_path(path))),
+        theme_stamp: Vec::new(),
+        dirs: dirs.clone(),
         worker: worker::start(dirs, store_path, responses),
         bus: bus::start(bus_updates),
         audio: audio::start(move |state| audio_updates.send(state).is_ok()),
@@ -265,6 +276,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     receive(&handle, receiver, |app, response| app.respond(response))?;
     receive(&handle, bus_receiver, App::system_changed)?;
     receive(&handle, audio_receiver, App::audio_changed)?;
+    app.theme_stamp = app.theme_stamp();
     app.connect_ipc();
     app.start_clock();
     app.watch_idle();
@@ -400,8 +412,13 @@ fn watch_icons(handle: &LoopHandle<'static, App>, folder: &Path) -> Option<Watch
     .inspect_err(|error| warn!(%error, "los temas de íconos nuevos van a pedir un reinicio"))
     .ok()?;
     receive(handle, receiver, |app, ()| {
-        app.scan();
-        app.dress_programs();
+        // Un tema de otro aspecto no cambia nada de lo que se ve.
+        let stamp = app.theme_stamp();
+        if stamp != app.theme_stamp {
+            app.theme_stamp = stamp;
+            app.scan();
+            app.dress_programs();
+        }
     })
     .ok()?;
     Some(watcher)
@@ -549,6 +566,10 @@ impl App {
         self.worker.ask(Request::Recent);
     }
 
+    fn theme_stamp(&self) -> ThemeStamp {
+        wlwm_xdg::icons::Icons::new(&self.dirs, &self.model.skin.themes.icons).stamp()
+    }
+
     fn terminal(&self) -> Vec<String> {
         self.config.programs.terminal.clone()
     }
@@ -583,6 +604,7 @@ impl App {
             self.model.skin = skin;
             self.start = start;
             self.model.images = Images::default();
+            self.theme_stamp = self.theme_stamp();
             self.scan();
         }
         if dressed || old.appearance != self.config.appearance {
@@ -640,6 +662,7 @@ impl App {
                         self.model.store.pin_to_start(id);
                     }
                     self.model.store.taskbar = suggested;
+                    self.model.store.tray_shown = vec![CLIPBOARD.into()];
                     save = true;
                 }
                 if save {

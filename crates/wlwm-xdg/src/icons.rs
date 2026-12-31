@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use crate::{
@@ -16,6 +17,21 @@ const MAX_INDEX: u64 = 4 << 20;
 /// Tema en el que las aplicaciones instalan su ícono.
 const FALLBACK: &str = "hicolor";
 const EXTENSIONS: [&str; 2] = ["png", "svg"];
+/// Temas de íconos de las apariencias de Windows.
+const WINDOWS: [&str; 8] = [
+    "wlwm-win10",
+    "Windows-10-Icons",
+    "Win11",
+    "Win11-dark",
+    "Windows-7",
+    "Win7",
+    "Windows-XP",
+    "WindowsXP",
+];
+/// Íconos propios de otros gestores de archivos. Con esos temas, que no los traen, se muestran con el
+/// de `FILE_MANAGER_ICON`, como pcmanfm.
+const OTHER_FILE_MANAGERS: [&str; 3] = ["pcmanfm-qt", "org.xfce.thunar", "org.kde.dolphin"];
+const FILE_MANAGER_ICON: &str = "system-file-manager";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sizing {
@@ -100,12 +116,21 @@ impl Theme {
     }
 }
 
+/// El primero de `preferred`, que es el elegido o el de la apariencia, es de Windows.
+pub fn is_windows_look(preferred: &[String]) -> bool {
+    preferred
+        .first()
+        .is_some_and(|name| WINDOWS.contains(&name.as_str()))
+}
+
 /// Temas de íconos instalados, con lo ya buscado en memoria.
 pub struct Icons {
     bases: Vec<PathBuf>,
     pixmaps: Vec<PathBuf>,
     /// Temas elegidos, cada uno con sus padres, y `hicolor`.
     themes: Vec<Theme>,
+    /// El tema elegido, o el de la apariencia si no se eligió, es de Windows.
+    windows: bool,
     /// Archivos de cada carpeta leída.
     listed: HashMap<PathBuf, HashSet<String>>,
     found: HashMap<(String, u32, u32), Option<PathBuf>>,
@@ -122,6 +147,7 @@ impl Icons {
             bases,
             pixmaps,
             themes: Vec::new(),
+            windows: is_windows_look(preferred),
             listed: HashMap::new(),
             found: HashMap::new(),
         };
@@ -131,6 +157,20 @@ impl Icons {
         }
         icons.add_theme(FALLBACK, &mut seen);
         icons
+    }
+
+    /// Carpetas de los temas en uso y cuándo cambiaron. Si es igual a la de antes, los íconos que
+    /// se muestran son los mismos, aunque se haya instalado otro tema.
+    pub fn stamp(&self) -> Vec<(PathBuf, Option<SystemTime>)> {
+        let roots = self.themes.iter().flat_map(|theme| &theme.roots);
+        roots
+            .map(|root| {
+                (
+                    root.clone(),
+                    fs::metadata(root).and_then(|data| data.modified()).ok(),
+                )
+            })
+            .collect()
     }
 
     /// Suma un tema y después a sus padres, en el orden en que los declara.
@@ -203,6 +243,12 @@ impl Icons {
             .iter()
             .find_map(|extension| name.strip_suffix(extension))
             .unwrap_or(name);
+        if self.windows
+            && OTHER_FILE_MANAGERS.contains(&name)
+            && let Some(path) = self.search(FILE_MANAGER_ICON, size, scale)
+        {
+            return Some(path);
+        }
         let (themes, listed) = (&self.themes, &mut self.listed);
         themes
             .iter()
@@ -230,6 +276,7 @@ pub fn find_in(folder: &Path, name: &str, size: u32, scale: u32) -> Option<PathB
         bases: vec![folder.to_owned()],
         pixmaps: Vec::new(),
         themes: Vec::new(),
+        windows: false,
         listed: HashMap::new(),
         found: HashMap::new(),
     };
@@ -328,6 +375,18 @@ mod tests {
                         .to_owned()
                 })
         }
+    }
+
+    #[test]
+    fn only_the_themes_in_use_change_the_stamp() {
+        let f = Fixture::new();
+        let used = ["Win10".to_owned()];
+        let stamp = || Icons::new(&f.dirs, &used).stamp();
+        let before = stamp();
+        f.theme("user", "Windows-XP", "", &[]);
+        assert_eq!(stamp(), before);
+        f.theme("user", "Win10", "", &[]);
+        assert_ne!(stamp(), before);
     }
 
     #[test]
@@ -442,5 +501,32 @@ mod tests {
         assert_eq!(find("tema", 24), Some("hicolor/22x22/apps/tema.png".into()));
         assert_eq!(find("tema", 64), Some("hicolor/48x48/apps/tema.png".into()));
         assert_eq!(find("nada", 16), None);
+    }
+
+    #[test]
+    fn other_file_managers_look_like_pcmanfm_with_windows_icons() {
+        let f = Fixture::new();
+        let apps = &[("apps", "Size=48")];
+        for theme in ["Windows-7", "Papirus"] {
+            f.theme("system", theme, "", apps);
+            f.file(&format!("system/icons/{theme}/apps/system-file-manager.png"), "");
+        }
+        f.theme("system", "hicolor", "", apps);
+        for name in ["pcmanfm-qt", "org.xfce.thunar", "org.kde.dolphin", "otro"] {
+            f.file(&format!("system/icons/hicolor/apps/{name}.png"), "");
+        }
+        let found = |preferred: &[&str], name: &str| {
+            let preferred: Vec<_> = preferred.iter().map(|theme| theme.to_string()).collect();
+            let path = Icons::new(&f.dirs, &preferred).find(name, 48, 1).unwrap();
+            path.file_stem().unwrap().to_string_lossy().into_owned()
+        };
+        for name in ["pcmanfm-qt", "org.xfce.thunar", "org.kde.dolphin"] {
+            assert_eq!(found(&["Windows-7"], name), "system-file-manager");
+            // Con un tema elegido que no es de Windows, cada uno muestra el suyo.
+            assert_eq!(found(&["Papirus", "Windows-7"], name), name);
+        }
+        assert_eq!(found(&["Windows-7"], "otro"), "otro");
+        // Si ningún tema trae el del gestor de archivos, queda el propio.
+        assert_eq!(found(&["Win11"], "pcmanfm-qt"), "pcmanfm-qt");
     }
 }

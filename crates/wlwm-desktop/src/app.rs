@@ -3,7 +3,7 @@
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::Context;
@@ -150,6 +150,11 @@ struct App {
     /// Los íconos van en un solo monitor, como en Windows.
     icons_panel: Option<(WlOutput, IconsPanel)>,
     icons: Icons,
+    dirs: Dirs,
+    /// Temas de íconos en uso, para no recargar cuando se instala otro.
+    theme_stamp: Vec<(PathBuf, Option<SystemTime>)>,
+    /// El último fondo que se pidió dibujar.
+    asked_wallpaper: (PathBuf, Option<SystemTime>),
     /// Hay algo sin dibujar en el panel de íconos.
     dirty: bool,
 }
@@ -200,6 +205,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         config,
         config_path: config_path.clone(),
         skin,
+        dirs: dirs.clone(),
         worker: worker::start(dirs, responses),
         folder,
         texts: Texts::from_env(),
@@ -211,7 +217,11 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
         icons_panel: None,
         icons: Icons::default(),
         dirty: false,
+        theme_stamp: Vec::new(),
+        asked_wallpaper: (PathBuf::new(), None),
     };
+    app.theme_stamp = app.theme_stamp();
+    app.asked_wallpaper = app.wallpaper_stamp();
     receive(&handle, receiver, |app, response| app.respond(response))?;
     watch_clicks(&handle);
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
@@ -222,8 +232,13 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     // El tema de íconos que faltaba puede aparecer con la sesión abierta.
     let _icons_watcher = icon_themes.and_then(|folder| {
         watch_folder(&handle, &folder, |app| {
-            app.icons.clear_images();
-            app.scan();
+            // Un tema de otro aspecto no cambia nada de lo que se ve.
+            let stamp = app.theme_stamp();
+            if stamp != app.theme_stamp {
+                app.theme_stamp = stamp;
+                app.icons.clear_images();
+                app.scan();
+            }
         })
     });
     app.download();
@@ -349,6 +364,15 @@ impl App {
         if config == self.config && skin.is_none() && default == self.default {
             return;
         }
+        // El primer inicio anota cada descarga: solo importa si cambió el fondo que se ve.
+        if skin.is_none() && default == self.default && self.config.differs_only_in_setup(&config) {
+            self.config = config;
+            if self.wallpaper_stamp() != self.asked_wallpaper {
+                self.ask_wallpapers();
+            }
+            self.download();
+            return;
+        }
         info!("se aplicó la configuración nueva");
         let old = std::mem::replace(&mut self.config, config);
         let redraw = old.desktop.wallpaper.as_os_str().is_empty() && default != self.default;
@@ -357,6 +381,7 @@ impl App {
             self.fonts.set_theme(&skin.fonts);
             self.skin = skin;
             self.icons.clear_images();
+            self.theme_stamp = self.theme_stamp();
             self.scan();
         }
         // En el primer inicio otro programa descarga el fondo y lo anota: hay que mirar de nuevo.
@@ -440,7 +465,19 @@ impl App {
         default.filter(|file| file.is_file()).cloned().unwrap_or_default()
     }
 
-    fn ask_wallpapers(&self) {
+    /// El fondo a mostrar y cuándo cambió.
+    fn wallpaper_stamp(&self) -> (PathBuf, Option<SystemTime>) {
+        let path = self.wallpaper();
+        let modified = std::fs::metadata(&path).and_then(|data| data.modified()).ok();
+        (path, modified)
+    }
+
+    fn theme_stamp(&self) -> Vec<(PathBuf, Option<SystemTime>)> {
+        wlwm_xdg::icons::Icons::new(&self.dirs, &self.skin.themes.icons).stamp()
+    }
+
+    fn ask_wallpapers(&mut self) {
+        self.asked_wallpaper = self.wallpaper_stamp();
         for screen in &self.screens {
             self.ask_wallpaper(&screen.wallpaper.content);
         }

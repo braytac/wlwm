@@ -10,29 +10,36 @@ Summary:        Lightweight Wayland desktop that looks like Windows 10 and 11
 License:        GPL-3.0-or-later
 URL:            https://github.com/braytac/wlwm
 
-# Las bibliotecas enlazadas las agrega rpm. EGL y OpenGL ES se cargan al arrancar.
+# Las bibliotecas enlazadas las agrega rpm. EGL, OpenGL ES y la de teclado de X11 se cargan al ejecutar.
 Requires:       dbus-daemon
 # La apariencia: tema de GTK, íconos, letra, lo que lleva los cambios a los programas y las descargas.
 Requires:       adwaita-icon-theme
 Requires:       adwaita-icon-theme-legacy
+Requires:       copyq
 Requires:       curl
 Requires:       dconf
 Requires:       git-core
 Requires:       glib2
 Requires:       gsettings-desktop-schemas
+# El complemento con el que Qt sigue el tema de GTK viene con Qt, pero no trae GTK.
+Requires:       gtk3
 Requires:       rsms-inter-fonts
 Requires:       unzip
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles
 Requires:       pam
+Requires:       qt6-qtwayland
+Requires:       libxkbcommon-x11
 Recommends:     foot
 Recommends:     mate-polkit
 Recommends:     mesa-dri-drivers
 Recommends:     NetworkManager
 Recommends:     pipewire-pulseaudio
+Recommends:     qt5-qtwayland
 Recommends:     upower
 Recommends:     xdg-desktop-portal-gtk
 Recommends:     xdg-desktop-portal-wlr
+Recommends:     xcb-util-cursor
 Recommends:     xdg-user-dirs
 Recommends:     xorg-x11-server-Xwayland
 Suggests:       accountsservice
@@ -56,6 +63,7 @@ install -Dm644 %{wlwm_root}/LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}
 %config(noreplace) %{_sysconfdir}/pam.d/wlwm-lock
+%config(noreplace) %{_sysconfdir}/xdg/autostart/wlwm-copyq.desktop
 %dir %{_sysconfdir}/xdg/xdg-desktop-portal-wlr
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/wlwm
 %{_bindir}/wlwm

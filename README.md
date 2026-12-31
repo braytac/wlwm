@@ -70,8 +70,17 @@ Volume, network, battery and Bluetooth need PulseAudio or `pipewire-pulse`, Netw
 If one of them is missing, its indicator is not shown. Changing the time or the account uses timedate1 and
 AccountsService.
 
+What you copy is kept in CopyQ, next to the clock. To stop it from starting, turn it off in the startup programs of
+the Control Panel.
+
 Screen sharing uses `xdg-desktop-portal-wlr`. Input methods, such as fcitx5 or IBus, work in the text fields of
 applications, not yet in wlwm's own.
+
+## In a window
+
+Running `wlwm-session` from a terminal inside another desktop, X11 or Wayland, opens wlwm in a window. Closing it ends
+wlwm. Power off, restart and suspend from that window act on the real computer. With the `.tar.zst`, X11 also needs
+`libxkbcommon-x11`, which `install.sh` does not detect.
 
 ## X11 applications
 
@@ -91,15 +100,15 @@ the same. X11 windows get wlwm's frame, snap and maximize like any other, and sh
 - You cannot drag and drop between an X11 program and a Wayland one.
 - If Xwayland crashes, its programs are lost and it only comes back in the next session.
 
-Support arrives in the release after 0.2.0: until then you have to [build it](#building-it).
+Supported since 0.2.1.
 
 ## Trying it without installing
 
 Run it inside your current desktop. If your session is X11, also install `libxkbcommon-x11-0`.
 
 ```sh
-cargo build --release --workspace --features wlwm-compositor/dev-winit
-PATH="$PWD/target/release:$PATH" wlwm-session
+cargo build --release --workspace
+PATH="$PWD/target/release:$PWD/tools:$PATH" XDG_DATA_DIRS="$PWD/data:$PWD:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" wlwm-session
 ```
 
 The lock screen needs the PAM rules, which the package installs.
@@ -150,6 +159,14 @@ Panel, without closing anything. Everything is saved in
 `~/.config/wlwm/config.toml`, along with the shortcuts, which are edited there. The file is optional and is applied
 when you save it; see the [example](docs/config.example.toml) (comments in Spanish).
 
+GTK and Qt applications change icons, colors and font along with the look, including the ones already open. For Qt,
+the session sets `QT_QPA_PLATFORMTHEME=gtk3`; if you already have it set, for example to use `qt6ct`, it is kept and
+Qt applications follow that tool instead. Qt 5 applications need its GTK plugin (on Debian and Ubuntu,
+`qt5-gtk-platformtheme`, which the package recommends).
+With the icons of the Windows looks, `pcmanfm-qt`, Thunar and Dolphin are shown with the same icon as `pcmanfm`,
+and CopyQ is shown in the tray with the paste icon.
+Inside its window, Dolphin draws its own icons (Breeze).
+
 The screen is drawn by the GPU if there is one, and by the processor otherwise. To choose, use Display →
 Acceleration in the Control Panel, `render = "cpu"` in the file, or `wlwm-session --render cpu`, which helps if
 nothing shows up when using the GPU. This is the only setting that requires logging in again. `wlwmctl render` shows
@@ -166,7 +183,7 @@ cargo test --workspace
 The tests run without a display and need `dbus-daemon` and `curl`. The ones that compare
 images need Inter and Noto Sans (packages `fonts-inter` and `fonts-noto-core`), and fail if DejaVu Sans Condensed is
 installed: button widths depend on the font. The X11 ones need `Xwayland`,
-and are skipped without it. `dev-winit` pulls in the libraries to open a window on X11, so it is disabled by default.
+and are skipped without it.
 
 The documentation is in Spanish:
 
