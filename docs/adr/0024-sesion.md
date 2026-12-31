@@ -10,7 +10,7 @@
   los dos primeros si se caen.
 - Con systemd, además exporta el entorno, levanta `wlwm-session.target` y cada programa abierto va en su
   propio grupo (`app-wlwm-….scope`). Sin systemd nada de eso hace falta.
-- Si no hay bus de D-Bus, abre uno como hijo suyo. `dbus-run-session` dejaba huérfano lo que el bus activaba.
+- Si no hay bus de D-Bus, o nadie atiende en la dirección recibida (LightDM en Debian sin systemd), abre uno como hijo suyo. `dbus-run-session` dejaba huérfano lo que el bus activaba.
 - Es «subreaper»: lo que abre un programa sigue siendo descendiente suyo. Al cerrar pide terminar, espera
   5 s, corta lo que quede y cierra el bus al final. Respeta a quien creó su propia sesión, como `tmux`.
 - Si termina el compositor, termina la sesión.

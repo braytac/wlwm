@@ -21,7 +21,8 @@ left untouched.
 | Arch | `wlwm-bin-*.src.tar.gz` (AUR recipe) | extract it and run `makepkg -si` inside | `sudo pacman -Rns wlwm-bin` |
 | others with glibc 2.39 or later | `.tar.zst` | extract it and run `sudo ./install.sh` inside | `sudo /usr/share/wlwm/install.sh remove` |
 
-Download only the file for your architecture. `install.sh` says which libraries are missing, if any.
+Download only the file for your architecture. On Debian and Ubuntu, GDebi also installs the `.deb` with its
+dependencies; `dpkg -i` does not download them. `install.sh` says which libraries are missing, if any.
 
 ### Building it
 

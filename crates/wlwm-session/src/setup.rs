@@ -5,7 +5,14 @@ use std::{
     ffi::OsString,
     fs::{self, DirBuilder, File},
     io::{self, BufRead, BufReader},
-    os::unix::{fs::DirBuilderExt, process::CommandExt},
+    os::{
+        linux::net::SocketAddrExt,
+        unix::{
+            fs::DirBuilderExt,
+            net::{SocketAddr, UnixStream},
+            process::CommandExt,
+        },
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -71,10 +78,11 @@ fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Comm
         // Así Qt toma de GTK el tema de íconos, los colores y la letra, y cambian con la apariencia.
         variables.push(("QT_QPA_PLATFORMTHEME", "gtk3".into()));
     }
-    let mut has_bus = is_set("DBUS_SESSION_BUS_ADDRESS");
+    let given = env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    let mut has_bus = bus_answers(&given);
     if is_set("XDG_RUNTIME_DIR") {
         let folder = env::var_os("XDG_RUNTIME_DIR").unwrap_or_default();
-        has_bus |= Path::new(&folder).join("bus").exists();
+        has_bus |= given.is_empty() && Path::new(&folder).join("bus").exists();
     } else {
         // Con seatd y sin logind, nadie la crea.
         let folder = runtime_folder().context("no se pudo crear XDG_RUNTIME_DIR")?;
@@ -107,6 +115,32 @@ fn command(config: Option<&Path>, render: Option<Render>) -> anyhow::Result<Comm
         }
     }
     Ok(command)
+}
+
+/// Falso si no hay dirección o si nadie atiende en ella: en Debian sin systemd, el arranque de sesión
+/// de X11 deja la de un bus que se cierra enseguida porque no hay servidor X.
+fn bus_answers(addresses: &str) -> bool {
+    addresses
+        .split(';')
+        .filter(|address| !address.is_empty())
+        .any(|address| {
+            let Some(options) = address.strip_prefix("unix:") else {
+                return true;
+            };
+            let place = options.split(',').find_map(|option| {
+                let (kind, name) = option.split_once('=')?;
+                match kind {
+                    "path" => SocketAddr::from_pathname(name).ok(),
+                    "abstract" => SocketAddr::from_abstract_name(name).ok(),
+                    _ => None,
+                }
+            });
+            // Lo que no se sabe leer (con `%`, por ejemplo) se da por bueno.
+            match place {
+                Some(place) if !options.contains('%') => UnixStream::connect_addr(&place).is_ok(),
+                _ => true,
+            }
+        })
 }
 
 /// Abre un bus y devuelve su dirección. Sigue siendo hijo de este proceso después de reemplazarlo:
@@ -169,5 +203,28 @@ pub fn clean() {
         && let Err(error) = fs::remove_dir_all(&folder)
     {
         tracing::warn!(%error, "no se pudo borrar la carpeta temporal");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    #[test]
+    fn a_dead_bus_does_not_count() {
+        let path = env::temp_dir().join(format!("wlwm-bus-{}", std::process::id()));
+        let address = format!("unix:path={},guid=0", path.display());
+        assert!(!bus_answers(""));
+        assert!(!bus_answers(&address));
+        let listener = UnixListener::bind(&path).unwrap();
+        assert!(bus_answers(&address));
+        assert!(bus_answers(&format!("unix:abstract=wlwm-nadie;{address}")));
+        // Cerrado, el archivo sigue estando pero no atiende nadie.
+        drop(listener);
+        assert!(!bus_answers(&address));
+        fs::remove_file(&path).unwrap();
+        assert!(bus_answers("tcp:host=localhost,port=1"));
     }
 }
