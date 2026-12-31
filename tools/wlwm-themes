@@ -19,6 +19,7 @@ https://github.com/braytac/Windows-7.git"
 ICONS_XP="https://github.com/B00merang-Artwork/Windows-XP.git 24e95ad2b12c55dd11883ee7066525527d944039
 https://github.com/braytac/Windows-XP.git"
 CURSORS="https://github.com/vinceliuice/Fluent-icon-theme.git c8a244f571ef8fb47812bdc9dbce76546cedce69"
+LAUNCHER_URL="https://github.com/storytold/craft-launcher/releases/latest/download"
 FONT_URL="https://github.com/microsoft/selawik/releases/download/1.01/Selawik_Release.zip"
 FONT_SHA="3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423"
 
@@ -31,6 +32,7 @@ usage() {
     say "Uso: wlwm-themes winxp|win7|win10|win11|all
      wlwm-themes --icons TEMA...
      wlwm-themes --gtk Windows-10
+     wlwm-themes --launcher
 
 Descarga en $DATA los temas de ventanas, íconos, cursor y letra que usa cada
 aspecto de wlwm; para winxp y win7, los íconos y la letra. Son de otros proyectos, con sus propias
@@ -39,10 +41,12 @@ licencias. Lo que ya está no se toca.
   --icons TEMA...  solo los íconos: el primero de esos temas que sepa descargar, si no está
                    instalado. Es lo que usa el Panel de control al cambiar de aspecto
   --gtk Windows-10      solo el tema de ventanas, el cursor y la letra de Windows 10
+  --launcher       ArtCraft Launcher, como AppImage, en ~/Applications
   --force          antes de lo demás: descarga aunque ya esté, y lo pisa" \
         "Usage: wlwm-themes winxp|win7|win10|win11|all
        wlwm-themes --icons THEME...
        wlwm-themes --gtk Windows-10
+       wlwm-themes --launcher
 
 Downloads to $DATA the window, icon, cursor and font themes used by each wlwm
 look; for winxp and win7, the icons and the font. They come from other projects, under their own
@@ -51,6 +55,7 @@ licenses. Existing ones are kept.
   --icons THEME...  only the icons: the first of those themes it knows how to download, unless
                     it is installed. This is what Control Panel uses when the look changes
   --gtk Windows-10      only the Windows 10 window theme, cursor and font
+  --launcher       ArtCraft Launcher, as an AppImage, in ~/Applications
   --force          before anything else: download even if present, and overwrite"
 }
 
@@ -232,6 +237,49 @@ font() {
     fi
 }
 
+# ArtCraft Launcher, el instalador de los programas de Craft, sin root. Es de otro proyecto.
+launcher() {
+    for found in "$HOME"/Applications/artcraft-launcher*.AppImage; do
+        [ ! -e "$found" ] || {
+            say "Ya está: $found" "Already there: $found"
+            return 0
+        }
+    done
+    if command -v artcraft-launcher >/dev/null 2>&1; then
+        say "ArtCraft Launcher ya está instalado." "ArtCraft Launcher is already installed."
+        return 0
+    fi
+    arch="$(uname -m)"
+    case "$arch" in
+    x86_64 | aarch64) ;;
+    *)
+        say "No hay AppImage de ArtCraft Launcher para $arch." \
+            "There is no ArtCraft Launcher AppImage for $arch."
+        return 0
+        ;;
+    esac
+    need curl sha256sum
+    say "Descargando ArtCraft Launcher…" "Downloading ArtCraft Launcher…"
+    curl -fsSL --proto '=https' -o "$WORK/sums" "$LAUNCHER_URL/SHA256SUMS.txt"
+    name="$(sed -n "s/^[0-9a-f]*  *\(artcraft-launcher-[0-9A-Za-z.]*-linux-$arch\.AppImage\)\$/\1/p" "$WORK/sums")"
+    [ -n "$name" ] || fail "La publicación no trae un AppImage." "The release has no AppImage."
+    curl -fsSL --proto '=https' -o "$WORK/$name" "$LAUNCHER_URL/$name"
+    (cd "$WORK" && grep "  $name\$" sums | sha256sum -c - >/dev/null) ||
+        fail "El AppImage no es el publicado: no se instala." \
+            "The AppImage is not the published one: not installed."
+    mkdir -p "$HOME/Applications"
+    PARTIAL="$HOME/Applications/.$name.wlwm-$$"
+    cp "$WORK/$name" "$PARTIAL"
+    chmod 755 "$PARTIAL"
+    mv "$PARTIAL" "$HOME/Applications/$name"
+    # Al arrancar anota su entrada del menú y sus íconos; con --version termina enseguida.
+    # Extraído, no necesita FUSE.
+    APPIMAGE_EXTRACT_AND_RUN=1 "$HOME/Applications/$name" --version >/dev/null ||
+        say "No se pudo anotar en el menú: aparece al abrirlo por primera vez." \
+            "Could not add it to the menu: it appears the first time you open it."
+    say "Listo: $HOME/Applications/$name" "Done: $HOME/Applications/$name"
+}
+
 FORCE=""
 if [ "${1:-}" = --force ]; then
     FORCE=1
@@ -247,6 +295,7 @@ winxp | win7 | win10 | win11 | all) ;;
     usage >&2
     exit 2
 } ;;
+--launcher) ;;
 -h | --help)
     usage
     exit
@@ -256,7 +305,7 @@ winxp | win7 | win10 | win11 | all) ;;
     exit 2
     ;;
 esac
-need git bash
+[ "$1" = --launcher ] || need git bash
 PARTIAL=""
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK" "$PARTIAL"' EXIT
@@ -265,6 +314,10 @@ case "$1" in
 --icons)
     shift
     only_icons "$@"
+    exit
+    ;;
+--launcher)
+    launcher
     exit
     ;;
 --gtk)

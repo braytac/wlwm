@@ -114,3 +114,5 @@ icons_w7_downloaded = 0
 wallpaper_w7_downloaded = 0
 icons_w11_downloaded = 0
 wallpaper_w11_downloaded = 0
+# ArtCraft Launcher, en ~/Applications.
+launcher_downloaded = 0

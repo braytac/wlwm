@@ -97,6 +97,8 @@ pub struct Setup {
     pub wallpaper_w7_downloaded: u8,
     pub icons_w11_downloaded: u8,
     pub wallpaper_w11_downloaded: u8,
+    /// ArtCraft Launcher.
+    pub launcher_downloaded: u8,
 }
 
 /// Con qué arma la pantalla el compositor.

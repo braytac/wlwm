@@ -666,6 +666,9 @@ impl App {
                     self.model.store.tray_shown = vec![CLIPBOARD.into()];
                     save = true;
                 }
+                for (name, id) in self.model.catalog.featured() {
+                    save |= self.model.store.offer(name, &id);
+                }
                 if save {
                     self.save();
                 }

@@ -5,6 +5,7 @@
 
 mod agent;
 mod bus;
+mod craft;
 mod processes;
 mod setup;
 mod supervisor;

@@ -2,6 +2,7 @@
 //!
 //! No depende de Wayland. Todo lee del disco: va fuera del hilo que dibuja.
 
+pub mod appimage;
 pub mod apps;
 pub mod autostart;
 pub mod dirs;

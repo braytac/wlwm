@@ -33,6 +33,34 @@ const WINDOWS: [&str; 8] = [
 const OTHER_FILE_MANAGERS: [&str; 3] = ["pcmanfm-qt", "org.xfce.thunar", "org.kde.dolphin"];
 const FILE_MANAGER_ICON: &str = "system-file-manager";
 
+/// Los de Craft, con el ícono del programa de Windows al que se parecen: los nombres que se buscan
+/// en el tema elegido y, si no lo trae, los otros temas descargados que sí.
+const CRAFT: [(&str, &[&str], &[&str]); 3] = [
+    (
+        "wordcraft",
+        &[
+            "ms-word",
+            "application-vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "x-office-document",
+        ],
+        &["Win11"],
+    ),
+    (
+        "gridcraft",
+        &[
+            "ms-excel",
+            "application-vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "x-office-spreadsheet",
+        ],
+        &["Win11"],
+    ),
+    (
+        "photocraft",
+        &["application-photoshop", "image-x-psd"],
+        &["Win11", "Windows-7"],
+    ),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sizing {
     Fixed,
@@ -249,6 +277,11 @@ impl Icons {
         {
             return Some(path);
         }
+        if self.windows
+            && let Some(path) = self.craft(name, size, scale)
+        {
+            return Some(path);
+        }
         let (themes, listed) = (&self.themes, &mut self.listed);
         themes
             .iter()
@@ -257,6 +290,29 @@ impl Icons {
                 let mut folders = self.bases.iter().chain(&self.pixmaps);
                 folders.find_map(|folder| pick(listed, folder, name, &EXTENSIONS))
             })
+    }
+}
+
+impl Icons {
+    /// El ícono de [`CRAFT`] que le toca a `name`, si es uno de esos programas.
+    fn craft(&mut self, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
+        let app = name.strip_prefix("ai.storyteller.").unwrap_or(name);
+        let (_, names, others) = CRAFT.into_iter().find(|(craft, ..)| *craft == app)?;
+        // Solo el tema de la apariencia, sin sus padres.
+        let own = self.themes.first().and_then(|theme| {
+            let mut names = names.iter();
+            names.find_map(|name| theme.find(&mut self.listed, name, &EXTENSIONS, size, scale))
+        });
+        own.or_else(|| {
+            others.iter().find_map(|other| {
+                let loaded = self.themes.len();
+                self.add_theme(other, &mut HashSet::new());
+                let added = self.themes.split_off(loaded);
+                let theme = added.first()?;
+                let mut names = names.iter();
+                names.find_map(|name| theme.find(&mut self.listed, name, &EXTENSIONS, size, scale))
+            })
+        })
     }
 }
 
@@ -501,6 +557,49 @@ mod tests {
         assert_eq!(find("tema", 24), Some("hicolor/22x22/apps/tema.png".into()));
         assert_eq!(find("tema", 64), Some("hicolor/48x48/apps/tema.png".into()));
         assert_eq!(find("nada", 16), None);
+    }
+
+    #[test]
+    fn craft_apps_look_like_the_windows_ones() {
+        let root = tempfile::tempdir().unwrap();
+        let icons = root.path().join("data/icons");
+        let theme = |name: &str, files: &[&str]| {
+            let folder = icons.join(name);
+            fs::create_dir_all(folder.join("apps")).unwrap();
+            let index = "[Icon Theme]\nName=t\nDirectories=apps\n[apps]\nSize=48\n";
+            fs::write(folder.join("index.theme"), index).unwrap();
+            for file in files {
+                fs::write(folder.join(format!("apps/{file}.png")), "x").unwrap();
+            }
+        };
+        theme("Windows-10-Icons", &["x-office-document"]);
+        theme("Win11", &["application-photoshop", "ms-word"]);
+        theme("hicolor", &["ai.storyteller.wordcraft"]);
+        let dirs = Dirs {
+            home: root.path().to_owned(),
+            config: root.path().join("config"),
+            data: vec![root.path().join("data")],
+            config_system: Vec::new(),
+        };
+        let found = |preferred: &str, name: &str| {
+            let mut icons = Icons::new(&dirs, &[preferred.to_owned()]);
+            let path = icons.find(name, 48, 1)?;
+            let theme = path.parent()?.parent()?.file_name()?.to_str()?;
+            Some(format!("{theme}/{}", path.file_stem()?.to_str()?))
+        };
+        let is = |path: &str| Some(path.to_owned());
+        let word = "ai.storyteller.wordcraft";
+        assert_eq!(
+            found("Windows-10-Icons", word),
+            is("Windows-10-Icons/x-office-document")
+        );
+        assert_eq!(found("Win11", word), is("Win11/ms-word"));
+        assert_eq!(
+            found("Windows-10-Icons", "ai.storyteller.photocraft"),
+            is("Win11/application-photoshop")
+        );
+        // Con otro aspecto queda el propio.
+        assert_eq!(found("hicolor", word), is("hicolor/ai.storyteller.wordcraft"));
     }
 
     #[test]

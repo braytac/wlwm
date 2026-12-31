@@ -31,6 +31,8 @@ pub struct Store {
     pub do_not_disturb: bool,
     /// Mosaicos del menú inicio, por grupo.
     pub groups: Vec<Group>,
+    /// Programas que ya se pusieron solos en el menú: si el usuario los quita, no vuelven.
+    pub offered: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -74,6 +76,16 @@ impl Store {
                 size: TileSize::Medium,
             });
         }
+    }
+
+    /// Ancla `app` la primera vez que se ve el programa `name`. Devuelve si cambió algo.
+    pub fn offer(&mut self, name: &str, app: &str) -> bool {
+        if self.offered.iter().any(|offered| offered == name) {
+            return false;
+        }
+        self.offered.push(name.to_owned());
+        self.pin_to_start(app);
+        true
     }
 
     pub fn unpin_from_start(&mut self, app: &str) {
@@ -193,6 +205,15 @@ mod tests {
 
         fs::write(&path, "basura").unwrap();
         assert!(load(&path).is_err());
+    }
+
+    #[test]
+    fn offered_once() {
+        let mut store = Store::default();
+        assert!(store.offer("wordcraft", "ai.storyteller.wordcraft.desktop"));
+        store.unpin_from_start("ai.storyteller.wordcraft.desktop");
+        assert!(!store.offer("wordcraft", "ai.storyteller.wordcraft.desktop"));
+        assert!(store.groups.is_empty());
     }
 
     #[test]

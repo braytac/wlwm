@@ -25,7 +25,9 @@ depends=(
 )
 makedepends=(cargo pkgconf)
 optdepends=(
+    'desktop-file-utils: file associations of the Craft AppImages in pcmanfm'
     'foot: default terminal'
+    'fuse3: run AppImages'
     'mate-polkit: ask for the password when a change needs permission'
     'networkmanager: network panel'
     'pipewire-pulse: volume panel'
