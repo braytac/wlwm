@@ -704,6 +704,7 @@ impl App {
                 }
             }
             Response::NotOpened(name) => self.warn_not_opened(&name),
+            Response::FileFailed(name) => self.warn_file_failed(&name),
             Response::Captured(path, picture) => self.show_captured(path, picture),
         }
     }
@@ -790,6 +791,7 @@ impl App {
             Msg::ToggleTaskbarPin(app) => self.edit_store(|store| store.toggle_taskbar(&app)),
             Msg::PinToStart(app) => self.edit_store(|store| store.pin_to_start(&app)),
             Msg::UnpinFromStart(app) => self.edit_store(|store| store.unpin_from_start(&app)),
+            Msg::SendToDesktop(app) => self.worker.ask(Request::Shortcut(app)),
             Msg::ResizeTile(app, size) => self.edit_store(|store| {
                 let tiles = store.groups.iter_mut().flat_map(|group| &mut group.tiles);
                 tiles
@@ -976,6 +978,8 @@ impl App {
                         .push(Item::new(&*texts.pin_start, Msg::PinToStart(app.clone())).symbol(Symbol::Pin));
                 }
                 items.push(self.taskbar_item(app));
+                let send = Msg::SendToDesktop(app.clone());
+                items.push(Item::new(&*texts.send_desktop, send));
                 items.extend(
                     self.action_items(app)
                         .into_iter()
