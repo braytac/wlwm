@@ -7,6 +7,8 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, anyhow, bail};
@@ -27,7 +29,10 @@ use smithay::{
         input::InputEvent,
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer},
-        session::{Event as SessionEvent, Session, libseat::LibSeatSession},
+        session::{
+            Event as SessionEvent, Session,
+            libseat::{LibSeatSession, LibSeatSessionNotifier},
+        },
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
     desktop::utils::OutputPresentationFeedback,
@@ -64,6 +69,11 @@ type Surface = DrmOutput<Allocator, Exporter, Feedback, DrmDeviceFd>;
 /// Formatos de la pantalla en orden de preferencia.
 const FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
 
+/// Cuánto se espera a que la pantalla quede libre: la de inicio de sesión puede tenerla todavía.
+const TAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Cada cuánto se vuelve a probar.
+const TAKE_RETRY: Duration = Duration::from_millis(250);
+
 struct Monitor {
     connector: connector::Handle,
     mode: DrmMode,
@@ -90,11 +100,9 @@ struct DrmBackend(Rc<RefCell<Hardware>>);
 
 /// Toma la sesión y las pantallas, y hace que `state` dibuje en ellas.
 pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::Result<()> {
-    let (mut session, session_events) = LibSeatSession::new()
-        .context("no se pudo tomar la sesión; hace falta logind o seatd, y estar en una terminal virtual")?;
+    let (session, session_events, drm, drm_events) = take_gpu()?;
     let seat = session.seat();
     let udev = UdevBackend::new(&seat).context("no se pudieron listar las GPU")?;
-    let (drm, drm_events) = open_gpu(&mut session, &seat)?;
     let device_id = drm.device_id();
     let mut hardware = Hardware::new(drm, session.clone(), state)?;
 
@@ -195,6 +203,63 @@ pub fn init(event_loop: &EventLoop<'static, Wlwm>, state: &mut Wlwm) -> anyhow::
 
     state.set_backend(Box::new(DrmBackend(hardware)));
     Ok(())
+}
+
+type Taken = (
+    LibSeatSession,
+    LibSeatSessionNotifier,
+    DrmDevice,
+    DrmDeviceNotifier,
+);
+
+/// Toma la sesión y la GPU.
+///
+/// LightDM, por ejemplo, abre la sesión en una terminal virtual nueva y recién después cambia a
+/// ella: hasta entonces la GPU es de la pantalla de inicio de sesión.
+fn take_gpu() -> anyhow::Result<Taken> {
+    let deadline = Instant::now() + TAKE_TIMEOUT;
+    // Antes de pedir la sesión: seatd la ata a la terminal que esté a la vista en ese momento.
+    wait_for_terminal(deadline);
+    loop {
+        // Una sesión nueva en cada intento, por si la anterior quedó atada a otra terminal.
+        let (mut session, session_events) = LibSeatSession::new().context(
+            "no se pudo tomar la sesión; hace falta logind o seatd, y estar en una terminal virtual",
+        )?;
+        let seat = session.seat();
+        match open_gpu(&mut session, &seat) {
+            Ok((drm, drm_events)) => return Ok((session, session_events, drm, drm_events)),
+            Err(error) if Instant::now() >= deadline => return Err(error),
+            Err(error) => debug!(%error, "la GPU todavía no está libre"),
+        }
+        thread::sleep(TAKE_RETRY);
+    }
+}
+
+/// Espera a que esté a la vista la terminal virtual de esta sesión, si se sabe cuál es.
+fn wait_for_terminal(deadline: Instant) {
+    let Ok(own) = std::env::var("XDG_VTNR") else {
+        return;
+    };
+    let hidden = || {
+        std::fs::read_to_string("/sys/class/tty/tty0/active")
+            .is_ok_and(|active| is_other_terminal(&own, &active))
+    };
+    if !hidden() {
+        return;
+    }
+    info!(terminal = %own, "se espera a que la terminal de la sesión esté a la vista");
+    while hidden() && Instant::now() < deadline {
+        thread::sleep(TAKE_RETRY);
+    }
+}
+
+/// `own` es un número, como en `XDG_VTNR`; `active` un nombre, como `tty7`.
+fn is_other_terminal(own: &str, active: &str) -> bool {
+    let active = active
+        .trim()
+        .strip_prefix("tty")
+        .and_then(|number| number.parse::<u32>().ok());
+    matches!((own.parse::<u32>(), active), (Ok(own), Some(active)) if own != 0 && own != active)
 }
 
 /// Abre la GPU principal del asiento o, si no se puede, la primera que sirva.
@@ -615,5 +680,19 @@ fn configure_device(device: &mut InputDevice, config: &Config) {
     }
     for error in results.into_iter().filter_map(Result::err) {
         warn!(?error, device = %device.name(), "no se pudo aplicar un ajuste");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_only_for_a_known_hidden_terminal() {
+        assert!(is_other_terminal("8", "tty7\n"));
+        assert!(!is_other_terminal("7", "tty7\n"));
+        assert!(!is_other_terminal("0", "tty7\n"));
+        assert!(!is_other_terminal("", "tty7\n"));
+        assert!(!is_other_terminal("8", ""));
     }
 }
