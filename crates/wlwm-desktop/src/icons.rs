@@ -11,7 +11,7 @@ use wlwm_theme::Skin;
 use wlwm_ui::{Align, Fonts, Image, Label, Length, Node, Rect, Scene, Style};
 
 use crate::{
-    folder::{File, IconRef},
+    folder::{File, IconRef, System},
     grid::{self, Direction, Grid},
     places::{Cell, Places},
 };
@@ -33,6 +33,16 @@ struct Click {
     time: u32,
     at: (f64, f64),
     path: PathBuf,
+}
+
+/// Qué pasó al soltar el botón.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Released {
+    Nothing,
+    /// Se movieron íconos y hay que guardar sus lugares.
+    Moved,
+    /// Se soltaron sobre la papelera.
+    Trash(Vec<PathBuf>),
 }
 
 /// Recuadro de selección en curso.
@@ -195,6 +205,25 @@ impl Icons {
             .collect()
     }
 
+    /// Lo seleccionado que es un archivo: lo que se puede copiar, cortar o tirar.
+    pub fn selected_files(&self) -> Vec<PathBuf> {
+        let mut paths = self.selection();
+        paths.retain(|path| System::of(path).is_none());
+        paths
+    }
+
+    /// Si la papelera que se muestra tiene algo.
+    pub fn trash_full(&self) -> bool {
+        self.files.iter().any(|file| {
+            System::of(&file.path) == Some(System::Trash)
+                && file
+                    .icon
+                    .names
+                    .first()
+                    .is_some_and(|name| name == "user-trash-full")
+        })
+    }
+
     fn select_only(&mut self, index: usize) {
         self.selected.fill(false);
         self.selected[index] = true;
@@ -276,22 +305,25 @@ impl Icons {
         Some(self.selection())
     }
 
-    /// Se soltó el botón izquierdo. Verdadero si se movieron íconos y hay que guardar sus lugares.
-    pub fn release(&mut self, grid: Grid) -> bool {
+    /// Se soltó el botón izquierdo.
+    pub fn release(&mut self, grid: Grid) -> Released {
         self.marquee = None;
         let Some(drag) = self.drag.take() else {
-            return false;
+            return Released::Nothing;
         };
         if !drag.moving {
             if drag.index < self.files.len() {
                 self.select_only(drag.index);
             }
-            return false;
+            return Released::Nothing;
         }
         self.last_click = None;
+        if let Some(paths) = self.dropped_on_trash(drag.to, grid) {
+            return Released::Trash(paths);
+        }
         let (columns, rows) = grid.offset(drag.from, drag.to);
         if columns == 0 && rows == 0 {
-            return false;
+            return Released::Nothing;
         }
         let mut cells = self.cells(grid);
         let mut taken: HashSet<Cell> = cells
@@ -322,7 +354,17 @@ impl Icons {
         }
         let paths = self.files.iter().map(|file| file.path.as_path());
         self.places.set(paths.zip(cells));
-        true
+        Released::Moved
+    }
+
+    /// Los archivos arrastrados, si `at` cae sobre la papelera y ella no iba entre ellos.
+    fn dropped_on_trash(&self, at: (f64, f64), grid: Grid) -> Option<Vec<PathBuf>> {
+        let trash = System::Trash.path();
+        let index = self.files.iter().position(|file| file.path == trash)?;
+        let cells = self.cells(grid);
+        let scroll = self.scroll.min(Self::max_scroll(&cells, grid));
+        let paths = self.selected_files();
+        (!self.selected[index] && !paths.is_empty() && grid.at(at, scroll) == cells[index]).then_some(paths)
     }
 
     /// Movió el puntero; `None` si salió. `scene` es lo que se está mostrando.
@@ -688,7 +730,7 @@ mod tests {
         assert!(!desktop.icons.motion(Some((52.0, 21.0)), &scene) || desktop.icons.drag.is_none());
         assert!(desktop.icons.motion(Some((350.0, 220.0)), &scene));
         assert_eq!(desktop.icons.extent(SIZE, &desktop.skin), SIZE);
-        assert!(desktop.icons.release(grid));
+        assert_eq!(desktop.icons.release(grid), Released::Moved);
         assert_eq!(desktop.scene().at((350.0, 220.0)).copied(), Some(0));
         assert_eq!(desktop.scene().at(A).copied(), None);
         // Uno nuevo ocupa el hueco y el movido no se corre.
@@ -708,10 +750,44 @@ mod tests {
         let scene = desktop.scene();
         desktop.icons.press(Some(1), B, 2000, NONE, 500);
         desktop.icons.motion(Some((250.0, 120.0)), &scene);
-        assert!(desktop.icons.release(grid));
+        assert_eq!(desktop.icons.release(grid), Released::Moved);
         assert_eq!(desktop.selected(), "ab");
         // Un clic sin arrastrar deja solo ese.
         desktop.press((250.0, 120.0), 9000, NONE);
         assert_eq!(desktop.selected(), "b");
+    }
+
+    #[test]
+    fn files_dropped_on_the_trash_are_thrown_away() {
+        let mut desktop = Desktop::new();
+        let grid = Grid::new(SIZE, (100, 100));
+        let file = |name: &str| File {
+            path: format!("/{name}").into(),
+            label: name.into(),
+            icon: IconRef {
+                names: vec!["x".into()],
+                generic: Generic::File,
+            },
+        };
+        // La papelera arriba, y debajo `a` y `b`.
+        let trash = System::Trash.file("Papelera".into(), true);
+        desktop.icons.set_files(vec![trash, file("a"), file("b")]);
+        assert!(desktop.icons.trash_full());
+
+        let scene = desktop.scene();
+        desktop.icons.press(Some(1), B, 0, NONE, 500);
+        desktop.icons.motion(Some(A), &scene);
+        assert_eq!(desktop.icons.release(grid), Released::Trash(vec!["/a".into()]));
+
+        // La papelera no se tira a sí misma: arrastrada con lo demás, se mueve.
+        desktop.icons.select_all();
+        assert_eq!(
+            desktop.icons.selected_files(),
+            [PathBuf::from("/a"), PathBuf::from("/b")]
+        );
+        let scene = desktop.scene();
+        desktop.icons.press(Some(1), B, 9000, NONE, 500);
+        desktop.icons.motion(Some((250.0, 120.0)), &scene);
+        assert_eq!(desktop.icons.release(grid), Released::Moved);
     }
 }

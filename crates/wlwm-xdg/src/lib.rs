@@ -15,6 +15,7 @@ pub mod matching;
 pub mod mime;
 pub mod recent;
 pub mod themes;
+pub mod trash;
 pub mod typed;
 
 use std::{

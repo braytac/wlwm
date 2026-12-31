@@ -68,13 +68,15 @@ use wlwm_ui::{Fonts, Globals, ScaleHandler, Scene, Surface, menu::Menu};
 use wlwm_xdg::{
     dirs::Dirs,
     launch::{How, is_installed},
+    trash,
 };
 
 use crate::{
     files::{self, Clip},
+    folder::System,
     grid::{Direction, Grid},
     i18n::Texts,
-    icons::{Icons, Modifiers},
+    icons::{Icons, Modifiers, Released},
     menu::{self, Action},
     places,
     rename::Rename,
@@ -263,6 +265,13 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
     receive(&handle, receiver, |app, response| app.respond(response))?;
     watch_clicks(&handle);
     let _config_watcher = config_path.and_then(|path| watch_config(&handle, path));
+    // Para que la papelera se vea llena o vacía.
+    let _trash_watcher = app
+        .dirs
+        .data
+        .first()
+        .map(|data| trash::files(data))
+        .and_then(|folder| watch_folder(&handle, &folder, |app| app.scan()));
     let _folder_watcher = app
         .folder
         .clone()
@@ -388,11 +397,31 @@ impl App {
         }
     }
 
-    fn scan(&self) {
-        if let Some(folder) = self.folder.clone().filter(|_| self.config.desktop.icons) {
-            let icon_themes = self.skin.themes.icons.clone();
-            self.ask(Request::Scan { folder, icon_themes });
+    fn scan(&mut self) {
+        let desktop = &self.config.desktop;
+        if !desktop.icons {
+            self.icons.set_files(Vec::new());
+            self.dirty = true;
+            return;
         }
+        let shown = |system: &System| match system {
+            System::Home => desktop.home,
+            System::Computer => desktop.computer,
+            System::Trash => desktop.trash,
+            System::ControlPanel => desktop.control_panel && self.control,
+        };
+        let system = System::ALL
+            .into_iter()
+            .filter(shown)
+            .map(|system| (system, self.texts.system(system).to_owned()))
+            .collect();
+        let folder = self.folder.clone();
+        let icon_themes = self.skin.themes.icons.clone();
+        self.ask(Request::Scan {
+            folder,
+            system,
+            icon_themes,
+        });
     }
 
     fn configure(&mut self, config: Config) {
@@ -577,7 +606,8 @@ impl App {
 
     /// Pone los íconos en el monitor que corresponde, o los quita si están apagados.
     fn place_icons(&mut self) {
-        let wanted = self.primary().filter(|_| self.config.desktop.icons);
+        // Aunque no haya íconos: el clic derecho tiene que seguir andando.
+        let wanted = self.primary();
         let current = self.icons_panel.as_ref().map(|(output, _)| output);
         if current == wanted.as_ref() {
             return;
@@ -728,7 +758,14 @@ impl App {
         let (Some(folder), Some((output, icons))) = (&self.folder, &self.icons_panel) else {
             return;
         };
-        let (menu, actions) = menu::build(selected, renamable, folder, self.control, &self.texts);
+        let (menu, actions) = menu::build(
+            selected,
+            renamable,
+            folder,
+            self.icons.trash_full(),
+            self.control,
+            &self.texts,
+        );
         let (width, height) = menu.size(&self.skin.context_menu, &mut self.fonts);
         let room = icons.panel.content.size();
         let place = |at: f64, side: i32, room: u32| (at as i32).min(room as i32 - side).max(0);
@@ -1002,15 +1039,19 @@ impl App {
                 self.dirty = true;
                 return;
             }
-            Keysym::c | Keysym::C if self.modifiers.ctrl => return self.copy(self.icons.selection(), false),
-            Keysym::x | Keysym::X if self.modifiers.ctrl => return self.copy(self.icons.selection(), true),
+            Keysym::c | Keysym::C if self.modifiers.ctrl => {
+                return self.copy(self.icons.selected_files(), false);
+            }
+            Keysym::x | Keysym::X if self.modifiers.ctrl => {
+                return self.copy(self.icons.selected_files(), true);
+            }
             Keysym::v | Keysym::V if self.modifiers.ctrl => {
                 if let Some(folder) = self.folder.clone() {
                     self.paste(folder);
                 }
                 return;
             }
-            Keysym::Delete => return self.operate(Operation::Trash(self.icons.selection())),
+            Keysym::Delete => return self.operate(Operation::Trash(self.icons.selected_files())),
             Keysym::F2 => {
                 if let Some(path) = self.icons.renamable() {
                     self.open_rename(path);
@@ -1233,8 +1274,10 @@ impl PointerHandler for App {
                     self.open_menu(target, at);
                 }
                 PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
-                    if self.icons.release(grid) {
-                        self.save_places();
+                    match self.icons.release(grid) {
+                        Released::Moved => self.save_places(),
+                        Released::Trash(paths) => self.operate(Operation::Trash(paths)),
+                        Released::Nothing => {}
                     }
                     self.dirty = true;
                 }

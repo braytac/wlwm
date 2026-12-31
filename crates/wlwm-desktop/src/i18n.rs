@@ -3,6 +3,8 @@
 use serde::Deserialize;
 use wlwm_xdg::locale::Locale;
 
+use crate::folder::System;
+
 const ES: &str = include_str!("../locales/es.toml");
 const EN: &str = include_str!("../locales/en.toml");
 
@@ -24,9 +26,25 @@ pub struct Texts {
     pub terminal: String,
     pub display: String,
     pub personalize: String,
+    pub desktop_icons: String,
+    pub empty_trash: String,
+    pub trash_can: String,
+    pub home: String,
+    pub computer: String,
+    pub control_panel: String,
 }
 
 impl Texts {
+    /// El nombre de un ícono del sistema.
+    pub fn system(&self, system: System) -> &str {
+        match system {
+            System::Home => &self.home,
+            System::Computer => &self.computer,
+            System::Trash => &self.trash_can,
+            System::ControlPanel => &self.control_panel,
+        }
+    }
+
     pub fn from_env() -> Self {
         let text = if Locale::from_env().language() == "es" {
             ES

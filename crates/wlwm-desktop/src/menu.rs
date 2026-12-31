@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use wlwm_ui::menu::{Menu, Row};
 
-use crate::i18n::Texts;
+use crate::{folder::System, i18n::Texts};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -23,27 +23,40 @@ pub enum Action {
 }
 
 /// Menú para lo seleccionado, o para la carpeta si no hay nada bajo el puntero. `renamable` es el
-/// único seleccionado cuyo nombre se puede cambiar y `control` dice si está instalado el panel de
-/// control.
+/// único seleccionado cuyo nombre se puede cambiar, `full` dice si la papelera tiene algo y
+/// `control` si está instalado el panel de control.
 pub fn build(
     selected: Option<Vec<PathBuf>>,
     renamable: Option<PathBuf>,
     folder: &Path,
+    full: bool,
     control: bool,
     texts: &Texts,
 ) -> (Menu, Vec<Action>) {
     let folder = folder.to_owned();
+    let background = selected.is_none();
+    // Sobre un ícono del sistema, o sobre el fondo, se ofrece elegir cuáles se ven.
+    let mut system = background;
     let mut items = match selected {
         Some(paths) => {
-            let mut items = vec![
-                (&texts.open, false, Action::Open(paths.clone())),
-                (&texts.cut, true, Action::Cut(paths.clone())),
-                (&texts.copy, false, Action::Copy(paths.clone())),
-            ];
-            if let Some(path) = renamable {
-                items.push((&texts.rename, true, Action::Rename(path)));
+            let files: Vec<_> = paths
+                .iter()
+                .filter(|path| System::of(path).is_none())
+                .cloned()
+                .collect();
+            system = files.len() < paths.len();
+            let mut items = vec![(&texts.open, false, Action::Open(paths.clone()))];
+            if full && paths == [System::Trash.path()] {
+                items.push((&texts.empty_trash, true, Action::Control("empty-trash")));
             }
-            items.push((&texts.trash, false, Action::Trash(paths)));
+            if !files.is_empty() {
+                items.push((&texts.cut, true, Action::Cut(files.clone())));
+                items.push((&texts.copy, false, Action::Copy(files.clone())));
+                if let Some(path) = renamable {
+                    items.push((&texts.rename, true, Action::Rename(path)));
+                }
+                items.push((&texts.trash, false, Action::Trash(files)));
+            }
             items
         }
         None => vec![
@@ -55,8 +68,12 @@ pub fn build(
             (&texts.terminal, false, Action::Terminal(folder)),
         ],
     };
-    if control && matches!(items.first(), Some((_, _, Action::Refresh))) {
-        items.push((&texts.display, true, Action::Control("display")));
+    // El cuadro de íconos y lo demás de la apariencia son del panel de control.
+    if control && system {
+        items.push((&texts.desktop_icons, true, Action::Control("desktop-icons")));
+    }
+    if control && background {
+        items.push((&texts.display, false, Action::Control("display")));
         items.push((&texts.personalize, false, Action::Control("appearance")));
     }
     let mut rows = Vec::new();
@@ -69,4 +86,33 @@ pub fn build(
         actions.push(action);
     }
     (Menu::new(rows), actions)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actions(selected: Option<Vec<PathBuf>>, full: bool) -> Vec<Action> {
+        let texts = Texts::default();
+        build(selected, None, Path::new("/e"), full, true, &texts).1
+    }
+
+    #[test]
+    fn system_icons_are_not_files() {
+        let trash = vec![System::Trash.path()];
+        assert_eq!(
+            actions(Some(trash.clone()), true),
+            [
+                Action::Open(trash.clone()),
+                Action::Control("empty-trash"),
+                Action::Control("desktop-icons"),
+            ]
+        );
+        assert_eq!(actions(Some(trash), false).len(), 2);
+
+        let mixed = vec![System::Home.path(), "/e/a".into()];
+        let files = vec![PathBuf::from("/e/a")];
+        assert!(actions(Some(mixed), true).contains(&Action::Trash(files)));
+        assert!(actions(None, false).contains(&Action::Control("desktop-icons")));
+    }
 }

@@ -66,6 +66,7 @@ use crate::{
     applets::Applet,
     control::{Element, Event, Ui, Value},
     data::{Data, Found, Need},
+    desktop::{Confirm, DesktopIcons, TrashBin},
     dialogs::{KeepScreens, Message},
     frame::Frame,
     i18n::Texts,
@@ -174,7 +175,28 @@ pub fn fonts() -> wlwm_theme::Fonts {
     }
 }
 
-pub fn run(config_path: Option<PathBuf>, applet: Option<Applet>) -> anyhow::Result<()> {
+/// Lo que se abre al empezar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    Applet(Applet),
+    DesktopIcons,
+    Trash,
+    EmptyTrash,
+}
+
+impl Start {
+    /// El que se pide por la línea de comandos.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "desktop-icons" => Some(Self::DesktopIcons),
+            "trash" => Some(Self::Trash),
+            "empty-trash" => Some(Self::EmptyTrash),
+            _ => Applet::named(name).map(Self::Applet),
+        }
+    }
+}
+
+pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result<()> {
     let connection = Connection::connect_to_env().context("no hay un compositor Wayland")?;
     let (globals, queue) = registry_queue_init(&connection).context("falló la conexión con el compositor")?;
     let qh: QueueHandle<App> = queue.handle();
@@ -248,8 +270,17 @@ pub fn run(config_path: Option<PathBuf>, applet: Option<Applet>) -> anyhow::Resu
     receive(&handle, update_receiver, App::updated)?;
     app.connect_ipc();
     let _watcher = config_path.and_then(|path| watch_config(&handle, path));
-    match applet {
-        Some(applet) => app.open_applet(applet, None),
+    match start {
+        Some(Start::Applet(applet)) => app.open_applet(applet, None),
+        Some(Start::Trash) => app.open(Box::new(TrashBin::default()), None),
+        Some(Start::DesktopIcons) => {
+            let view = DesktopIcons::new(&Cx::new(&app.config, &app.data, &app.texts));
+            app.open(Box::new(view), None);
+        }
+        Some(Start::EmptyTrash) => {
+            let view = Confirm::empty(&Cx::new(&app.config, &app.data, &app.texts));
+            app.open(Box::new(view), None);
+        }
         None => {
             let panel = Panel::new(classic, &app.texts);
             app.open(Box::new(panel), None);
@@ -434,6 +465,7 @@ impl App {
             Need::Machine => self.worker.ask(worker::Request::Machine),
             Need::Zones => self.worker.ask(worker::Request::Zones),
             Need::Startup => self.worker.ask(worker::Request::Startup),
+            Need::Trash => self.worker.ask(worker::Request::Trash(None)),
         }
         let timer = Timer::from_duration(PATIENCE);
         let waiting = self.handle.insert_source(timer, |_, _, app| {
@@ -514,6 +546,13 @@ impl App {
             Response::Layouts(layouts) => data.layouts = Found::Ready(layouts),
             Response::Machine(machine) => data.machine = Found::Ready(machine),
             Response::Startup(items) => data.startup = Found::Ready(items),
+            Response::Trash(items, error) => {
+                data.trash = Found::Ready(items);
+                if let Some(reason) = error {
+                    let text = self.texts.with("dialog.failed", &reason);
+                    self.open_message(text, None);
+                }
+            }
             Response::Zones(zones) => data.zones = Found::Ready(zones),
             Response::Finished => return self.finished(),
             Response::Folder(folder) => data.folder = Found::Ready(folder),

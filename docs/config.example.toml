@@ -23,7 +23,11 @@ gtk = true              # viste igual a los programas GTK y Qt; false los devuel
 wallpaper = ""          # ruta absoluta de un PNG, JPEG, WebP o SVG; vacía: el de la apariencia,
                         # que sale de wallpapers.toml, en esta misma carpeta
 fit = "fill"            # fill (recorta), contain (deja franjas), stretch o center
-icons = true            # muestra los archivos de la carpeta Escritorio
+icons = true            # false: escritorio sin ningún ícono
+trash = true            # ícono de la Papelera
+home = false            # ícono de tu carpeta personal
+computer = false        # ícono del sistema de archivos
+control_panel = false   # ícono del Panel de control
 
 [taskbar]
 monitors = "all"        # all o primary

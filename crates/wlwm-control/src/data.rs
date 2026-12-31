@@ -51,6 +51,7 @@ pub enum Need {
     Machine,
     Startup,
     Zones,
+    Trash,
 }
 
 /// Un programa instalado.
@@ -220,6 +221,7 @@ pub struct Data {
     pub layouts: Found<Vec<Layout>>,
     pub machine: Found<Machine>,
     pub startup: Found<Vec<Startup>>,
+    pub trash: Found<Vec<wlwm_xdg::trash::Item>>,
     pub zones: Found<Vec<Zone>>,
     /// Carpeta de imágenes del usuario.
     pub pictures: PathBuf,

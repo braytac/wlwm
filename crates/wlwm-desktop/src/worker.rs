@@ -25,12 +25,13 @@ use wlwm_xdg::{
     launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
+    trash,
 };
 
 use crate::{
     download,
     files::{self, Clip},
-    folder::{self, File, Generic, IconRef},
+    folder::{self, File, Generic, IconRef, System},
 };
 
 const FOLDER: &[u8] = include_bytes!("../assets/folder.svg");
@@ -43,7 +44,10 @@ pub const CONTROL: &str = "wlwm-control";
 pub enum Request {
     /// Vuelve a leer la carpeta Escritorio.
     Scan {
-        folder: PathBuf,
+        /// `None` si no hay carpeta Escritorio.
+        folder: Option<PathBuf>,
+        /// Íconos del sistema que se piden, con su nombre.
+        system: Vec<(System, String)>,
         icon_themes: Vec<String>,
     },
     Icon {
@@ -152,7 +156,7 @@ fn operate(operation: Operation, data: Option<&Path>, responses: &Sender<Respons
                 .to_string();
             for path in paths {
                 let trashed = match data {
-                    Some(data) => files::trash(&path, data, &now),
+                    Some(data) => trash::put(&path, data, &now),
                     None => Err(io::Error::other("no hay dónde poner la papelera")),
                 };
                 if let Err(error) = trashed {
@@ -256,10 +260,22 @@ struct Reader {
 impl Reader {
     fn handle(&mut self, request: Request) -> Option<Response> {
         match request {
-            Request::Scan { folder, icon_themes } => {
+            Request::Scan {
+                folder,
+                system,
+                icon_themes,
+            } => {
                 // Desde la última vez se pudo instalar un programa con íconos nuevos.
                 self.icons = Icons::new(&self.dirs, &icon_themes);
-                Some(Response::Files(folder::scan(&folder, &self.types, &self.locale)))
+                let full = self.dirs.data.first().is_some_and(|data| !trash::is_empty(data));
+                let mut files: Vec<_> = system
+                    .into_iter()
+                    .map(|(system, label)| system.file(label, full))
+                    .collect();
+                if let Some(folder) = folder {
+                    files.extend(folder::scan(&folder, &self.types, &self.locale));
+                }
+                Some(Response::Files(files))
             }
             Request::Icon { icon, size, pixels } => {
                 let image = self.icon(&icon, size, pixels)?;
@@ -270,6 +286,19 @@ impl Reader {
                 let apps = Apps::scan(&self.dirs, &self.locale);
                 let defaults = Defaults::load(&self.dirs, "wlwm");
                 for path in paths {
+                    let path = match System::of(&path) {
+                        Some(System::Home) => self.dirs.home.clone(),
+                        Some(System::Computer) => "/".into(),
+                        Some(System::Trash) => {
+                            control(Some("trash"), &how);
+                            continue;
+                        }
+                        Some(System::ControlPanel) => {
+                            control(None, &how);
+                            continue;
+                        }
+                        None => path,
+                    };
                     if let Err(error) = self.open(&path, &apps, &defaults, &how) {
                         warn!(path = %path.display(), %error, "no se pudo abrir");
                         not_opened(&path.file_name().unwrap_or_default().to_string_lossy());
@@ -287,11 +316,7 @@ impl Reader {
                 None
             }
             Request::Control { applet, how } => {
-                let command = [CONTROL, applet].map(OsString::from);
-                if let Err(error) = launch::spawn(&command, None, how.token.as_deref()) {
-                    warn!(%error, "no se pudo abrir el panel de control");
-                    not_opened(CONTROL);
-                }
+                control(Some(applet), &how);
                 None
             }
             Request::NewFolder { folder, name } => {
@@ -338,6 +363,19 @@ impl Reader {
         };
         info!(path = %path.display(), mime, app = id, "abriendo");
         launch::open(app, &[target], how)
+    }
+}
+
+/// Abre el panel de control, o una parte de él.
+fn control(part: Option<&str>, how: &How) {
+    let command: Vec<_> = [Some(CONTROL), part]
+        .into_iter()
+        .flatten()
+        .map(OsString::from)
+        .collect();
+    if let Err(error) = launch::spawn(&command, None, how.token.as_deref()) {
+        warn!(%error, "no se pudo abrir el panel de control");
+        not_opened(CONTROL);
     }
 }
 
