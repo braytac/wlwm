@@ -10,7 +10,7 @@ una ruta con sus argumentos.
   ni listas.
 - Un programa instalado se copia tal cual. Lo demás es un `.desktop` del estándar: `Application`, con `Exec`, `Path`,
   `Terminal` e `Icon`, o `Link` si es un archivo, una carpeta o una dirección. Anda también en otros escritorios.
-- Es ejecutable, que es como el escritorio distingue un acceso directo de un archivo cualquiera (ADR 0010).
+- Es ejecutable, que es como otros escritorios distinguen un acceso directo de confianza (ADR 0010).
 - El comando no pasa por una terminal: `~` vale al principio del destino y de la carpeta, pero `$HOME`, `|` o `>` en los
   argumentos son texto.
 - Un archivo cuenta como programa si tiene el permiso y empieza como uno (`#!` o ELF): en un disco de Windows todos

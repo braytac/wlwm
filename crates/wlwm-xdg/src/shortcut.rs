@@ -1,4 +1,4 @@
-//! Accesos directos del escritorio: archivos `.desktop` ejecutables.
+//! Accesos directos del escritorio: archivos `.desktop`.
 
 use std::{
     ffi::OsStr,
