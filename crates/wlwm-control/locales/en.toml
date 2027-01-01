@@ -417,6 +417,7 @@ ask_delete = "Delete “{}” forever? This cannot be undone."
 ask_empty = "Empty the trash? Everything in it is deleted forever."
 
 [shortcut]
+properties = "Properties"
 title = "New Shortcut"
 app = "An installed program"
 custom = "A location or a command"

@@ -17,7 +17,6 @@ Lo que todavía no existe no aparece en la interfaz. Cada fase termina con algo 
 
 ## Lo que queda para después
 
-- Editar un acceso directo ya creado. Hoy se borra y se crea de nuevo.
 - Programas X11: verlos nítidos en monitores con escala, arrastrar y soltar con los de Wayland, y volver a abrir
   Xwayland si se cae.
 - Imagen del usuario en el menú inicio.

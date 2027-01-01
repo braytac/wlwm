@@ -135,6 +135,7 @@ The lock screen needs the PAM rules, which the package installs.
 - Right click a program in the Start menu, “Send to desktop”, to put a shortcut there.
 - Right click the desktop, “New shortcut…”, to create one to an installed program, or to a program, file, folder or
   address that you type. Program shortcuts accept arguments, a start folder, an icon and a terminal.
+- Right click a shortcut, “Properties”, to change any of that. Clear the icon and wlwm picks one for the target.
 - The Trash is on the desktop: drop files on it, open it to restore or delete them, or empty it from its right-click
   menu. Right click, “Desktop icons…”, chooses which ones show (Trash, Home, Computer, Control Panel) or hides them
   all. It is also in Control Panel, “Display”, “Desktop” tab.

@@ -84,6 +84,14 @@ impl Stage {
         (pixels.flat_map(|p| [p[2], p[1], p[0], p[3]]).collect(), self.size)
     }
 
+    /// Llegó algo a `data`.
+    pub fn refresh(&mut self) {
+        let mut cx = Cx::new(&self.config, &self.data, &self.texts);
+        self.view.changed(&mut cx);
+        self.actions.extend(cx.actions);
+        self.scene();
+    }
+
     fn deliver(&mut self, events: Vec<(Id, Value)>) {
         for (id, value) in events {
             let mut cx = Cx::new(&self.config, &self.data, &self.texts);

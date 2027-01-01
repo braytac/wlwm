@@ -1,4 +1,5 @@
-//! Crea un acceso directo en el escritorio: a un programa instalado o a lo que se escriba.
+//! Crea un acceso directo en el escritorio, a un programa instalado o a lo que se escriba, y cambia
+//! los que ya están.
 
 use std::{
     env,
@@ -15,11 +16,11 @@ use crate::{
     dialogs::{Chooser, Message},
     i18n::Texts,
     view::{Action, Answer, Cx, View},
-    worker::{Listing, NewShortcut, Request},
+    worker::{Listing, Request, ShortcutChange},
 };
 
 #[derive(Default)]
-pub struct CreateShortcut {
+pub struct ShortcutDialog {
     /// Se escribe a qué lleva, en lugar de elegir un programa.
     custom: bool,
     find: String,
@@ -31,8 +32,16 @@ pub struct CreateShortcut {
     /// Para qué campo se está buscando un archivo.
     browsing: &'static str,
     waiting: bool,
-    /// Ya se puso el cursor en la búsqueda.
+    /// Ya se puso el cursor donde se empieza a escribir.
     focused: bool,
+    editing: Option<Editing>,
+}
+
+/// El que se está cambiando.
+struct Editing {
+    path: PathBuf,
+    /// Cómo era, cuando se termina de leer.
+    original: Option<Shortcut>,
 }
 
 /// Si lo escrito es una dirección, que no lleva argumentos.
@@ -63,7 +72,40 @@ fn start_folder(text: &str) -> PathBuf {
     env::home_dir().unwrap_or_else(|| "/".into())
 }
 
-impl CreateShortcut {
+impl ShortcutDialog {
+    /// Cambia el acceso directo de `path`.
+    pub fn edit(path: PathBuf) -> Self {
+        Self {
+            custom: true,
+            named: true,
+            editing: Some(Editing { path, original: None }),
+            ..Self::default()
+        }
+    }
+
+    /// Recibe lo que dice el archivo, una sola vez.
+    fn read(&mut self, cx: &mut Cx) {
+        let Some(Editing { original, .. }) = &mut self.editing else {
+            return;
+        };
+        if original.is_some() {
+            return;
+        }
+        match &cx.data.read_shortcut {
+            Some(Ok(shortcut)) => {
+                self.shortcut = shortcut.clone();
+                *original = Some(shortcut.clone());
+                cx.act(Action::Focus("target".into()));
+            }
+            Some(Err(problem)) => {
+                let text = explain(problem, cx);
+                cx.act(Action::Show(Message::notice(cx.t("dialog.error"), &text)));
+                cx.act(Action::Close);
+            }
+            None => {}
+        }
+    }
+
     /// Los programas que tienen lo que se busca.
     fn found<'a>(&self, cx: &'a Cx) -> Vec<&'a Program> {
         let find = self.find.trim().to_lowercase();
@@ -74,6 +116,14 @@ impl CreateShortcut {
 
     fn is_ready(&self) -> bool {
         let Shortcut { name, target, .. } = &self.shortcut;
+        if let Some(editing) = &self.editing {
+            // Uno que se abre por D-Bus no tiene destino.
+            return editing.original.as_ref().is_some_and(|original| {
+                !self.waiting
+                    && !name.trim().is_empty()
+                    && (!target.trim().is_empty() || original.target.is_empty())
+            });
+        }
         !self.waiting
             && if self.custom {
                 !name.trim().is_empty() && !target.trim().is_empty()
@@ -94,10 +144,16 @@ impl CreateShortcut {
                 shortcut.folder.clear();
                 shortcut.terminal = false;
             }
-            NewShortcut::Custom(shortcut)
+            match &self.editing {
+                Some(Editing {
+                    path,
+                    original: Some(original),
+                }) => ShortcutChange::Edit(path.clone(), Box::new((original.clone(), shortcut))),
+                _ => ShortcutChange::Create(shortcut),
+            }
         } else {
             let Some(id) = self.selected.clone() else { return };
-            NewShortcut::App(id)
+            ShortcutChange::Add(id)
         };
         self.waiting = true;
         cx.act(Action::Ask(Request::Shortcut(new)));
@@ -143,7 +199,7 @@ impl CreateShortcut {
         }
     }
 
-    fn form(&self, ui: &mut Ui, (width, _): (f32, f32), cx: &Cx) {
+    fn form(&self, ui: &mut Ui, top: f32, width: f32, cx: &Cx) {
         let wide = width - 126.0;
         let short = wide - 92.0;
         let Shortcut {
@@ -156,14 +212,19 @@ impl CreateShortcut {
         } = &self.shortcut;
         let web = is_web(target);
         let rows = [
-            ("target", "shortcut.target", target, 86.0, true, true),
-            ("name", "shortcut.name", name, 148.0, false, true),
-            ("arguments", "shortcut.arguments", arguments, 178.0, false, !web),
-            ("folder", "shortcut.folder", folder, 208.0, true, !web),
-            ("icon", "shortcut.icon", icon, 238.0, true, true),
+            ("target", "shortcut.target", target, 0.0, true, true),
+            ("name", "shortcut.name", name, 62.0, false, true),
+            ("arguments", "shortcut.arguments", arguments, 92.0, false, !web),
+            ("folder", "shortcut.folder", folder, 122.0, true, !web),
+            ("icon", "shortcut.icon", icon, 152.0, true, true),
         ];
+        let read = self
+            .editing
+            .as_ref()
+            .is_none_or(|editing| editing.original.is_some());
         for (index, (id, text, value, y, browse, enabled)) in rows.into_iter().enumerate() {
-            ui.enable(enabled);
+            let y = top + y;
+            ui.enable(read && enabled);
             ui.text(16.0, y + 3.0, 92.0, cx.t(text));
             ui.field(id, 110.0, y, if browse { short } else { wide }, value, false);
             if browse {
@@ -171,10 +232,16 @@ impl CreateShortcut {
                 ui.button(id, width - 102.0, y - 1.0, 86.0, cx.t("shortcut.browse"));
             }
         }
-        ui.enable(!web);
-        ui.check("terminal", 110.0, 270.0, cx.t("shortcut.terminal"), *terminal);
+        ui.enable(read && !web);
+        ui.check(
+            "terminal",
+            110.0,
+            top + 184.0,
+            cx.t("shortcut.terminal"),
+            *terminal,
+        );
         ui.enable(true);
-        ui.paragraph(110.0, 112.0, wide, 2, cx.t("shortcut.target_note"));
+        ui.paragraph(110.0, top + 26.0, wide, 2, cx.t("shortcut.target_note"));
     }
 }
 
@@ -189,28 +256,48 @@ fn explain(problem: &Problem, cx: &Cx) -> String {
     }
 }
 
-impl View for CreateShortcut {
+impl View for ShortcutDialog {
     fn title(&self, texts: &Texts) -> String {
-        texts.get("shortcut.title").to_owned()
+        match &self.editing {
+            Some(Editing {
+                original: Some(original),
+                ..
+            }) => texts.with("dialog.properties", &original.name),
+            Some(_) => texts.get("shortcut.properties").to_owned(),
+            None => texts.get("shortcut.title").to_owned(),
+        }
     }
 
     fn size(&self) -> (u32, u32) {
-        (460, 346)
+        (460, if self.editing.is_some() { 300 } else { 346 })
     }
 
     fn needs(&self) -> &'static [Need] {
-        &[Need::Programs]
+        // Editar uno no muestra los programas.
+        if self.editing.is_some() {
+            &[]
+        } else {
+            &[Need::Programs]
+        }
     }
 
     fn build(&mut self, ui: &mut Ui, (width, height): (f32, f32), cx: &Cx) {
+        let y = height - 35.0;
+        if self.editing.is_some() {
+            self.form(ui, 40.0, width, cx);
+            ui.enable(self.is_ready());
+            ui.default_button("create", width - 172.0, y, 75.0, cx.t("dialog.ok"));
+            ui.enable(true);
+            ui.button("cancel", width - 91.0, y, 75.0, cx.t("dialog.cancel"));
+            return;
+        }
         ui.radio(Id("kind", 0), 16.0, 40.0, cx.t("shortcut.app"), !self.custom);
         ui.radio(Id("kind", 1), 16.0, 61.0, cx.t("shortcut.custom"), self.custom);
         if self.custom {
-            self.form(ui, (width, height), cx);
+            self.form(ui, 86.0, width, cx);
         } else {
             self.apps(ui, (width, height), cx);
         }
-        let y = height - 35.0;
         ui.enable(self.is_ready());
         ui.default_button("create", width - 172.0, y, 75.0, cx.t("shortcut.create"));
         ui.enable(true);
@@ -263,8 +350,13 @@ impl View for CreateShortcut {
     fn changed(&mut self, cx: &mut Cx) {
         if !self.focused {
             self.focused = true;
-            cx.act(Action::Focus("find".into()));
+            if let Some(Editing { path, .. }) = &self.editing {
+                cx.act(Action::Ask(Request::ReadShortcut(path.clone())));
+            } else {
+                cx.act(Action::Focus("find".into()));
+            }
         }
+        self.read(cx);
         if !self.waiting {
             return;
         }
@@ -318,10 +410,10 @@ mod tests {
             }),
             ..Data::default()
         };
-        Stage::new(Box::new(CreateShortcut::default()), data, Texts::new(false))
+        Stage::new(Box::new(ShortcutDialog::default()), data, Texts::new(false))
     }
 
-    fn asked(stage: &Stage) -> Option<&NewShortcut> {
+    fn asked(stage: &Stage) -> Option<&ShortcutChange> {
         stage.actions.iter().rev().find_map(|action| match action {
             Action::Ask(Request::Shortcut(new)) => Some(new),
             _ => None,
@@ -335,7 +427,7 @@ mod tests {
         stage.tab_to("find");
         stage.typed("nave");
         stage.key(Keysym::Return);
-        assert_eq!(asked(&stage), Some(&NewShortcut::App("n.desktop".into())));
+        assert_eq!(asked(&stage), Some(&ShortcutChange::Add("n.desktop".into())));
         // Espera la respuesta para cerrarse.
         assert!(!stage.is_enabled("create"));
         assert!(!stage.actions.iter().any(|action| matches!(action, Action::Close)));
@@ -359,7 +451,7 @@ mod tests {
         }
         stage.click_on("terminal");
         stage.click_on("create");
-        let Some(NewShortcut::Custom(shortcut)) = asked(&stage) else {
+        let Some(ShortcutChange::Create(shortcut)) = asked(&stage) else {
             panic!("no se pidió");
         };
         let expected = Shortcut {
@@ -383,12 +475,42 @@ mod tests {
         stage.typed("https://www.debian.org/distrib");
         assert!(!stage.is_enabled("arguments") && !stage.is_enabled("terminal"));
         stage.click_on("create");
-        let Some(NewShortcut::Custom(shortcut)) = asked(&stage) else {
+        let Some(ShortcutChange::Create(shortcut)) = asked(&stage) else {
             panic!("no se pidió");
         };
         assert_eq!(
             (shortcut.name.as_str(), shortcut.arguments.as_str()),
             ("www.debian.org", "")
         );
+    }
+
+    #[test]
+    fn only_a_read_shortcut_can_be_saved() {
+        let mut stage = Stage::new(
+            Box::new(ShortcutDialog::edit("/e/juego.desktop".into())),
+            Data::default(),
+            Texts::new(false),
+        );
+        assert!(!stage.is_enabled("create") && !stage.is_enabled("target"));
+        let original = Shortcut {
+            name: "Juego".into(),
+            target: "/opt/juego".into(),
+            arguments: "-a".into(),
+            ..Shortcut::default()
+        };
+        stage.data.read_shortcut = Some(Ok(original.clone()));
+        stage.refresh();
+        assert_eq!(stage.unreachable(), []);
+        stage.tab_to("target");
+        stage.key(Keysym::End);
+        stage.typed("2");
+        stage.click_on("create");
+        // El nombre ya no sigue al destino.
+        let edited = Shortcut {
+            target: "/opt/juego2".into(),
+            ..original.clone()
+        };
+        let change = ShortcutChange::Edit("/e/juego.desktop".into(), Box::new((original, edited)));
+        assert_eq!(asked(&stage), Some(&change));
     }
 }

@@ -1,4 +1,4 @@
-# 0055. Crear accesos directos
+# 0055. Crear y cambiar accesos directos
 
 **Estado:** aceptado (2027-01-01)
 
@@ -16,4 +16,9 @@ una ruta con sus argumentos.
 - Un archivo cuenta como programa si tiene el permiso y empieza como uno (`#!` o ELF): en un disco de Windows todos
   tienen el permiso.
 
-**Consecuencias.** Para cambiar uno hay que borrarlo y crearlo de nuevo.
+- «Propiedades» (`wlwm-control shortcut ARCHIVO`) cambia uno. Solo reescribe las claves de lo que se cambió: quedan los
+  tipos de archivo, las acciones y los códigos como `%U`. Al cambiar el nombre se quitan sus traducciones, que lo
+  taparían.
+
+**Consecuencias.** «Propiedades» cambia el acceso del escritorio, no el programa instalado del que se copió. El nombre del
+archivo no cambia. El ícono solo cambia si se toca: vacío, se elige uno para el destino.

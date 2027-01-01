@@ -156,16 +156,29 @@ impl Icons {
         self.scroll = 0;
     }
 
-    /// El único seleccionado, si su nombre es el del archivo: un acceso directo muestra otro.
-    pub fn renamable(&self) -> Option<PathBuf> {
+    /// El único seleccionado.
+    fn single(&self) -> Option<&File> {
         let mut selected = self
             .files
             .iter()
             .zip(&self.selected)
             .filter(|(_, selected)| **selected);
         let (file, _) = selected.next()?;
+        selected.next().is_none().then_some(file)
+    }
+
+    /// El único seleccionado, si es un acceso directo.
+    pub fn shortcut(&self) -> Option<PathBuf> {
+        self.single()
+            .filter(|file| file.shortcut)
+            .map(|file| file.path.clone())
+    }
+
+    /// El único seleccionado, si su nombre es el del archivo: un acceso directo muestra otro.
+    pub fn renamable(&self) -> Option<PathBuf> {
+        let file = self.single()?;
         let name = file.path.file_name()?.to_str()?;
-        (selected.next().is_none() && name == file.label).then(|| file.path.clone())
+        (name == file.label).then(|| file.path.clone())
     }
 
     fn cells(&self, grid: Grid) -> Vec<Cell> {
@@ -587,6 +600,7 @@ mod tests {
 
         fn set(&mut self, names: &str) {
             let files = names.chars().map(|name| File {
+                shortcut: false,
                 path: format!("/{name}").into(),
                 label: name.into(),
                 icon: IconRef {
@@ -762,6 +776,7 @@ mod tests {
         let mut desktop = Desktop::new();
         let grid = Grid::new(SIZE, (100, 100));
         let file = |name: &str| File {
+            shortcut: false,
             path: format!("/{name}").into(),
             label: name.into(),
             icon: IconRef {

@@ -146,6 +146,7 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 - Clic derecho sobre un programa del menú inicio, «Enviar al escritorio», crea ahí un acceso directo.
 - Clic derecho en el escritorio, «Nuevo acceso directo…», crea uno a un programa instalado, o a un programa, archivo,
   carpeta o dirección que escribas. Los de programas admiten argumentos, carpeta de inicio, ícono y terminal.
+- Clic derecho en un acceso directo, «Propiedades», cambia todo eso. Si vaciás el ícono, wlwm elige uno para el destino.
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 - «Todos los programas» los agrupa por categoría. Para verlos todos juntos: Panel de control, «Barra de tareas y menú

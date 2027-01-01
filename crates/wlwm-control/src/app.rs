@@ -73,7 +73,7 @@ use crate::{
     icons::Icons,
     panel::Panel,
     services::{self, Services, Update},
-    shortcut::CreateShortcut,
+    shortcut::ShortcutDialog,
     toolkit::{Modifiers, Toolkit},
     view::{Action, Answer, Cx, View},
     worker::{self, Response, Worker},
@@ -177,13 +177,15 @@ pub fn fonts() -> wlwm_theme::Fonts {
 }
 
 /// Lo que se abre al empezar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Start {
     Applet(Applet),
     DesktopIcons,
     Trash,
     EmptyTrash,
     NewShortcut,
+    /// Edita el acceso directo de esta ruta.
+    Shortcut(PathBuf),
 }
 
 impl Start {
@@ -276,7 +278,8 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
     match start {
         Some(Start::Applet(applet)) => app.open_applet(applet, None),
         Some(Start::Trash) => app.open(Box::new(TrashBin::default()), None),
-        Some(Start::NewShortcut) => app.open(Box::new(CreateShortcut::default()), None),
+        Some(Start::NewShortcut) => app.open(Box::new(ShortcutDialog::default()), None),
+        Some(Start::Shortcut(path)) => app.open(Box::new(ShortcutDialog::edit(path)), None),
         Some(Start::DesktopIcons) => {
             let view = DesktopIcons::new(&Cx::new(&app.config, &app.data, &app.texts));
             app.open(Box::new(view), None);
@@ -559,6 +562,7 @@ impl App {
             }
             Response::Zones(zones) => data.zones = Found::Ready(zones),
             Response::Finished => return self.finished(),
+            Response::ReadShortcut(result) => data.read_shortcut = Some(result),
             Response::Shortcut(result) => data.shortcut = Some(result),
             Response::Folder(folder) => data.folder = Found::Ready(folder),
             Response::Failed(reason) => {

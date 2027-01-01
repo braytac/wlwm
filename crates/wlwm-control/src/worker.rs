@@ -90,12 +90,14 @@ pub enum Listing {
     Folders,
 }
 
-/// De dónde sale un acceso directo.
+/// Algo que se hace con un acceso directo del escritorio.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NewShortcut {
-    /// Un programa instalado, por su id.
-    App(String),
-    Custom(Shortcut),
+pub enum ShortcutChange {
+    /// Agrega el de un programa instalado, por su id.
+    Add(String),
+    Create(Shortcut),
+    /// Cambia el de esta ruta: cómo era y cómo queda.
+    Edit(PathBuf, Box<(Shortcut, Shortcut)>),
 }
 
 pub enum Request {
@@ -123,8 +125,9 @@ pub enum Request {
     Folder(PathBuf, Listing),
     /// Olvida los archivos recientes.
     ClearRecent,
-    /// Crea un acceso directo en el escritorio.
-    Shortcut(NewShortcut),
+    /// Lee un acceso directo.
+    ReadShortcut(PathBuf),
+    Shortcut(ShortcutChange),
     Enable(OsString, bool),
     Choose(Role, String),
     /// La vista elegida: si es la clásica.
@@ -155,7 +158,9 @@ pub enum Response {
     Trash(Vec<trash::Item>, Option<String>),
     Zones(Vec<Zone>),
     Folder(Folder),
-    /// Se creó el acceso directo, o por qué no.
+    /// Lo que dice un acceso directo.
+    ReadShortcut(Result<Shortcut, Problem>),
+    /// Se creó o se cambió el acceso directo, o por qué no.
     Shortcut(Result<(), Problem>),
     /// No se pudo hacer algo, con su motivo.
     Failed(String),
@@ -455,10 +460,13 @@ impl Reader {
                     return Some(Response::Failed(error.to_string()));
                 }
             }
-            Request::Shortcut(new) => {
-                let result = self.shortcut(&new);
+            Request::ReadShortcut(path) => {
+                return Some(Response::ReadShortcut(Shortcut::load(&path, &self.locale)));
+            }
+            Request::Shortcut(change) => {
+                let result = self.shortcut(&change);
                 if let Err(problem) = &result {
-                    warn!(?problem, "no se creó el acceso directo");
+                    warn!(?problem, "no se guardó el acceso directo");
                 }
                 return Some(Response::Shortcut(result));
             }
@@ -507,19 +515,16 @@ impl Reader {
         self.apps.get_or_insert_with(|| Apps::scan(dirs, locale))
     }
 
-    fn shortcut(&mut self, new: &NewShortcut) -> Result<(), Problem> {
+    fn shortcut(&mut self, change: &ShortcutChange) -> Result<(), Problem> {
         // Sin carpeta de escritorio no hay dónde dejarlo.
         let desktop = self.dirs.desktop();
-        let desktop = desktop.ok_or_else(|| Problem::from(io::Error::from(io::ErrorKind::NotFound)))?;
+        let desktop = || desktop.ok_or_else(|| Problem::from(io::Error::from(io::ErrorKind::NotFound)));
         self.apps();
         let Some(apps) = &self.apps else { return Ok(()) };
-        let custom = match new {
-            NewShortcut::App(id) => {
-                let entry = apps.get(id).ok_or_else(|| Problem::NotFound(id.clone()))?;
-                return Ok(shortcut::add_app(&entry.file, &desktop, id)?);
-            }
-            NewShortcut::Custom(custom) => custom,
-        };
+        if let ShortcutChange::Add(id) = change {
+            let entry = apps.get(id).ok_or_else(|| Problem::NotFound(id.clone()))?;
+            return Ok(shortcut::add_app(&entry.file, &desktop()?, id)?);
+        }
         let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
         let icons = &mut self.icons;
         let icon = |place: &Place| {
@@ -537,7 +542,12 @@ impl Reader {
             let known = names.iter().find(|name| icons.find(name, 32, 1).is_some());
             known.or(names.first()).cloned().unwrap_or_default()
         };
-        custom.create(&desktop, &self.dirs.home, icon).map(drop)
+        let home = &self.dirs.home;
+        match change {
+            ShortcutChange::Add(_) => Ok(()),
+            ShortcutChange::Create(new) => new.create(&desktop()?, home, icon).map(drop),
+            ShortcutChange::Edit(path, versions) => versions.1.save(&versions.0, path, home, icon),
+        }
     }
 
     fn run(&mut self, text: &str, how: &How) -> Result<(), launch::Error> {

@@ -417,6 +417,7 @@ ask_delete = "¿Eliminar «{}» para siempre? No se puede deshacer."
 ask_empty = "¿Vaciar la papelera? Todo lo que tiene se borra para siempre."
 
 [shortcut]
+properties = "Propiedades"
 title = "Nuevo acceso directo"
 app = "Un programa instalado"
 custom = "Una ubicación o un comando"
