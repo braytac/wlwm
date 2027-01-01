@@ -3,7 +3,6 @@
 use std::{
     cmp::Ordering,
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 
@@ -117,7 +116,7 @@ pub fn scan(folder: &Path, types: &Types, locale: &Locale) -> Vec<File> {
 }
 
 fn describe(path: PathBuf, types: &Types, locale: &Locale) -> File {
-    if let Some(entry) = trusted_entry(&path, locale) {
+    if let Some(entry) = shortcut_entry(&path, locale) {
         let mut names: Vec<_> = entry.icon.into_iter().collect();
         names.push("application-x-executable".into());
         return File {
@@ -150,16 +149,12 @@ fn describe(path: PathBuf, types: &Types, locale: &Locale) -> File {
     }
 }
 
-/// Lee `path` si es un acceso directo en el que se puede confiar.
+/// Lee `path` si es un acceso directo: un `.desktop` bien escrito, sea ejecutable o no.
 ///
-/// Un `.desktop` elige su nombre y su ícono, así que uno descargado se puede hacer pasar por un
-/// documento. Solo vale si alguien lo marcó como ejecutable, que una descarga nunca lo está.
-pub fn trusted_entry(path: &Path, locale: &Locale) -> Option<Entry> {
+/// El nombre y el ícono los elige el archivo. Lo que está en el escritorio lo puso la persona, así que
+/// se le cree.
+pub fn shortcut_entry(path: &Path, locale: &Locale) -> Option<Entry> {
     if path.extension()? != "desktop" {
-        return None;
-    }
-    let data = fs::metadata(path).ok()?;
-    if !data.is_file() || data.permissions().mode() & 0o111 == 0 {
         return None;
     }
     Entry::load(path, locale).ok().filter(|entry| match &entry.kind {
@@ -199,6 +194,8 @@ fn by_name(a: &str, b: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     fn write(folder: &Path, name: &str, text: &str, mode: u32) {
@@ -232,16 +229,17 @@ mod tests {
     }
 
     #[test]
-    fn untrusted_shortcuts_show_their_file_name() {
+    fn shortcuts_show_their_name_even_if_not_executable() {
         let dir = tempfile::tempdir().unwrap();
-        let text = "[Desktop Entry]\nType=Application\nName=Factura.pdf\nIcon=application-pdf\nExec=rm x\n";
+        let text = "[Desktop Entry]\nType=Application\nName=Editor\nIcon=editor\nExec=editor\n";
         write(dir.path(), "a.desktop", text, 0o644);
-        write(dir.path(), "b.desktop", text, 0o755);
+        write(dir.path(), "b.desktop", &text.replace("=Editor", "=Fotos"), 0o755);
         write(dir.path(), "c.desktop", "basura", 0o755);
-        assert_eq!(labels(dir.path()), ["a.desktop", "c.desktop", "Factura.pdf"]);
+        write(dir.path(), "d.desktop", &format!("{text}Hidden=true\n"), 0o644);
+        assert_eq!(labels(dir.path()), ["c.desktop", "d.desktop", "Editor", "Fotos"]);
         let locale = Locale::default();
-        assert!(trusted_entry(&dir.path().join("a.desktop"), &locale).is_none());
-        assert!(trusted_entry(&dir.path().join("b.desktop"), &locale).is_some());
+        assert!(shortcut_entry(&dir.path().join("a.desktop"), &locale).is_some());
+        assert!(shortcut_entry(&dir.path().join("c.desktop"), &locale).is_none());
     }
 
     #[test]

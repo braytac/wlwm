@@ -348,7 +348,7 @@ impl Reader {
     }
 
     fn open(&self, path: &Path, apps: &Apps, defaults: &Defaults, how: &How) -> Result<(), launch::Error> {
-        let (target, mime) = match folder::trusted_entry(path, &self.locale) {
+        let (target, mime) = match folder::shortcut_entry(path, &self.locale) {
             Some(entry) => match &entry.kind {
                 Kind::Application { .. } => return launch::open(&entry, &[], how),
                 Kind::Link { url } if let Some(path) = local_path(url) => {
