@@ -316,9 +316,9 @@ impl View for Packages {
         });
         let list = List {
             columns: vec![
-                (cx.t("packages.program").to_owned(), 380.0),
-                (cx.t("packages.old").to_owned(), 125.0),
-                (cx.t("packages.new").to_owned(), 125.0),
+                (cx.t("packages.program").to_owned(), 331.0),
+                (cx.t("packages.old").to_owned(), 150.0),
+                (cx.t("packages.new").to_owned(), 150.0),
             ],
             rows,
             selected,
@@ -343,7 +343,9 @@ impl View for Packages {
         let note = Rect::new(15.0, height - 81.0, width - 30.0, 30.0);
         if !working(ui, note, cx) {
             let mut text = self.status(catalog, (install.len(), upgrade.len()), cx);
-            if catalog.manager == Manager::Pacman {
+            // Un error puede ocupar los dos renglones.
+            let failed = matches!(cx.data.refresh, Refresh::Failed(_));
+            if catalog.manager == Manager::Pacman && !failed {
                 text = text + "\n" + cx.t("packages.together");
             }
             ui.paragraph(note.x, note.y, note.width, 2, &text);
