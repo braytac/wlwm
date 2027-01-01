@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, fmt::Write};
 
-use wlwm_ui::{Color, Image, image};
+use wlwm_ui::{Image, image};
 
 /// Colores planos, medidos en `docs/visual-reference.md`.
 pub mod color {
@@ -26,8 +26,6 @@ pub mod color {
     pub const DISABLED: Color = rgb(0xa1_a192);
     pub const GROUP_TITLE: Color = rgb(0x00_46d5);
     pub const GROUP_BORDER: Color = rgb(0xd0_d0bf);
-    pub const TITLE_SHADOW: Color = rgb(0x0a_1883);
-    pub const TITLE_IDLE: Color = rgb(0xd8_e4f8);
     pub const LINK: Color = rgb(0x21_5dc6);
     pub const LINK_HOVER: Color = rgb(0x42_8eff);
     pub const CATEGORY: Color = rgb(0x63_75d6);
@@ -61,14 +59,6 @@ pub enum Look {
 pub enum Arrow {
     Up,
     Down,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Caption {
-    Minimize,
-    Maximize,
-    Restore,
-    Close,
 }
 
 /// Piezas ya dibujadas.
@@ -142,116 +132,6 @@ pub fn signal(bars: u8) -> String {
         );
     }
     body
-}
-
-/// Barra de título con las esquinas de arriba redondeadas. Una ventana agrandada no las tiene.
-pub fn title(width: f32, height: f32, active: bool, round: bool) -> String {
-    const ACTIVE: [(f32, &str); 17] = [
-        (0.5, "#0058ee"),
-        (1.5, "#3f97ff"),
-        (2.5, "#2b90ff"),
-        (3.5, "#0372ff"),
-        (4.5, "#0365f1"),
-        (5.5, "#005ce9"),
-        (6.5, "#0058e6"),
-        (8.5, "#0054e3"),
-        (12.5, "#0055e5"),
-        (15.5, "#0055ea"),
-        (18.5, "#005bf2"),
-        (20.5, "#0060f9"),
-        (22.5, "#026afe"),
-        (26.0, "#0065fd"),
-        (27.5, "#0060fc"),
-        (28.5, "#004de3"),
-        (29.5, "#0043cf"),
-    ];
-    const IDLE: [(f32, &str); 8] = [
-        (0.5, "#7697e7"),
-        (1.5, "#9db9ef"),
-        (2.5, "#94b1ec"),
-        (4.5, "#82a4e8"),
-        (8.5, "#7996de"),
-        (15.5, "#7b99e1"),
-        (24.5, "#82a6ea"),
-        (29.5, "#7a93df"),
-    ];
-    let stops: &[_] = if active { &ACTIVE } else { &IDLE };
-    // La de los diálogos es un píxel más baja: pierde uno de la parte lisa.
-    let cut = 30.0 - height;
-    let stops: Vec<_> = stops
-        .iter()
-        .map(|(at, color)| (if *at > 8.5 { at - cut } else { *at }, *color))
-        .collect();
-    let edge = if active { "#0831d9" } else { "#6575dc" };
-    let radius = if round { 7.0 } else { 0.0 };
-    let bottom = height + radius;
-    let outline = format!(
-        "M0 {bottom}V{radius}A{radius} {radius} 0 0 1 {radius} 0H{}A{radius} {radius} 0 0 1 {width} {radius}V{bottom}Z",
-        width - radius
-    );
-    let sides = if round {
-        format!(
-            r#"<path d="M.5 {bottom}V7A6.5 6.5 0 0 1 7 .5" fill="none" stroke="{edge}" stroke-opacity=".7"/><path d="M{} {bottom}V7A6.5 6.5 0 0 0 {} .5" fill="none" stroke="{edge}" stroke-opacity=".9"/>"#,
-            width - 0.5,
-            width - 7.0
-        )
-    } else {
-        String::new()
-    };
-    vertical("a", (0.0, height), &stops) + &format!(r#"<path d="{outline}" fill="url(#a)"/>{sides}"#)
-}
-
-/// Colores de los bordes de la ventana, de afuera hacia adentro: izquierda, y derecha o abajo.
-pub fn edges(active: bool, wide: bool) -> (Vec<Color>, Vec<Color>) {
-    let parse = |colors: &[&str]| colors.iter().filter_map(|color| color.parse().ok()).collect();
-    match (active, wide) {
-        (true, true) => (
-            parse(&["#0019cf", "#0831d9", "#166aee", "#0855dd"]),
-            parse(&["#00138c", "#001ea0", "#003ddd", "#0048f1"]),
-        ),
-        (true, false) => (
-            parse(&["#0831d9", "#166aee", "#0855dd"]),
-            parse(&["#00138c", "#001ea0", "#003ddc"]),
-        ),
-        (false, true) => (
-            parse(&["#5b68cd", "#6575dc", "#8aa4ea", "#7a93df"]),
-            parse(&["#4f5bb8", "#6575dc", "#7a93df", "#8aa4ea"]),
-        ),
-        (false, false) => (
-            parse(&["#6575dc", "#8aa4ea", "#7a93df"]),
-            parse(&["#4f5bb8", "#6575dc", "#7a93df"]),
-        ),
-    }
-}
-
-/// Botón de la barra de título, de 21 por 21.
-pub fn caption(button: Caption, look: Look, active: bool) -> String {
-    let red = button == Caption::Close;
-    let (light, middle, dark) = match (red, look) {
-        (true, Look::Hover) => ("#ffb9a6", "#f4714e", "#d0421c"),
-        (true, Look::Pressed) => ("#a8371b", "#b1401f", "#c2532f"),
-        (true, _) => ("#e97c62", "#e35c3a", "#c8421c"),
-        (false, Look::Hover) => ("#9ec2ff", "#4b8bff", "#2266e6"),
-        (false, Look::Pressed) => ("#0f3fb5", "#1550cc", "#2a68dd"),
-        (false, _) => ("#628ef7", "#3a71f5", "#1e5ee2"),
-    };
-    let opacity = if active { "1" } else { ".55" };
-    let glyph = match button {
-        Caption::Minimize => rect((5.0, 13.0, 7.0, 3.0), 0.0, r##"fill="#fff""##),
-        Caption::Maximize => {
-            r##"<path d="M5 5h11v11H5zM6 8v7h9V8z" fill="#fff" fill-rule="evenodd"/>"##.into()
-        }
-        Caption::Restore => {
-            r##"<path d="M8 4h8v8h-3v4H5V8h3zM9 6v2h4v3h2V6zM6 10v5h6v-5z" fill="#fff" fill-rule="evenodd"/>"##.into()
-        }
-        Caption::Close => {
-            r##"<path d="M5.7 5.7l9.6 9.6M15.3 5.7l-9.6 9.6" stroke="#fff" stroke-width="2.2"/>"##.into()
-        }
-    };
-    format!(
-        r##"<radialGradient id="a" cx="0.15" cy="0.12" r="1.1"><stop offset="0" stop-color="{light}"/><stop offset=".45" stop-color="{middle}"/><stop offset="1" stop-color="{dark}"/></radialGradient><g opacity="{opacity}">{}{glyph}</g>"##,
-        rect((0.5, 0.5, 20.0, 20.0), 3.0, r##"fill="url(#a)" stroke="#fff""##)
-    )
 }
 
 /// Botón de un diálogo. Lo que se ve deja un píxel libre alrededor.
@@ -623,8 +503,6 @@ mod tests {
             Look::Default,
         ];
         let mut pieces = vec![
-            title(684.0, 30.0, true, true),
-            title(404.0, 29.0, false, false),
             page(385.0, 357.0),
             tab(50.0, 21.0, true, false),
             tab(50.0, 19.0, false, true),
@@ -652,14 +530,6 @@ mod tests {
             }
             for direction in [Arrow::Up, Arrow::Down] {
                 pieces.push(arrow(17.0, 17.0, direction, look));
-            }
-            for button in [
-                Caption::Minimize,
-                Caption::Maximize,
-                Caption::Restore,
-                Caption::Close,
-            ] {
-                pieces.push(caption(button, look, true));
             }
         }
         for piece in pieces {

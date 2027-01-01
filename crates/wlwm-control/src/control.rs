@@ -6,7 +6,7 @@
 use wlwm_ui::{Align, Color, Fill, Fonts, Image, Label, Length, Node, Rect, Style, field::Field};
 
 use crate::{
-    art::{self, Arrow, Caption, Look, color},
+    art::{self, Arrow, Look, color},
     icons::Icons,
 };
 
@@ -169,10 +169,6 @@ pub enum Kind {
         open: bool,
         main: bool,
     },
-    Caption {
-        button: Caption,
-        active: bool,
-    },
     /// Barra de desplazamiento suelta: corrimiento, alto del contenido y del lugar.
     Scroll {
         offset: f32,
@@ -180,16 +176,12 @@ pub enum Kind {
     },
     /// Dibujo que atiende el puntero.
     Canvas(Element),
-    /// Lugar sin dibujo desde donde se mueve la ventana.
-    Handle,
 }
 
 impl Kind {
     pub fn takes_focus(&self) -> bool {
         match self {
-            Self::Text(_) | Self::Element(_) | Self::Handle | Self::Caption { .. } | Self::Scroll { .. } => {
-                false
-            }
+            Self::Text(_) | Self::Element(_) | Self::Scroll { .. } => false,
             Self::Menu { face, .. } => !matches!(face, Face::Title(_)),
             Self::Tab { selected, .. } => *selected,
             _ => true,
@@ -586,7 +578,6 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
     match &control.kind {
         Kind::Text(label) => parts.push(place(whole, Node::label(label.clone()))),
         Kind::Element(element) => parts.push(place(whole, element.clone())),
-        Kind::Handle => {}
         Kind::Canvas(element) => {
             parts.push(place(whole, element.clone()));
             if state.outlined {
@@ -824,9 +815,6 @@ pub fn render(control: &Control, state: &State, ui: &mut Ui) -> ((f32, f32), Ele
             if state.outlined {
                 parts.push(outline(ui, Rect::new(2.0, 2.0, width - 4.0, height - 4.0)));
             }
-        }
-        Kind::Caption { button, active } => {
-            parts.push(drawing(ui, whole, art::caption(*button, look, *active)));
         }
         Kind::Scroll { offset, content } => {
             let view = height;

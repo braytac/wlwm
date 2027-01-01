@@ -442,7 +442,7 @@ impl Toolkit {
                     events.push((id, Value::Number(new.clamp(0, *most))));
                 }
             }
-            Kind::Canvas(_) | Kind::Handle => events.push((id, Value::Down(x, y))),
+            Kind::Canvas(_) => events.push((id, Value::Down(x, y))),
             Kind::Field { password, .. } => {
                 if let Some(field) = self.fields.get_mut(&id) {
                     let now = Instant::now();
@@ -538,8 +538,7 @@ impl Toolkit {
                 | Kind::Tool { .. }
                 | Kind::Category { .. }
                 | Kind::Icon { .. }
-                | Kind::Fold { .. }
-                | Kind::Caption { .. },
+                | Kind::Fold { .. },
             ) => Value::Press,
             _ => return Vec::new(),
         };

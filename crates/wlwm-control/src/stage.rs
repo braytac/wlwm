@@ -9,7 +9,7 @@ use crate::{
     applets::Applet,
     control::{Id, Kind, Ui, Value},
     data::Data,
-    frame::Frame,
+    frame,
     i18n::Texts,
     icons::Icons,
     toolkit::{Modifiers, Toolkit},
@@ -37,7 +37,7 @@ impl Stage {
             config: Config::default(),
             data,
             texts,
-            size: view.size(),
+            size: frame::size(view.as_ref()),
             view,
             actions: Vec::new(),
             toolkit,
@@ -56,15 +56,10 @@ impl Stage {
 
     /// Dibuja, y con eso los controles quedan al día.
     fn scene(&mut self) -> Scene<()> {
-        let frame = Frame {
-            active: true,
-            main: self.view.is_main(),
-            maximized: false,
-        };
         let size = (self.size.0 as f32, self.size.1 as f32);
         let cx = Cx::new(&self.config, &self.data, &self.texts);
         let mut ui = Ui::new(&mut self.fonts, &mut self.icons, 1.0);
-        let root = compose(self.view.as_mut(), &mut self.toolkit, &frame, size, &cx, &mut ui);
+        let root = compose(self.view.as_mut(), &mut self.toolkit, size, &cx, &mut ui);
         Scene::new(root, size, &mut self.fonts, None)
     }
 

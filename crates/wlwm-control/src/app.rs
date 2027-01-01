@@ -1,10 +1,6 @@
 //! Conexión con el compositor: ventanas, entrada y lo que llega de los otros hilos.
 
-use std::{
-    collections::VecDeque,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{collections::VecDeque, path::PathBuf, time::Duration};
 
 use anyhow::Context;
 use smithay_client_toolkit::{
@@ -30,10 +26,7 @@ use smithay_client_toolkit::{
                 wl_surface::WlSurface,
             },
         },
-        protocols::{
-            wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
-            xdg::shell::client::xdg_toplevel::ResizeEdge,
-        },
+        protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
     },
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -41,8 +34,7 @@ use smithay_client_toolkit::{
         Capability, SeatHandler, SeatState,
         keyboard::{self, KeyEvent, KeyboardHandler, Keysym, RawModifiers},
         pointer::{
-            BTN_LEFT, BTN_RIGHT, PointerEvent, PointerEventKind, PointerHandler,
-            cursor_shape::CursorShapeManager,
+            BTN_LEFT, PointerEvent, PointerEventKind, PointerHandler, cursor_shape::CursorShapeManager,
         },
     },
     shell::{
@@ -71,7 +63,7 @@ use crate::{
     data::{Data, Found, Need, Removal},
     desktop::{Confirm, DesktopIcons, TrashBin},
     dialogs::{KeepScreens, Message},
-    frame::Frame,
+    frame,
     i18n::Texts,
     icons::Icons,
     panel::Panel,
@@ -84,8 +76,6 @@ use crate::{
 
 /// Lo que se espera a un servicio antes de decir que no está.
 const PATIENCE: Duration = Duration::from_secs(4);
-/// Franja del borde que sirve para agrandar la ventana principal.
-const GRIP: f64 = 5.0;
 /// Tamaño mínimo de la ventana principal.
 const SMALLEST: (u32, u32) = (480, 320);
 
@@ -101,7 +91,6 @@ struct Open {
     parent: Option<u32>,
     size: (u32, u32),
     active: bool,
-    maximized: bool,
     configured: bool,
     dirty: bool,
 }
@@ -134,9 +123,6 @@ struct App {
     serial: u32,
     enter_serial: u32,
     shape: Option<Shape>,
-    /// Último clic en una barra de título.
-    title_click: Option<(u32, Instant)>,
-
     config_path: Option<PathBuf>,
     config: Config,
     /// La última guardada, para volver si falla la siguiente.
@@ -249,7 +235,6 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
         serial: 0,
         enter_serial: 0,
         shape: None,
-        title_click: None,
         saved: config.clone(),
         config,
         trial: Vec::new(),
@@ -350,18 +335,15 @@ fn saved(output: OutputSettings) -> wlwm_config::Output {
     }
 }
 
-/// Una ventana entera: marco, controles y lo desplegado.
+/// Una ventana entera: fondo, controles y lo desplegado.
 pub fn compose(
     view: &mut dyn View,
     toolkit: &mut Toolkit,
-    frame: &Frame,
     size: (f32, f32),
     cx: &Cx,
     ui: &mut Ui,
 ) -> Element {
-    frame.build(ui, size, &view.title(cx.texts));
-    view.build(ui, size, cx);
-    let controls = std::mem::take(&mut ui.controls);
+    let controls = frame::build(view, ui, size, cx);
     toolkit.set(controls, size);
     Node::stack(toolkit.draw(ui))
 }
@@ -821,11 +803,11 @@ impl App {
         self.need(view.needs());
         let surface = self.compositor.create_surface(&self.qh);
         let content = Surface::new(surface.clone(), &self.ui, &self.qh);
-        // El marco es parte del dibujo: el compositor no agrega el suyo.
+        // El marco es el de la apariencia elegida.
         let window = self
             .shell
-            .create_window(surface, WindowDecorations::RequestClient, &self.qh);
-        let size = view.size();
+            .create_window(surface, WindowDecorations::RequestServer, &self.qh);
+        let size = frame::size(view.as_ref());
         window.set_app_id("wlwm-control");
         window.set_title(view.title(&self.texts));
         if view.is_main() {
@@ -848,7 +830,6 @@ impl App {
             parent,
             size,
             active: false,
-            maximized: false,
             configured: false,
             dirty: true,
         });
@@ -941,15 +922,10 @@ impl App {
             open.dirty = false;
             let size = (open.size.0 as f32, open.size.1 as f32);
             open.window.set_title(open.view.title(&self.texts));
-            let frame = Frame {
-                active: open.active,
-                main: open.view.is_main(),
-                maximized: open.maximized,
-            };
             let cx = Cx::new(&self.config, &self.data, &self.texts);
             let mut ui = Ui::new(&mut self.fonts, &mut self.icons, open.content.scale());
             open.toolkit.double_click = Duration::from_millis(self.config.mouse.double_click.into());
-            let root = compose(open.view.as_mut(), &mut open.toolkit, &frame, size, &cx, &mut ui);
+            let root = compose(open.view.as_mut(), &mut open.toolkit, size, &cx, &mut ui);
             let scene = Scene::new(root, size, &mut self.fonts, None);
             if let Err(error) = open.content.show(scene, &mut self.fonts, &self.shm, &self.qh) {
                 warn!(%error, "no se pudo mostrar una ventana");
@@ -1002,57 +978,12 @@ impl App {
                 return;
             };
             open.dirty = true;
-            match control.0 {
-                "window-close" => {
-                    // Cerrar un cuadro es lo mismo que cancelarlo.
-                    if open.view.is_main() {
-                        self.close(id);
-                    } else {
-                        self.cancel(id);
-                    }
-                }
-                "window-minimize" => open.window.set_minimized(),
-                "window-maximize" => self.toggle_maximized(id),
-                "window-move" => {
-                    if matches!(value, Value::Down(..)) {
-                        self.title_pressed(id);
-                    }
-                }
-                _ => self.with_view(id, |view, cx| view.event(control, value, cx)),
-            }
+            self.with_view(id, |view, cx| view.event(control, value, cx));
         }
     }
 
     fn cancel(&mut self, id: u32) {
         self.with_view(id, |view, cx| view.event("cancel".into(), Value::Press, cx));
-    }
-
-    fn toggle_maximized(&mut self, id: u32) {
-        if let Some(open) = self.window(id)
-            && open.view.is_main()
-        {
-            if open.maximized {
-                open.window.unset_maximized();
-            } else {
-                open.window.set_maximized();
-            }
-        }
-    }
-
-    fn title_pressed(&mut self, id: u32) {
-        let now = Instant::now();
-        let most = Duration::from_millis(self.config.mouse.double_click.into());
-        let last = self.title_click.replace((id, now));
-        if last.is_some_and(|(last, when)| last == id && now - when <= most) {
-            self.title_click = None;
-            return self.toggle_maximized(id);
-        }
-        let (seat, serial) = (self.seat.clone(), self.serial);
-        if let (Some(open), Some(seat)) = (self.window(id), seat) {
-            // El compositor se queda con el puntero: el botón no se suelta acá.
-            open.toolkit.released();
-            open.window.move_(&seat, serial);
-        }
     }
 
     fn set_shape(&mut self, shape: Shape) {
@@ -1080,24 +1011,6 @@ impl App {
     }
 }
 
-/// Borde que se toca, para agrandar.
-fn edge((x, y): (f64, f64), (width, height): (u32, u32)) -> Option<(ResizeEdge, Shape)> {
-    let (left, top) = (x < GRIP, y < GRIP);
-    let right = x >= f64::from(width) - GRIP;
-    let bottom = y >= f64::from(height) - GRIP;
-    Some(match (left, right, top, bottom) {
-        (true, _, true, _) => (ResizeEdge::TopLeft, Shape::NwseResize),
-        (_, true, _, true) => (ResizeEdge::BottomRight, Shape::NwseResize),
-        (_, true, true, _) => (ResizeEdge::TopRight, Shape::NeswResize),
-        (true, _, _, true) => (ResizeEdge::BottomLeft, Shape::NeswResize),
-        (true, ..) => (ResizeEdge::Left, Shape::EwResize),
-        (_, true, ..) => (ResizeEdge::Right, Shape::EwResize),
-        (_, _, true, _) => (ResizeEdge::Top, Shape::NsResize),
-        (.., true) => (ResizeEdge::Bottom, Shape::NsResize),
-        _ => return None,
-    })
-}
-
 impl WindowHandler for App {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, window: &Window) {
         let Some(open) = self.windows.iter().find(|open| open.window == *window) else {
@@ -1122,8 +1035,7 @@ impl WindowHandler for App {
         let Some(open) = self.windows.iter_mut().find(|open| open.window == *window) else {
             return;
         };
-        let maximized = configure.is_maximized() || configure.is_fullscreen();
-        let own = open.view.size();
+        let own = frame::size(open.view.as_ref());
         let (width, height) = configure.new_size;
         let size = if open.view.is_main() {
             (
@@ -1135,8 +1047,6 @@ impl WindowHandler for App {
         };
         open.active = configure.is_activated();
         open.toolkit.set_active(open.active);
-        open.maximized = maximized;
-        open.view.set_maximized(maximized);
         open.size = size;
         open.content.resize(size);
         window.set_window_geometry(0, 0, size.0, size.1);
@@ -1292,7 +1202,6 @@ impl PointerHandler for App {
             if let PointerEventKind::Press { serial, .. } = event.kind {
                 self.serial = serial;
             }
-            let (seat, serial) = (self.seat.clone(), self.serial);
             let mut fonts = &mut self.fonts;
             let Some(open) = self
                 .windows
@@ -1304,29 +1213,14 @@ impl PointerHandler for App {
             let id = open.id;
             open.dirty = true;
             let at = (event.position.0 as f32, event.position.1 as f32);
-            let resizable = open.view.is_main() && !open.maximized;
-            let grip = edge(event.position, open.size).filter(|_| resizable);
             let mut shape = None;
             let events = match event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                    shape = Some(grip.map_or(Shape::Default, |(_, shape)| shape));
+                    shape = Some(Shape::Default);
                     open.toolkit.motion(Some(at))
                 }
                 PointerEventKind::Leave { .. } => open.toolkit.motion(None),
-                PointerEventKind::Press { button, .. } if button == BTN_LEFT => match (grip, seat) {
-                    (Some((edge, _)), Some(seat)) => {
-                        open.window.resize(&seat, serial, edge);
-                        Vec::new()
-                    }
-                    _ => open.toolkit.pressed(fonts),
-                },
-                PointerEventKind::Press { button, .. } if button == BTN_RIGHT && at.1 < 29.0 => {
-                    if let Some(seat) = seat {
-                        open.window
-                            .show_window_menu(&seat, serial, (at.0 as i32, at.1 as i32));
-                    }
-                    Vec::new()
-                }
+                PointerEventKind::Press { button, .. } if button == BTN_LEFT => open.toolkit.pressed(fonts),
                 PointerEventKind::Release { button, .. } if button == BTN_LEFT => open.toolkit.released(),
                 PointerEventKind::Axis { vertical, .. } => {
                     // Un paso de la rueda son 120; un touchpad manda píxeles.
