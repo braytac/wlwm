@@ -153,6 +153,9 @@ The lock screen needs the PAM rules, which the package installs.
   "Start menu" tab.
 - The Start menu does not show newly installed programs or recent files. That same tab turns them on, and "Clear list"
   forgets the recent files, in other programs too.
+- To uninstall a program: Control Panel, "Add or Remove Programs". It uses the package manager that installed it (apt,
+  pacman, dnf, yum or zypper) and shows first what else goes away. It needs `pkexec` and a polkit agent, such as
+  `mate-polkit`. Flatpak, Snap and AppImage programs can't be removed from there.
 - The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
   wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.
 

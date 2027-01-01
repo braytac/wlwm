@@ -4,7 +4,7 @@
 //! Las ventanas X11 se manejan como las otras. Sus menús y globos (`override-redirect`) se ubican
 //! solos: van al espacio para que se vean, y no cuentan como ventanas.
 
-use std::{os::fd::OwnedFd, process::Stdio};
+use std::{io, os::fd::OwnedFd, process::Stdio, thread};
 
 use smithay::{
     desktop::{Window, space::RenderZindex},
@@ -32,6 +32,10 @@ use smithay::{
 };
 use tracing::{debug, info, warn};
 use wlwm_xdg::launch::is_installed;
+use x11rb::{
+    errors::{ConnectionError, ReplyError},
+    protocol::xproto::{ConnectionExt, Family, HostMode},
+};
 
 use crate::{
     Wlwm, cursor,
@@ -46,6 +50,16 @@ pub struct X11State {
     pub wm: Option<X11Wm>,
     /// Número del servidor X, si hay uno.
     pub display: Option<u32>,
+}
+
+/// Deja que root abra ventanas. Xwayland solo admite al usuario de la sesión, y los programas que
+/// piden la contraseña con `pkexec`, como Synaptic, terminaban sin mostrar nada.
+fn welcome_root(display: u32) -> Result<(), ReplyError> {
+    let (x11, _) = x11rb::connect(Some(&format!(":{display}")))
+        .map_err(|error| io::Error::new(io::ErrorKind::NotConnected, error))
+        .map_err(ConnectionError::from)?;
+    x11.change_hosts(HostMode::INSERT, Family::SERVER_INTERPRETED, b"localuser\0root")?
+        .check()
 }
 
 impl Wlwm {
@@ -91,6 +105,12 @@ impl Wlwm {
                                 debug!(%error, "Xwayland queda con su puntero");
                             }
                             state.x11.wm = Some(wm);
+                            // Aparte: no puede demorar el dibujo.
+                            thread::spawn(move || {
+                                if let Err(error) = welcome_root(number) {
+                                    warn!(%error, "los programas de X11 de root no van a abrir");
+                                }
+                            });
                         }
                         Err(error) => {
                             warn!(%error, "no se pudieron manejar las ventanas de X11");

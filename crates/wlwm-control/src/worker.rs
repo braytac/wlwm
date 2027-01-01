@@ -38,6 +38,7 @@ use wlwm_xdg::{
 use crate::{
     data::{Folder, Layout, Machine, Palette, Preview, Program, Programs, Role, Startup, Themes, Zone},
     icons::Wanted,
+    packages::{self, Plan},
 };
 
 /// Nombre de este escritorio en los archivos del estándar.
@@ -117,6 +118,9 @@ pub enum Request {
     /// Descarga el tema de íconos de una skin, con este aspecto, si no está instalado.
     FetchIcons(String, Look),
     Programs,
+    /// Averigua qué se quitaría para desinstalar un programa, por su id.
+    PlanRemoval(String),
+    Remove(Plan),
     Wallpapers,
     Layouts,
     Machine,
@@ -151,6 +155,10 @@ pub enum Response {
     /// Terminó la descarga de los íconos de una skin, o por qué no se pudo.
     Fetched(String, Result<(), String>),
     Programs(Programs),
+    /// Lo que se quitaría, o el nombre del programa y por qué no se puede.
+    Planned(Result<Plan, (String, packages::Problem)>),
+    /// Terminó de desinstalar un programa, por su nombre. `false` si no se dio permiso.
+    Removed(String, Result<bool, packages::Problem>),
     Wallpapers(Vec<PathBuf>),
     Layouts(Vec<Layout>),
     Machine(Machine),
@@ -448,6 +456,20 @@ impl Reader {
             }
             Request::Finish => return Some(Response::Finished),
             Request::Programs => return Some(Response::Programs(self.programs())),
+            Request::PlanRemoval(id) => self.plan_removal(&id),
+            Request::Remove(plan) => {
+                let log = state_folder(&self.dirs).join("uninstall.log");
+                let responses = self.responses.clone();
+                thread::spawn(move || {
+                    info!(package = plan.package, "desinstalando");
+                    let result = packages::remove(&plan, &log);
+                    if let Err(problem) = &result {
+                        warn!(package = plan.package, ?problem, "no se desinstaló");
+                    }
+                    // Solo falla si el panel se cerró.
+                    let _ = responses.send(Response::Removed(plan.name, result));
+                });
+            }
             Request::Wallpapers => return Some(Response::Wallpapers(self.wallpapers())),
             Request::Layouts => return Some(Response::Layouts(layouts())),
             Request::Machine => return Some(Response::Machine(machine())),
@@ -513,6 +535,30 @@ impl Reader {
     fn apps(&mut self) -> &Apps {
         let (dirs, locale) = (&self.dirs, &self.locale);
         self.apps.get_or_insert_with(|| Apps::scan(dirs, locale))
+    }
+
+    fn plan_removal(&mut self, id: &str) {
+        let responses = self.responses.clone();
+        let Some(entry) = self.apps().get(id) else {
+            // Lo quitaron desde que se leyó la lista.
+            let problem = packages::Problem::NotAPackage(id.into());
+            let _ = responses.send(Response::Planned(Err((id.to_owned(), problem))));
+            let _ = responses.send(Response::Programs(self.programs()));
+            return;
+        };
+        let (name, file) = (entry.name.clone(), entry.file.clone());
+        let mut files = vec![file.clone()];
+        files.extend(file.canonicalize());
+        if let Some(name) = file.file_name() {
+            // Una copia en la carpeta personal tapa al archivo del paquete.
+            let folders = self.dirs.data.iter();
+            files.extend(folders.map(|data| data.join("applications").join(name)));
+        }
+        // Aparte: consultar los paquetes puede tardar segundos.
+        thread::spawn(move || {
+            let result = packages::plan(&name, &files).map_err(|problem| (name, problem));
+            let _ = responses.send(Response::Planned(result));
+        });
     }
 
     fn shortcut(&mut self, change: &ShortcutChange) -> Result<(), Problem> {

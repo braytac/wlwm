@@ -153,6 +153,17 @@ impl Programs {
     }
 }
 
+/// En qué está lo que se pidió desinstalar.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Removal {
+    #[default]
+    Idle,
+    /// Averiguando qué se iría con el programa.
+    Checking,
+    /// Lleva su nombre.
+    Removing(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Startup {
     pub id: OsString,
@@ -220,6 +231,7 @@ pub struct Data {
     /// Skins de las que se está descargando el tema de íconos.
     pub fetching: Vec<String>,
     pub programs: Found<Programs>,
+    pub removal: Removal,
     pub wallpapers: Found<Vec<PathBuf>>,
     pub layouts: Found<Vec<Layout>>,
     pub machine: Found<Machine>,

@@ -1,4 +1,14 @@
-//! Elección de textos traducidos.
+//! Elección de textos traducidos, y cómo se comparan al buscar.
+
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+/// Texto sin tildes ni mayúsculas.
+pub fn plain(text: &str) -> String {
+    text.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
 
 /// Idioma de la sesión, como `es_AR@variante`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -60,6 +70,11 @@ impl Locale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accents_and_case_are_ignored() {
+        assert_eq!(plain("Ñandú ÁRBOL"), "nandu arbol");
+    }
 
     #[test]
     fn from_specific_to_general() {

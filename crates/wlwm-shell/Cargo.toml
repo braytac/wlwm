@@ -16,7 +16,6 @@ smithay-client-toolkit.workspace = true
 toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-unicode-normalization.workspace = true
 wlwm-config.workspace = true
 wlwm-ipc.workspace = true
 wlwm-protocols = { workspace = true, features = ["client"] }
