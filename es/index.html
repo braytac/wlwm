@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wlwm: escritorio Linux liviano parecido a Windows</title>
+<meta name="description" content="Escritorio Linux gratis y liviano, parecido a Windows 10, 11, 7 o XP. Fácil para principiantes, personas mayores y quienes no quieren aprender todo de nuevo.">
+<meta name="keywords" content="Linux parecido a Windows, escritorio Linux liviano, Linux ligero, Linux para personas mayores, Linux para principiantes, Linux para usuarios de Windows, alternativa a Windows 10, Linux con aspecto de Windows XP, Linux con aspecto de Windows 7, entorno de escritorio Wayland, PC antigua, Rust">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://braytac.github.io/wlwm/es/">
+<link rel="alternate" hreflang="en" href="https://braytac.github.io/wlwm/">
+<link rel="alternate" hreflang="es" href="https://braytac.github.io/wlwm/es/">
+<link rel="alternate" hreflang="x-default" href="https://braytac.github.io/wlwm/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wlwm">
+<meta property="og:locale" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://braytac.github.io/wlwm/es/">
+<meta property="og:title" content="wlwm: escritorio Linux liviano parecido a Windows">
+<meta property="og:description" content="Escritorio Linux gratis y liviano, parecido a Windows 10, 11, 7 o XP. Fácil para principiantes, personas mayores y quienes no quieren aprender todo de nuevo.">
+<meta property="og:image" content="https://braytac.github.io/wlwm/img/wlwm-es.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un escritorio Linux parecido al Windows que ya conoces">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "wlwm", "description": "Escritorio Linux gratis y liviano, parecido a Windows 10, 11, 7 o XP. Fácil para principiantes, personas mayores y quienes no quieren aprender todo de nuevo.", "url": "https://braytac.github.io/wlwm/es/", "inLanguage": "es", "applicationCategory": "UtilitiesApplication", "applicationSubCategory": "Desktop environment", "operatingSystem": "Linux", "downloadUrl": "https://github.com/braytac/wlwm/releases/latest", "sameAs": "https://github.com/braytac/wlwm", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "keywords": "Linux parecido a Windows, escritorio Linux liviano, Linux ligero, Linux para personas mayores, Linux para principiantes, Linux para usuarios de Windows, alternativa a Windows 10, Linux con aspecto de Windows XP, Linux con aspecto de Windows 7, entorno de escritorio Wayland, PC antigua, Rust", "screenshot": ["https://braytac.github.io/wlwm/img/linux-desktop-like-windows-10-es.webp", "https://braytac.github.io/wlwm/img/linux-desktop-like-windows-11-es.webp", "https://braytac.github.io/wlwm/img/linux-desktop-like-windows-7-es.webp", "https://braytac.github.io/wlwm/img/linux-desktop-like-windows-xp-es.webp"], "author": {"@type": "Person", "name": "braytac", "url": "https://github.com/braytac"}}, {"@type": "FAQPage", "inLanguage": "es", "mainEntity": [{"@type": "Question", "name": "¿wlwm es una versión de Windows?", "acceptedAnswer": {"@type": "Answer", "text": "No. Es un escritorio para Linux con un aspecto parecido. Es un proyecto independiente, sin relación con Microsoft."}}, {"@type": "Question", "name": "¿Puedo usar mis programas de Windows?", "acceptedAnswer": {"@type": "Answer", "text": "wlwm usa programas de Linux. Muchos de los conocidos, como Firefox, Chrome, LibreOffice y VLC, tienen versión para Linux, pero un .exe de Windows no se abre por sí solo."}}, {"@type": "Question", "name": "¿Sirve para una persona mayor?", "acceptedAnswer": {"@type": "Answer", "text": "Es una de las razones por las que existe: la pantalla puede verse como el Windows que ya usa. Recomendamos que alguien de la familia lo instale y lo configure la primera vez."}}, {"@type": "Question", "name": "¿Funciona en una computadora antigua?", "acceptedAnswer": {"@type": "Answer", "text": "Puede dibujar la pantalla sin placa de video, y el escritorio en sí usa poca memoria. El equipo necesita un procesador de 64 bits y un Linux reciente, como Debian 13 o Ubuntu 24.04. El navegador que uses va a pedir más memoria que wlwm."}}, {"@type": "Question", "name": "¿Pierdo mi escritorio actual o mis archivos?", "acceptedAnswer": {"@type": "Answer", "text": "No. wlwm se instala junto a GNOME, KDE Plasma, Xfce o el que tengas, y al iniciar sesión eliges cuál usar. Se quita con un solo comando."}}, {"@type": "Question", "name": "¿Cuánto cuesta?", "acceptedAnswer": {"@type": "Answer", "text": "Nada. Es software libre con licencia GPL 3.0 y el código está en GitHub."}}]}]}</script>
+</head>
+<body>
+<header class="wrap top">
+<a class="brand" href="./"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .6 13.9 4 8 7.4 2.1 4Z"/><path d="M1.3 5.3l6 3.4v6.8l-6-3.5Z"/><path d="M14.7 5.3l-6 3.4v6.8l6-3.5Z"/></svg>wlwm</a>
+<nav><a href="#who">Para quién es</a><a href="#light">Qué tan liviano es</a><a href="#install">Instalar</a><a href="#questions">Preguntas</a><a href="../" lang="en" hreflang="en">English</a></nav>
+</header>
+<main>
+<div class="wrap">
+<h1>Un escritorio Linux parecido al Windows que ya conoces</h1>
+<p class="lead">wlwm pone el botón Inicio, la barra de tareas y el Panel de control donde los esperas. Es liviano, gratuito y puede verse como Windows 10, 11, 7 o XP.</p>
+<div class="cta"><a class="btn" href="https://github.com/braytac/wlwm/releases/latest">Descargar wlwm</a><span class="note">Gratis y de código abierto, para Debian, Ubuntu, Fedora y Arch</span></div>
+<fieldset class="looks"><legend>Elige el aspecto al que estás acostumbrado</legend>
+<input type="radio" name="look" id="w10" checked><label for="w10">Windows 10</label><input type="radio" name="look" id="w11"><label for="w11">Windows 11</label><input type="radio" name="look" id="w7"><label for="w7">Windows 7</label><input type="radio" name="look" id="xp"><label for="xp">Windows XP</label>
+<figure class="f10"><a href="../img/linux-desktop-like-windows-10-es.webp"><img src="../img/linux-desktop-like-windows-10-es.webp" srcset="../img/linux-desktop-like-windows-10-es-800.webp 800w, ../img/linux-desktop-like-windows-10-es.webp 1600w" sizes="(max-width:1120px) 94vw, 1072px" width="1600" height="900" alt="wlwm en Linux con aspecto de Windows 10: menú Inicio con mosaicos y barra de tareas clara" fetchpriority="high"></a><figcaption>Los programas por categoría y los mosaicos a la derecha. Haz clic en la imagen para verla en tamaño completo.</figcaption></figure>
+<figure class="f11"><a href="../img/linux-desktop-like-windows-11-es.webp"><img src="../img/linux-desktop-like-windows-11-es.webp" srcset="../img/linux-desktop-like-windows-11-es-800.webp 800w, ../img/linux-desktop-like-windows-11-es.webp 1600w" sizes="(max-width:1120px) 94vw, 1072px" width="1600" height="900" alt="wlwm en Linux con aspecto de Windows 11: menú Inicio y barra de tareas centrados" loading="lazy"></a><figcaption>Barra y menú Inicio centrados, con los programas que fijes. Haz clic en la imagen para verla en tamaño completo.</figcaption></figure>
+<figure class="f7"><a href="../img/linux-desktop-like-windows-7-es.webp"><img src="../img/linux-desktop-like-windows-7-es.webp" srcset="../img/linux-desktop-like-windows-7-es-800.webp 800w, ../img/linux-desktop-like-windows-7-es.webp 1600w" sizes="(max-width:1120px) 94vw, 1072px" width="1600" height="900" alt="wlwm en Linux con aspecto de Windows 7: menú Inicio de dos columnas y barra azul" loading="lazy"></a><figcaption>El menú Inicio de dos columnas, con Documentos e Imágenes a mano. Haz clic en la imagen para verla en tamaño completo.</figcaption></figure>
+<figure class="fxp"><a href="../img/linux-desktop-like-windows-xp-es.webp"><img src="../img/linux-desktop-like-windows-xp-es.webp" srcset="../img/linux-desktop-like-windows-xp-es-800.webp 800w, ../img/linux-desktop-like-windows-xp-es.webp 1600w" sizes="(max-width:1120px) 94vw, 1072px" width="1600" height="900" alt="wlwm en Linux con aspecto de Windows XP: botón Inicio verde y menú azul" loading="lazy"></a><figcaption>El botón Inicio verde y el menú azul, sobre un Linux actualizado. Haz clic en la imagen para verla en tamaño completo.</figcaption></figure>
+</fieldset>
+</div>
+<section id="who"><div class="wrap">
+<h2>Para quienes no quieren aprender a usar la computadora de nuevo</h2>
+<p>Cambiar de sistema cuesta cuando todos los botones cambian de lugar. wlwm conserva la disposición que la gente usa desde hace veinte años: la computadora cambia por dentro y la rutina de todos los días sigue igual.</p>
+<div class="who"><div><h3>Padres y abuelos</h3><p>Quien siempre hizo clic en Inicio y después en un programa puede seguir haciendo lo mismo. Elige el Windows que recuerda y déjalo así.</p></div><div><h3>Primera vez en Linux</h3><p>Tus archivos, la Papelera y el reloj están donde ya va la mano. También funcionan los atajos conocidos: Alt+Tab, Ctrl+C, Ctrl+Alt+Supr.</p></div><div><h3>Equipos que Windows dejó atrás</h3><p>Microsoft terminó el soporte de Windows 10 el 14 de octubre de 2025. Si tu PC no puede pasar a Windows 11, Linux con wlwm puede mantenerla en uso.</p></div></div>
+</div></section>
+<section class="band" id="familiar"><div class="wrap split">
+<div><h2>Todo donde estaba</h2>
+<ul class="same"><li><strong>Menú Inicio</strong> con la lista de programas, y búsqueda apenas empiezas a escribir</li><li><strong>Barra de tareas</strong> con las ventanas abiertas, el volumen, la red, la batería y el reloj</li><li><strong>Papelera</strong> en el escritorio, para recuperar lo que borraste sin querer</li><li><strong>Panel de control</strong> con las categorías conocidas de Windows XP, sea cual sea el aspecto elegido</li><li><strong>Accesos directos</strong> en el escritorio a programas, carpetas y direcciones web</li><li><strong>Ventanas que se acomodan</strong> a media pantalla al arrastrarlas a un borde</li></ul></div>
+<figure><a href="../img/linux-control-panel-like-windows-xp-es.webp"><img src="../img/linux-control-panel-like-windows-xp-es.webp" srcset="../img/linux-control-panel-like-windows-xp-es-800.webp 800w, ../img/linux-control-panel-like-windows-xp-es.webp 1600w" sizes="(max-width:1120px) 94vw, 1072px" width="1600" height="900" alt="Escritorio Linux con un gestor de archivos que muestra documentos y un Panel de control como el de Windows XP" loading="lazy"></a><figcaption>Una carpeta de documentos y el Panel de control, con el aspecto de Windows 10.</figcaption></figure>
+</div></section>
+<section id="light"><div class="wrap">
+<h2>Liviano, para que la computadora quede para ti</h2>
+<p>wlwm está escrito en Rust, con barra, menú y Panel de control propios, y sin un navegador web escondido adentro. Solo vuelve a dibujar la pantalla cuando algo cambia.</p>
+<dl class="nums"><div><dt>de memoria para todo el escritorio</dt><dd>139 MB</dd></div><div><dt>de procesador cuando no pasa nada</dt><dd>0 %</dd></div><div><dt>de descarga</dt><dd>20 MB</dd></div></dl>
+<p class="note">Medido con wlwm 0.2.5 de 64 bits en Ubuntu 24.04 a 1280×800, sin placa de video y sin programas abiertos. El uso del procesador se midió durante 20 segundos. Los valores cambian de un equipo a otro. El tamaño del paquete no incluye sus dependencias ni los íconos y fondos que se descargan en el primer inicio de sesión.</p>
+</div></section>
+<section class="band" id="look"><div class="wrap split dlg">
+<div><h2>Cambia el aspecto con unos pocos clics</h2><p>Abre el Panel de control, entra en Apariencia y elige Windows 10, 11, 7 o XP. La barra, el menú Inicio, las ventanas y los íconos cambian en el momento, sin cerrar tus programas.</p><p>Hay modo claro y oscuro, y puedes elegir el color, el fondo de pantalla y la escala para ver todo más grande. wlwm está en español y en inglés.</p></div>
+<img src="../img/choose-windows-look-es.webp" width="403" height="455" alt="Propiedades de apariencia de wlwm: elegir entre Windows 10, Windows 11, Windows 7 y Windows XP" loading="lazy">
+</div></section>
+<section id="install"><div class="wrap">
+<h2>Se instala junto a lo que ya tienes</h2>
+<p>wlwm se suma a tu Linux como una opción más en la pantalla de inicio de sesión. Tu escritorio actual queda como estaba.</p>
+<ol class="steps"><li><a href="https://github.com/braytac/wlwm/releases/latest">Descarga el archivo</a> para tu distribución y tu procesador. La mayoría de las PC usa <code>amd64</code> o <code>x86_64</code>.</li><li>Instálalo con el comando de la tabla. En Debian y Ubuntu también puedes abrirlo con GDebi.</li><li>Cierra la sesión, elige «wlwm» en la pantalla de inicio y vuelve a entrar. La primera vez, hazlo con internet: descarga los íconos, los temas y los fondos.</li></ol>
+<div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Distribución</th><th scope="col">Instalar</th><th scope="col">Quitar</th></tr></thead>
+<tbody><tr><th scope="row">Debian 13, Ubuntu 24.04+</th><td><code>sudo apt install ./wlwm_*.deb</code></td><td><code>sudo apt purge wlwm</code></td></tr><tr><th scope="row">Fedora 44+</th><td><code>sudo dnf install ./wlwm-*.rpm</code></td><td><code>sudo dnf remove wlwm</code></td></tr><tr><th scope="row">Arch</th><td>extrae la receta y ejecuta <code>makepkg -si</code></td><td><code>sudo pacman -Rns wlwm-bin</code></td></tr><tr><th scope="row">Otras, con glibc 2.39 o posterior</th><td>extráelo y ejecuta <code>sudo ./install.sh</code></td><td><code>sudo /usr/share/wlwm/install.sh remove</code></td></tr></tbody></table></div>
+<p style="margin-top:20px"><a href="https://github.com/braytac/wlwm/blob/main/README_es.md">Otras distribuciones y cómo compilarlo</a></p>
+</div></section>
+<section class="band" id="questions"><div class="wrap">
+<h2>Preguntas frecuentes</h2>
+<details open><summary>¿wlwm es una versión de Windows?</summary><p>No. Es un escritorio para Linux con un aspecto parecido. Es un proyecto independiente, sin relación con Microsoft.</p></details><details><summary>¿Puedo usar mis programas de Windows?</summary><p>wlwm usa programas de Linux. Muchos de los conocidos, como Firefox, Chrome, LibreOffice y VLC, tienen versión para Linux, pero un .exe de Windows no se abre por sí solo.</p></details><details><summary>¿Sirve para una persona mayor?</summary><p>Es una de las razones por las que existe: la pantalla puede verse como el Windows que ya usa. Recomendamos que alguien de la familia lo instale y lo configure la primera vez.</p></details><details><summary>¿Funciona en una computadora antigua?</summary><p>Puede dibujar la pantalla sin placa de video, y el escritorio en sí usa poca memoria. El equipo necesita un procesador de 64 bits y un Linux reciente, como Debian 13 o Ubuntu 24.04. El navegador que uses va a pedir más memoria que wlwm.</p></details><details><summary>¿Pierdo mi escritorio actual o mis archivos?</summary><p>No. wlwm se instala junto a GNOME, KDE Plasma, Xfce o el que tengas, y al iniciar sesión eliges cuál usar. Se quita con un solo comando.</p></details><details><summary>¿Cuánto cuesta?</summary><p>Nada. Es software libre con licencia GPL 3.0 y el código está en GitHub.</p></details>
+</div></section>
+<section><div class="wrap">
+<h2>Pruébalo con el Windows que recuerdas</h2>
+<div class="cta" style="margin-bottom:0"><a class="btn" href="https://github.com/braytac/wlwm/releases/latest">Descargar wlwm</a><a href="https://github.com/braytac/wlwm">Código fuente en GitHub</a></div>
+</div></section>
+</main>
+<footer><div class="wrap"><p>wlwm es software libre (<a href="https://github.com/braytac/wlwm/blob/main/LICENSE">GPL-3.0 o posterior</a>). Proyecto independiente, sin relación con Microsoft. Windows es una marca registrada de Microsoft.</p><p><a href="https://github.com/braytac/wlwm/issues">Informar un problema</a></p></div></footer>
+</body>
+</html>
