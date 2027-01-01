@@ -256,7 +256,7 @@ fn missing(dirs: &Dirs, path: Option<&OsStr>) -> Vec<String> {
     };
     let data = |file: &str| dirs.data.iter().any(|folder| folder.join(file).exists());
     let mut names: Vec<&str> = Vec::new();
-    for name in ["git", "curl", "unzip"] {
+    for name in ["curl", "unzip"] {
         if !program(name) {
             names.push(name);
         }
@@ -357,18 +357,18 @@ mod tests {
         let setup = read(&path).unwrap();
         assert_eq!((setup.dependencies_installed, setup.icons_w11_downloaded), (1, 1));
         // La segunda vez no hay nada que hacer.
-        assert_eq!(run_once(&path, &[], &["git"]), (Vec::new(), Vec::new()));
+        assert_eq!(run_once(&path, &[], &["curl"]), (Vec::new(), Vec::new()));
     }
 
     #[test]
     fn the_rest_waits_for_windows_10() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        let (ran, events) = run_once(&path, &[What::Theme], &["git"]);
+        let (ran, events) = run_once(&path, &[What::Theme], &["curl"]);
         // Se reintenta solo lo que falló.
         let first: Vec<What> = FIRST.iter().map(|step| step.what).collect();
         assert_eq!(ran, [first, vec![What::Theme]].concat());
-        assert_eq!(events.first(), Some(&Event::Missing(vec!["git".into()])));
+        assert_eq!(events.first(), Some(&Event::Missing(vec!["curl".into()])));
         assert_eq!(events.last(), Some(&Event::Failed));
         let setup = read(&path).unwrap();
         assert_eq!((setup.dependencies_installed, setup.theme_w10_downloaded), (0, 0));
@@ -388,6 +388,6 @@ mod tests {
             config_system: Vec::new(),
         };
         let names = missing(&dirs, None);
-        assert!(names.contains(&"git".to_owned()) && names.contains(&"gnome-themes-extra".to_owned()));
+        assert!(names.contains(&"curl".to_owned()) && names.contains(&"gnome-themes-extra".to_owned()));
     }
 }

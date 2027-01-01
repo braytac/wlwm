@@ -1,6 +1,6 @@
 # 0036. Descarga automática de los íconos de cada apariencia
 
-**Estado:** aceptado (2026-12-28)
+**Estado:** aceptado (2026-12-28); `git` y la revisión fija los reemplaza el [ADR 0051](0051-descargas-sin-git.md)
 
 **Contexto.** Los temas solo se bajaban con `wlwm-themes` en una terminal, y nada lo avisaba. Los de Windows 7 y XP no
 estaban, y un repositorio ajeno puede desaparecer.

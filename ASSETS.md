@@ -24,9 +24,9 @@ toman del sistema: no se incluyen ni se redistribuyen
 
 ## Lo que baja `wlwm-themes`
 
-No viene en el repositorio ni en los paquetes. Las revisiones exactas están en
-[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en el [ADR 0026](docs/adr/0026-descarga-de-temas.md) y el
-[ADR 0036](docs/adr/0036-iconos-de-cada-apariencia.md). Los íconos:
+No viene en el repositorio ni en los paquetes. Las direcciones están en
+[`tools/wlwm-themes`](tools/wlwm-themes), y los motivos en los ADR [0026](docs/adr/0026-descarga-de-temas.md),
+[0036](docs/adr/0036-iconos-de-cada-apariencia.md) y [0051](docs/adr/0051-descargas-sin-git.md). Los íconos:
 
 | Tema | Origen | Licencia que declara |
 |---|---|---|

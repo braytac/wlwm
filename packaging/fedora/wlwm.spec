@@ -18,7 +18,6 @@ Requires:       adwaita-icon-theme-legacy
 Requires:       copyq
 Requires:       curl
 Requires:       dconf
-Requires:       git-core
 Requires:       glib2
 Requires:       gsettings-desktop-schemas
 # El complemento con el que Qt sigue el tema de GTK viene con Qt, pero no trae GTK.
