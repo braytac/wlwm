@@ -1,8 +1,8 @@
 Uso: wlwm-control [--config ARCHIVO] [APPLET | shortcut ARCHIVO]
 
 Abre el panel de control, o directamente uno de sus applets: appearance, display,
-taskbar, mouse, keyboard, sound, network, clock, power, users, programs, defaults,
-startup, system.
+taskbar, mouse, keyboard, sound, network, clock, power, users, programs, packages,
+defaults, startup, system.
 desktop-icons abre el cuadro de íconos del escritorio; trash, la papelera; y
 empty-trash pregunta si vaciarla. new-shortcut crea un acceso directo, y
 shortcut cambia uno.

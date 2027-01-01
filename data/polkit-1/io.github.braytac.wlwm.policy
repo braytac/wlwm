@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>wlwm</vendor>
+  <vendor_url>https://github.com/braytac/wlwm</vendor_url>
+
+  <action id="io.github.braytac.wlwm.refresh-packages">
+    <description>Refresh the list of available programs</description>
+    <description xml:lang="es">Actualizar la lista de programas disponibles</description>
+    <message>Authentication is required to refresh the list of available programs</message>
+    <message xml:lang="es">Hace falta tu contraseña para actualizar la lista de programas disponibles</message>
+    <icon_name>system-software-install</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wlwm/refresh-packages</annotate>
+  </action>
+
+  <action id="io.github.braytac.wlwm.change-packages">
+    <description>Install, update and remove programs</description>
+    <description xml:lang="es">Instalar, actualizar y quitar programas</description>
+    <message>Authentication is required to install, update or remove programs</message>
+    <message xml:lang="es">Hace falta la contraseña para instalar, actualizar o quitar programas</message>
+    <icon_name>system-software-install</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wlwm/change-packages</annotate>
+  </action>
+</policyconfig>

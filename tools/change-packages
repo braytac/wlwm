@@ -1,0 +1,84 @@
+#!/bin/sh
+# Instala, actualiza y quita paquetes de la distribución. Lo ejecuta el Panel de control como root, con
+# pkexec, que pide la contraseña. No pregunta nada: la confirmación ya la hizo el panel.
+#
+#   change-packages apt|pacman|dnf|yum|zypper [--replace] [--install PAQUETE…] [--upgrade PAQUETE…]
+#   change-packages apt|pacman|dnf|yum|zypper --remove PAQUETE…
+#
+# --replace deja que apt quite lo que el cambio necesita quitar. yum y zypper solo quitan.
+set -eu
+umask 022
+# Los mensajes se leen para mostrar el avance.
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+
+refuse() {
+    echo "error: $1" >&2
+    exit 2
+}
+
+manager="${1:-}"
+[ $# = 0 ] || shift
+order= install= upgrade= remove= replace=
+for word; do
+    case "$word" in
+    --replace) replace=yes ;;
+    --install | --upgrade | --remove) order="$word" ;;
+    # Un nombre, y nunca una opción, una ruta, un comodín ni el «-» final con que apt quita.
+    [!A-Za-z0-9]* | *[!A-Za-z0-9._+:@-]* | *-) refuse "invalid package: $word" ;;
+    *)
+        case "$order" in
+        --install) install="$install $word" ;;
+        --upgrade) upgrade="$upgrade $word" ;;
+        --remove) remove="$remove $word" ;;
+        *) refuse "no order for $word" ;;
+        esac
+        ;;
+    esac
+done
+[ -n "$install$upgrade$remove" ] || refuse "nothing to do"
+[ -z "$remove" ] || [ -z "$install$upgrade" ] || refuse "remove goes alone"
+
+# Las listas van sin comillas para separarlas: los nombres ya se revisaron.
+# shellcheck disable=SC2086
+case "$manager" in
+apt)
+    # Si otro programa está usando apt, lo espera un poco. La configuración cambiada se conserva.
+    apt() {
+        apt-get -q -y -o DPkg::Lock::Timeout=60 \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+    }
+    if [ -n "$remove" ]; then
+        apt remove $remove
+        exit
+    fi
+    # Actualizar no cambia que un paquete se haya instalado solo, por otro.
+    automatic=
+    [ -z "$upgrade" ] || automatic="$(apt-mark showauto $upgrade)"
+    [ -n "$replace" ] || set -- --no-remove
+    [ -z "$replace" ] || set --
+    apt "$@" install $install $upgrade
+    [ -z "$automatic" ] || apt-mark auto $automatic >/dev/null
+    ;;
+pacman)
+    if [ -n "$remove" ]; then
+        exec pacman -Rs --noconfirm --noprogressbar $remove
+    fi
+    # Arch no admite actualizar ni instalar de a uno: va todo junto.
+    pacman -Syu --noconfirm --noprogressbar --needed $install
+    ;;
+dnf)
+    if [ -n "$remove" ]; then
+        exec dnf -y remove $remove
+    fi
+    [ -z "$upgrade" ] || dnf -y upgrade $upgrade
+    [ -z "$install" ] || dnf -y install $install
+    ;;
+yum | zypper)
+    [ -n "$remove" ] || refuse "$manager only removes"
+    if [ "$manager" = yum ]; then
+        exec yum -y remove $remove
+    fi
+    exec zypper --non-interactive remove $remove
+    ;;
+*) refuse "unknown manager" ;;
+esac

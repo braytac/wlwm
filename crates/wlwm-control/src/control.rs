@@ -3,6 +3,8 @@
 //! Van en posiciones fijas, como en los diálogos de Windows XP. Quien arma una ventana los agrega
 //! con [`Ui`] en cada cuadro; lo que recuerdan entre cuadros está en [`crate::toolkit`].
 
+use std::rc::Rc;
+
 use wlwm_ui::{Align, Color, Fill, Fonts, Image, Label, Length, Node, Rect, Style, field::Field};
 
 use crate::{
@@ -49,8 +51,16 @@ pub type Event = (Id, Value);
 pub struct Row {
     pub icon: Option<Image>,
     pub check: Option<bool>,
+    /// La casilla se ve, pero apagada.
+    pub locked: bool,
     /// Un texto por columna.
     pub cells: Vec<String>,
+    /// El primer texto va en negrita.
+    pub bold: bool,
+    /// Segundo renglón de la primera columna, en una lista alta.
+    pub note: String,
+    /// La última columna es una novedad.
+    pub fresh: bool,
 }
 
 impl Row {
@@ -66,11 +76,22 @@ impl Row {
 pub struct List {
     /// Título y ancho de cada columna. Vacío: una sola, sin título.
     pub columns: Vec<(String, f32)>,
-    pub rows: Vec<Row>,
+    /// Compartidas: una lista larga se dibuja muchas veces sin cambiar.
+    pub rows: Rc<[Row]>,
     pub selected: Option<usize>,
+    /// Filas de dos renglones.
+    pub tall: bool,
+}
+
+impl List {
+    /// Alto de una fila.
+    pub fn row(&self) -> f32 {
+        if self.tall { TALL_ROW } else { ROW }
+    }
 }
 
 pub const ROW: f32 = 17.0;
+const TALL_ROW: f32 = 34.0;
 /// Alto del encabezado de una lista.
 pub const HEAD: f32 = 19.0;
 /// Ancho de una barra de desplazamiento, y alto de sus flechas.
@@ -500,7 +521,7 @@ pub fn thumb(height: f32, offset: f32, content: f32, view: f32) -> (f32, f32) {
 /// Alto del contenido y de lo que se ve de una lista.
 pub fn list_heights(list: &List, rect: Rect) -> (f32, f32) {
     let head = if list.columns.is_empty() { 0.0 } else { HEAD };
-    (list.rows.len() as f32 * ROW, rect.height - 2.0 - head)
+    (list.rows.len() as f32 * list.row(), rect.height - 2.0 - head)
 }
 
 /// Dibuja una barra de desplazamiento.
@@ -917,15 +938,18 @@ fn render_list(
         }
     }
     let offset = state.offset.clamp(0.0, (content - view).max(0.0));
-    let first = (offset / ROW) as usize;
-    let count = (view / ROW) as usize + 2;
+    let height = list.row();
+    let first = (offset / height) as usize;
+    let count = (view / height) as usize + 2;
     let mut rows = Vec::new();
     for (index, row) in list.rows.iter().enumerate().skip(first).take(count) {
-        let y = index as f32 * ROW - offset;
+        let y = index as f32 * height - offset;
         let selected = list.selected == Some(index);
         let mut x = 3.0;
         if let Some(on) = row.check {
-            let look = if state.part == Some(Part::Check(index)) {
+            let look = if row.locked {
+                Look::Disabled
+            } else if state.part == Some(Part::Check(index)) {
                 state.look
             } else {
                 Look::Normal
@@ -943,13 +967,17 @@ fn render_list(
         }
         let ink = if enabled { color::BLACK } else { color::DISABLED };
         let mut start = 0.0;
+        if list.tall && !row.note.is_empty() {
+            let area = Rect::new(x + 2.0, y + 16.0, (columns[0] - x - 4.0).max(0.0), ROW - 1.0);
+            rows.push(place(area, Node::label(label(&row.note, color::NOTE))));
+        }
         for (column, (text, width)) in row.cells.iter().zip(&columns).enumerate() {
             let last = column + 1 == columns.len();
             let end = if last { inner } else { start + width };
             let left = if column == 0 { x } else { start + 5.0 };
             let area = Rect::new(left + 2.0, y, (end - left - 4.0).max(0.0), ROW - 1.0);
             if column == 0 && selected {
-                let wide = (ui.text_width(text, false) + 4.0).min(end - left);
+                let wide = (ui.text_width(text, row.bold) + 4.0).min(end - left);
                 let paper = if state.focused {
                     color::SELECTION
                 } else {
@@ -959,8 +987,15 @@ fn render_list(
             }
             // Solo se marca la primera columna.
             let marked = column == 0 && selected && state.focused && enabled;
-            let ink = if marked { color::WHITE } else { ink };
-            rows.push(place(area, Node::label(label(text, ink))));
+            let fresh = row.fresh && last && enabled;
+            let ink = match (marked, fresh) {
+                (true, _) => color::WHITE,
+                (_, true) => color::FRESH,
+                _ => ink,
+            };
+            let mut text = label(text, ink);
+            text.bold = fresh || (row.bold && column == 0);
+            rows.push(place(area, Node::label(text)));
             start += width;
         }
     }

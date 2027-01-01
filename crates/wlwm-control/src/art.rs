@@ -24,6 +24,10 @@ pub mod color {
     /// Lo elegido en una lista que no tiene el teclado.
     pub const SELECTION_IDLE: Color = rgb(0xec_e9d8);
     pub const DISABLED: Color = rgb(0xa1_a192);
+    /// Segundo renglón de una fila.
+    pub const NOTE: Color = rgb(0x55_5555);
+    /// Una versión nueva.
+    pub const FRESH: Color = rgb(0x1c_7a1c);
     pub const GROUP_TITLE: Color = rgb(0x00_46d5);
     pub const GROUP_BORDER: Color = rgb(0xd0_d0bf);
     pub const LINK: Color = rgb(0x21_5dc6);

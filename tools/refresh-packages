@@ -1,0 +1,24 @@
+#!/bin/sh
+# Trae la lista de paquetes de los repositorios que ya están configurados. Lo ejecuta el Panel de control
+# como root, con pkexec: la regla de polkit deja que la sesión abierta lo haga sin contraseña, así que
+# no acepta nada más que el nombre del gestor.
+#
+#   refresh-packages apt|pacman
+set -eu
+umask 022
+
+[ $# = 1 ] || exit 2
+case "$1" in
+apt)
+    exec apt-get -q -o APT::Update::Error-Mode=any update
+    ;;
+pacman)
+    # En una copia, como checkupdates. Con la base del sistema al día y los programas no, instalar un
+    # paquete suelto después puede romper otros.
+    copy=/var/cache/wlwm/pacman
+    mkdir -p "$copy"
+    ln -sfn "$(pacman-conf DBPath)/local" "$copy/local"
+    exec pacman -Sy --noconfirm --dbpath "$copy" --logfile /dev/null
+    ;;
+*) exit 2 ;;
+esac

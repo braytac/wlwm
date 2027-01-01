@@ -3,6 +3,7 @@
 mod app;
 mod applets;
 mod art;
+mod catalog;
 mod control;
 mod data;
 mod desktop;

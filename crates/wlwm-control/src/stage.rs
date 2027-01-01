@@ -7,7 +7,7 @@ use wlwm_ui::{Fonts, Image, Region, Scene};
 use crate::{
     app::{compose, fonts},
     applets::Applet,
-    control::{Id, Kind, Ui, Value},
+    control::{Id, Kind, List, Ui, Value},
     data::Data,
     frame,
     i18n::Texts,
@@ -51,7 +51,7 @@ impl Stage {
     pub fn applet(applet: Applet, data: Data, texts: Texts) -> Self {
         let config = Config::default();
         let view = applet.open(&mut Cx::new(&config, &data, &texts));
-        Self::new(Box::new(view), data, texts)
+        Self::new(view, data, texts)
     }
 
     /// Dibuja, y con eso los controles quedan al día.
@@ -151,6 +151,13 @@ impl Stage {
 
     pub fn is_enabled(&self, id: &'static str) -> bool {
         self.toolkit.control(id).enabled
+    }
+
+    pub fn list(&self, id: &'static str) -> &List {
+        match &self.toolkit.control(id).kind {
+            Kind::List(list) => list,
+            _ => panic!("{id} no es una lista"),
+        }
     }
 
     /// Controles que se pueden usar, pero a los que el teclado no llega.

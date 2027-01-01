@@ -1,6 +1,6 @@
 //! Conexión con el compositor: ventanas, entrada y lo que llega de los otros hilos.
 
-use std::{collections::VecDeque, path::PathBuf, time::Duration};
+use std::{collections::VecDeque, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use smithay_client_toolkit::{
@@ -57,15 +57,16 @@ use wlwm_xdg::{dirs::Dirs, launch::How};
 use crate::{
     applets::{
         Applet,
-        programs::{RemoveDialog, explain},
+        programs::{ConfirmChange, explain},
     },
     control::{Element, Event, Ui, Value},
-    data::{Data, Found, Need, Removal},
+    data::{Data, Found, Need, Refresh, Work},
     desktop::{Confirm, DesktopIcons, TrashBin},
     dialogs::{KeepScreens, Message},
     frame,
     i18n::Texts,
     icons::Icons,
+    packages::Progress,
     panel::Panel,
     services::{self, Services, Update},
     shortcut::ShortcutDialog,
@@ -452,6 +453,8 @@ impl App {
                 .worker
                 .ask(worker::Request::Skins(Look::from(&self.config.appearance))),
             Need::Programs => self.worker.ask(worker::Request::Programs),
+            Need::Inventory => self.worker.ask(worker::Request::Inventory),
+            Need::Catalog => self.worker.ask(worker::Request::Catalog),
             Need::Wallpapers => self.worker.ask(worker::Request::Wallpapers),
             Need::Layouts => self.worker.ask(worker::Request::Layouts),
             Need::Machine => self.worker.ask(worker::Request::Machine),
@@ -534,29 +537,62 @@ impl App {
                 }
             }
             Response::Programs(programs) => data.programs = Found::Ready(programs),
-            Response::Planned(result) => {
-                data.removal = Removal::Idle;
-                let applet = Some(Applet::Programs);
+            Response::Inventory(inventory) => {
+                data.inventory = Found::Ready(Arc::new(inventory));
+                if data.work == Work::Reading && !self.needs.contains(&Need::Catalog) {
+                    data.work = Work::Idle;
+                }
+            }
+            Response::Catalog(catalog) => {
+                data.catalog = Found::from_option(catalog.map(Arc::new));
+                if data.work == Work::Reading {
+                    data.work = Work::Idle;
+                }
+            }
+            Response::Refreshed(result) => {
+                data.refresh = result.map_or_else(Refresh::Failed, |_| Refresh::Idle);
+            }
+            Response::Planned(removing, result) => {
+                data.work = Work::Idle;
+                let applet = Some(if removing {
+                    Applet::Programs
+                } else {
+                    Applet::Packages
+                });
                 let parent = self.windows.iter().find(|open| open.view.applet() == applet);
                 // Si se cerró el applet, ya no interesa.
                 if let Some(parent) = parent.map(|open| open.id) {
                     match result {
-                        Ok(plan) => self.open(Box::new(RemoveDialog::new(plan)), Some(parent)),
-                        Err((name, problem)) => {
-                            let text = explain(&name, &problem, &self.texts);
+                        Ok(plan) => self.open(Box::new(ConfirmChange::new(*plan)), Some(parent)),
+                        Err(problem) => {
+                            let text = explain(&problem, &self.texts);
                             self.open_message(text, Some(parent));
                         }
                     }
                 }
             }
-            Response::Removed(name, result) => {
-                data.removal = Removal::Idle;
-                match result {
-                    Ok(true) => self.worker.ask(worker::Request::Programs),
-                    Ok(false) => {}
-                    Err(problem) => {
-                        let text = explain(&name, &problem, &self.texts);
-                        self.open_message(text, None);
+            Response::Progress(now) => {
+                if let Work::Changing(_, progress) = &mut data.work {
+                    *progress = now;
+                }
+            }
+            Response::Changed(result) => {
+                data.work = Work::Idle;
+                if let Err(problem) = &result {
+                    let text = explain(problem, &self.texts);
+                    self.open_message(text, None);
+                }
+                // También si falló: pudo haber cambiado una parte.
+                if result != Ok(false) {
+                    self.data.work = Work::Reading;
+                    self.worker.ask(worker::Request::Programs);
+                    for (need, request) in [
+                        (Need::Inventory, worker::Request::Inventory),
+                        (Need::Catalog, worker::Request::Catalog),
+                    ] {
+                        if self.needs.contains(&need) {
+                            self.worker.ask(request);
+                        }
                     }
                 }
                 self.finished();
@@ -687,16 +723,28 @@ impl App {
                 if let worker::Request::Shortcut(_) = &request {
                     self.data.shortcut = None;
                 }
-                if let worker::Request::PlanRemoval(_) = &request {
-                    if self.data.removal != Removal::Idle {
-                        return;
+                match &request {
+                    worker::Request::PlanRemoval(..) | worker::Request::PlanChange(..) => {
+                        if self.data.work != Work::Idle {
+                            return;
+                        }
+                        self.data.work = Work::Checking;
                     }
-                    self.data.removal = Removal::Checking;
-                }
-                if let worker::Request::Remove(plan) = &request {
-                    self.data.removal = Removal::Removing(plan.name.clone());
-                    // Aunque se cierren las ventanas, se espera para contar si falló.
-                    self.unfinished += 1;
+                    worker::Request::Change(plan) => {
+                        if self.data.work != Work::Idle {
+                            return;
+                        }
+                        self.data.work = Work::Changing(!plan.remove.is_empty(), Progress::default());
+                        // Aunque se cierren las ventanas, se espera para contar si falló.
+                        self.unfinished += 1;
+                    }
+                    worker::Request::Refresh(_) => {
+                        if self.data.refresh == Refresh::Running {
+                            return;
+                        }
+                        self.data.refresh = Refresh::Running;
+                    }
+                    _ => {}
                 }
                 self.worker.ask(request);
             }
@@ -792,7 +840,7 @@ impl App {
         let mut cx = Cx::new(&self.config, &self.data, &self.texts);
         let view = applet.open(&mut cx);
         let actions = cx.actions;
-        self.open(Box::new(view), parent);
+        self.open(view, parent);
         let id = self.next_id - 1;
         for action in actions {
             self.perform(id, action);

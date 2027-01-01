@@ -75,7 +75,7 @@ impl Appearance {
             None => chosen.is_empty().then_some(0),
         };
         let list = List {
-            rows,
+            rows: rows.into(),
             selected,
             ..List::default()
         };

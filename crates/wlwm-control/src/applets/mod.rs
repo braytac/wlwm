@@ -7,6 +7,7 @@ mod display;
 mod keyboard;
 mod mouse;
 mod network;
+pub mod packages;
 mod power;
 pub mod programs;
 mod sound;
@@ -18,7 +19,7 @@ mod users;
 use crate::{
     control::Id,
     dialogs::{Pages, Properties},
-    view::Cx,
+    view::{Cx, View},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,13 +35,14 @@ pub enum Applet {
     Power,
     Users,
     Programs,
+    Packages,
     Defaults,
     Startup,
     System,
 }
 
 impl Applet {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Appearance,
         Self::Display,
         Self::Taskbar,
@@ -52,6 +54,7 @@ impl Applet {
         Self::Power,
         Self::Users,
         Self::Programs,
+        Self::Packages,
         Self::Defaults,
         Self::Startup,
         Self::System,
@@ -71,6 +74,7 @@ impl Applet {
             Self::Power => "applets.power",
             Self::Users => "applets.users",
             Self::Programs => "applets.programs",
+            Self::Packages => "applets.packages",
             Self::Defaults => "applets.defaults",
             Self::Startup => "applets.startup",
             Self::System => "applets.system",
@@ -97,7 +101,8 @@ impl Applet {
             Self::Clock => &["preferences-system-time", "clock", "x-office-calendar"],
             Self::Power => &["preferences-system-power", "battery"],
             Self::Users => &["system-users"],
-            Self::Programs => &["system-software-install"],
+            Self::Programs => &["edit-delete", "user-trash-full", "system-software-install"],
+            Self::Packages => &["system-software-install"],
             Self::Defaults => &["preferences-desktop-default-applications", "applications-other"],
             Self::Startup => &["session-properties", "system-run"],
             Self::System => &["computer"],
@@ -109,7 +114,7 @@ impl Applet {
         Id("applet", index.unwrap_or_default() as u32)
     }
 
-    pub fn open(self, cx: &mut Cx) -> Properties {
+    pub fn open(self, cx: &mut Cx) -> Box<dyn View> {
         let pages: Box<dyn Pages> = match self {
             Self::Appearance => Box::new(appearance::Appearance::new(cx)),
             Self::Display => Box::new(display::Display::new(cx)),
@@ -121,12 +126,13 @@ impl Applet {
             Self::Clock => Box::new(clock::Clock::new(cx)),
             Self::Power => Box::new(power::Power::new(cx)),
             Self::Users => Box::new(users::Users::new(cx)),
-            Self::Programs => Box::new(programs::Programs::default()),
+            Self::Programs => return Box::new(programs::Programs::default()),
+            Self::Packages => return Box::new(packages::Packages::default()),
             Self::Defaults => Box::new(defaults::Defaults::new(cx)),
             Self::Startup => Box::new(startup::Startup::new(cx)),
             Self::System => Box::new(system::System),
         };
-        Properties::new(pages)
+        Box::new(Properties::new(pages))
     }
 }
 
@@ -174,7 +180,12 @@ impl Category {
             Self::Hardware => &[Applet::Mouse, Applet::Keyboard],
             Self::Network => &[Applet::Network],
             Self::Users => &[Applet::Users],
-            Self::Programs => &[Applet::Programs, Applet::Defaults, Applet::Startup],
+            Self::Programs => &[
+                Applet::Packages,
+                Applet::Programs,
+                Applet::Defaults,
+                Applet::Startup,
+            ],
             Self::Clock => &[Applet::Clock],
             Self::Sound => &[Applet::Sound],
             Self::Maintenance => &[Applet::Power, Applet::System],

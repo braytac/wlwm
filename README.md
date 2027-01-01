@@ -6,7 +6,7 @@ A lightweight Wayland desktop environment, written in Rust, that looks like Wind
 
 **Status: all nine phases are finished.** It is a complete desktop: window manager, taskbar, Start menu,
 flyouts, notifications, lock screen, screenshots and Control Panel. It can look like Windows 10, 11, 7 or XP,
-while the Control Panel always looks like the one in Windows XP. Choose it on the login screen, or try it inside
+while the Control Panel always looks like the one in Windows XP, inside the windows of the chosen look. Choose it on the login screen, or try it inside
 a window. What is still missing is listed in the [roadmap](ROADMAP.md) (in Spanish).
 
 ## Screenshots
@@ -153,9 +153,13 @@ The lock screen needs the PAM rules, which the package installs.
   "Start menu" tab.
 - The Start menu does not show newly installed programs or recent files. That same tab turns them on, and "Clear list"
   forgets the recent files, in other programs too.
-- To uninstall a program: Control Panel, "Add or Remove Programs". It uses the package manager that installed it (apt,
-  pacman, dnf, yum or zypper) and shows first what else goes away. It needs `pkexec` and a polkit agent, such as
-  `mate-polkit`. Flatpak, Snap and AppImage programs can't be removed from there.
+- To install or update programs: Control Panel, "Add or Remove Programs", "Add or Update Programs". It searches the
+  repositories already set up in the distribution, with apt, dnf or pacman. The list is refreshed when it is more than
+  an hour old, without a password. On Arch, updates are applied all together.
+- To uninstall one or several: "Remove Programs", in the same place. It uses the package manager that installed them
+  (apt, pacman, dnf, yum or zypper). Flatpak, Snap and AppImage programs can't be removed from there.
+- Both show first everything that will change, and need `pkexec` and a polkit agent, such as `mate-polkit`, to ask for
+  the password.
 - The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
   wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.
 

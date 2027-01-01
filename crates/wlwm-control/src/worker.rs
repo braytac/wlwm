@@ -36,9 +36,10 @@ use wlwm_xdg::{
 };
 
 use crate::{
+    catalog::{self, Catalog, Inventory},
     data::{Folder, Layout, Machine, Palette, Preview, Program, Programs, Role, Startup, Themes, Zone},
     icons::Wanted,
-    packages::{self, Plan},
+    packages::{self, Manager, Plan, Progress},
 };
 
 /// Nombre de este escritorio en los archivos del estándar.
@@ -118,9 +119,17 @@ pub enum Request {
     /// Descarga el tema de íconos de una skin, con este aspecto, si no está instalado.
     FetchIcons(String, Look),
     Programs,
-    /// Averigua qué se quitaría para desinstalar un programa, por su id.
-    PlanRemoval(String),
-    Remove(Plan),
+    /// Lee los paquetes instalados y de cuál es cada programa.
+    Inventory,
+    /// Lee lo que hay en los repositorios.
+    Catalog,
+    /// Trae la lista de los repositorios y la vuelve a leer.
+    Refresh(Manager),
+    /// Averigua qué se quitaría para desinstalar unos programas, por su id, y unos paquetes.
+    PlanRemoval(Vec<String>, Vec<String>),
+    /// Averigua qué cambiaría para instalar unos paquetes y actualizar otros.
+    PlanChange(Manager, Vec<String>, Vec<String>),
+    Change(Box<Plan>),
     Wallpapers,
     Layouts,
     Machine,
@@ -155,10 +164,16 @@ pub enum Response {
     /// Terminó la descarga de los íconos de una skin, o por qué no se pudo.
     Fetched(String, Result<(), String>),
     Programs(Programs),
-    /// Lo que se quitaría, o el nombre del programa y por qué no se puede.
-    Planned(Result<Plan, (String, packages::Problem)>),
-    /// Terminó de desinstalar un programa, por su nombre. `false` si no se dio permiso.
-    Removed(String, Result<bool, packages::Problem>),
+    Inventory(Inventory),
+    /// `None` si no se sabe instalar en esta distribución.
+    Catalog(Option<Catalog>),
+    /// Terminó de traer la lista. `false` si no se dio permiso.
+    Refreshed(Result<bool, packages::Problem>),
+    /// Lo que cambiaría, o por qué no se puede. Lleva si es para quitar.
+    Planned(bool, Result<Box<Plan>, packages::Problem>),
+    Progress(Progress),
+    /// Terminó el cambio de paquetes. `false` si no se dio permiso.
+    Changed(Result<bool, packages::Problem>),
     Wallpapers(Vec<PathBuf>),
     Layouts(Vec<Layout>),
     Machine(Machine),
@@ -360,6 +375,28 @@ fn state_folder(dirs: &Dirs) -> PathBuf {
         .join("wlwm")
 }
 
+/// Se escribe cada vez que se trae la lista de los repositorios.
+fn stamp(dirs: &Dirs) -> PathBuf {
+    state_folder(dirs).join("packages-refreshed")
+}
+
+fn read_catalog(stamp: &Path) -> Response {
+    let found = catalog::read(stamp).inspect_err(|problem| warn!(?problem, "no se leyeron los repositorios"));
+    Response::Catalog(found.unwrap_or_default())
+}
+
+/// Dónde puede estar el `.desktop` que instaló un paquete: el que se usa puede ser una copia de la
+/// persona, que tapa a ese.
+fn places(dirs: &Dirs, file: &Path) -> Vec<PathBuf> {
+    let mut files = vec![file.to_owned()];
+    files.extend(file.canonicalize());
+    if let Some(name) = file.file_name() {
+        files.extend(dirs.data.iter().map(|data| data.join("applications").join(name)));
+    }
+    files.dedup();
+    files
+}
+
 /// Lo que el panel recuerda de una vez a otra.
 fn memory(dirs: &Dirs) -> PathBuf {
     state_folder(dirs).join("control.toml")
@@ -456,18 +493,50 @@ impl Reader {
             }
             Request::Finish => return Some(Response::Finished),
             Request::Programs => return Some(Response::Programs(self.programs())),
-            Request::PlanRemoval(id) => self.plan_removal(&id),
-            Request::Remove(plan) => {
-                let log = state_folder(&self.dirs).join("uninstall.log");
-                let responses = self.responses.clone();
-                thread::spawn(move || {
-                    info!(package = plan.package, "desinstalando");
-                    let result = packages::remove(&plan, &log);
-                    if let Err(problem) = &result {
-                        warn!(package = plan.package, ?problem, "no se desinstaló");
+            Request::Inventory => {
+                self.apps();
+                let apps = self.apps.iter().flat_map(Apps::iter);
+                let programs: Vec<_> = apps
+                    .map(|(id, entry)| (id.to_owned(), places(&self.dirs, &entry.file)))
+                    .collect();
+                self.aside(move |_| {
+                    let found = catalog::inventory(&programs)
+                        .inspect_err(|problem| warn!(?problem, "no se leyeron los paquetes instalados"));
+                    Response::Inventory(found.unwrap_or_default())
+                });
+            }
+            Request::Catalog => {
+                let stamp = stamp(&self.dirs);
+                self.aside(move |_| read_catalog(&stamp));
+            }
+            Request::Refresh(manager) => {
+                let (stamp, log) = (stamp(&self.dirs), state_folder(&self.dirs).join("refresh.log"));
+                self.aside(move |responses| {
+                    let result = catalog::refresh(manager, &stamp, &log)
+                        .inspect_err(|problem| warn!(?problem, "no se trajo la lista de paquetes"));
+                    if result.is_ok() {
+                        // Solo falla si el panel se cerró.
+                        let _ = responses.send(read_catalog(&stamp));
                     }
-                    // Solo falla si el panel se cerró.
-                    let _ = responses.send(Response::Removed(plan.name, result));
+                    Response::Refreshed(result)
+                });
+            }
+            Request::PlanRemoval(ids, packages) => self.plan_removal(&ids, packages),
+            Request::PlanChange(manager, install, upgrade) => self.aside(move |_| {
+                let plan = packages::plan_change(manager, &install, &upgrade);
+                Response::Planned(false, plan.map(Box::new))
+            }),
+            Request::Change(plan) => {
+                let log = state_folder(&self.dirs).join("changes.log");
+                self.aside(move |responses| {
+                    info!(?plan, "cambiando paquetes");
+                    let result = packages::change(&plan, &log, |progress| {
+                        let _ = responses.send(Response::Progress(progress));
+                    });
+                    if let Err(problem) = &result {
+                        warn!(?problem, "no se cambiaron los paquetes");
+                    }
+                    Response::Changed(result)
                 });
             }
             Request::Wallpapers => return Some(Response::Wallpapers(self.wallpapers())),
@@ -537,27 +606,40 @@ impl Reader {
         self.apps.get_or_insert_with(|| Apps::scan(dirs, locale))
     }
 
-    fn plan_removal(&mut self, id: &str) {
+    /// Hace aparte algo que puede tardar segundos.
+    fn aside(&self, work: impl FnOnce(&Sender<Response>) -> Response + Send + 'static) {
         let responses = self.responses.clone();
-        let Some(entry) = self.apps().get(id) else {
-            // Lo quitaron desde que se leyó la lista.
-            let problem = packages::Problem::NotAPackage(id.into());
-            let _ = responses.send(Response::Planned(Err((id.to_owned(), problem))));
-            let _ = responses.send(Response::Programs(self.programs()));
+        thread::spawn(move || {
+            let response = work(&responses);
+            // Solo falla si el panel se cerró.
+            let _ = responses.send(response);
+        });
+    }
+
+    fn plan_removal(&mut self, ids: &[String], others: Vec<String>) {
+        self.apps();
+        let (Some(apps), dirs) = (&self.apps, &self.dirs) else {
             return;
         };
-        let (name, file) = (entry.name.clone(), entry.file.clone());
-        let mut files = vec![file.clone()];
-        files.extend(file.canonicalize());
-        if let Some(name) = file.file_name() {
-            // Una copia en la carpeta personal tapa al archivo del paquete.
-            let folders = self.dirs.data.iter();
-            files.extend(folders.map(|data| data.join("applications").join(name)));
-        }
-        // Aparte: consultar los paquetes puede tardar segundos.
-        thread::spawn(move || {
-            let result = packages::plan(&name, &files).map_err(|problem| (name, problem));
-            let _ = responses.send(Response::Planned(result));
+        let programs = ids.iter().map(|id| match apps.get(id) {
+            Some(entry) => packages::Target {
+                name: entry.name.clone(),
+                files: places(dirs, &entry.file),
+            },
+            // Lo quitaron desde que se leyó la lista.
+            None => packages::Target {
+                name: id.clone(),
+                files: vec![id.into()],
+            },
+        });
+        let others = others.into_iter().map(|name| packages::Target {
+            name,
+            files: Vec::new(),
+        });
+        let targets: Vec<packages::Target> = programs.chain(others).collect();
+        self.aside(move |_| {
+            let plan = packages::plan_removal(&targets);
+            Response::Planned(true, plan.map(Box::new))
         });
     }
 
@@ -664,7 +746,7 @@ impl Reader {
             return Programs::default();
         };
         let mut list: Vec<Program> = apps.iter().filter_map(|(id, entry)| program(id, entry)).collect();
-        list.sort_by_key(|program| program.name.to_lowercase());
+        list.sort_by_cached_key(|program| wlwm_xdg::locale::plain(&program.name));
         let defaults = Defaults::load(&self.dirs, DESKTOP);
         let chosen = Role::ALL.into_iter().filter_map(|role| {
             let id = defaults.app_for(role.mimes().first()?, types, apps)?;

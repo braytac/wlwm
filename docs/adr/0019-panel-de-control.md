@@ -7,8 +7,8 @@ configuración de wlwm y del sistema sin quedar residente.
 
 **Decisión.**
 - Es un programa aparte, `wlwm-control`, con controles propios sobre `wlwm-ui`. Los colores y medidas
-  de XP van en su código: no son una skin, porque no cambian. El título y los bordes también los
-  dibuja él, y no le pide marco al compositor.
+  de XP van en su código: no son una skin, porque no cambian. El título y los bordes los dibuja el
+  compositor, con la apariencia elegida (desde la [0057](0057-agregar-programas.md)).
 - `wlwm-control display` abre un applet directo. Así llegan los accesos del menú inicio, la barra y el
   escritorio, por las acciones de su `.desktop`.
 - Lo de wlwm se cambia **escribiendo `config.toml`**, que todos ya vigilan. No hay un segundo camino

@@ -6,7 +6,7 @@ Entorno de escritorio Wayland liviano, en Rust, con apariencia similar a Windows
 
 **Estado: las nueve fases terminadas.** Es un escritorio completo: gestor de ventanas, barra de tareas, menú
 inicio, paneles, notificaciones, bloqueo, capturas y panel de control. Tiene el aspecto de Windows 10, 11, 7
-o XP, y el panel de control, siempre el de Windows XP. Se elige en la pantalla de ingreso o se prueba dentro de
+o XP, y el panel de control, siempre el de Windows XP, con las ventanas de la apariencia elegida. Se elige en la pantalla de ingreso o se prueba dentro de
 una ventana. Lo que falta está en la [hoja de ruta](ROADMAP.md).
 
 ## Capturas
@@ -153,9 +153,13 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
   Inicio», pestaña «Menú de inicio».
 - El menú inicio no muestra los programas recién instalados ni los archivos recientes. En esa misma pestaña se activan,
   y «Borrar la lista» olvida los archivos recientes, también en los demás programas.
-- Para desinstalar un programa: Panel de control, «Agregar o quitar programas». Usa el gestor de paquetes que lo instaló
-  (apt, pacman, dnf, yum o zypper) y antes muestra qué más se va. Necesita `pkexec` y un agente de polkit, como
-  `mate-polkit`. Flatpak, Snap y AppImage no se quitan desde ahí.
+- Para instalar o actualizar programas: Panel de control, «Agregar o quitar programas», «Agregar o actualizar
+  programas». Busca en los repositorios ya configurados de la distribución, con apt, dnf o pacman. La lista se actualiza
+  si tiene más de una hora, sin contraseña. En Arch, las actualizaciones van todas juntas.
+- Para desinstalar uno o varios: «Quitar programas», en el mismo lugar. Usa el gestor de paquetes que los instaló (apt,
+  pacman, dnf, yum o zypper). Flatpak, Snap y AppImage no se quitan desde ahí.
+- Los dos muestran antes todo lo que va a cambiar, y necesitan `pkexec` y un agente de polkit, como `mate-polkit`, para
+  pedir la contraseña.
 - El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
   `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:
   usá Ctrl+Shift+Esc.

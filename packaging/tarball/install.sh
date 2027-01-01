@@ -92,7 +92,7 @@ while IFS= read -r path; do
     rm -f "/$path"
     cp -P "$here/$path" "/$path"
     [ -L "/$path" ] || case "$path" in
-    usr/bin/*) chmod 755 "/$path" ;;
+    usr/bin/* | usr/lib/wlwm/*) chmod 755 "/$path" ;;
     etc/pam.d/*) sed "s/system-auth/$login/" "$here/$path" >"/$path" && chmod 644 "/$path" ;;
     *) chmod 644 "/$path" ;;
     esac

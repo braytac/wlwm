@@ -184,9 +184,10 @@ impl Toolkit {
         };
         let (content, view) = list_heights(list, rect);
         let most = (content - view).max(0.0);
-        let top = index as f32 * ROW;
+        let row = list.row();
+        let top = index as f32 * row;
         let offset = self.offsets.get(&id).copied().unwrap_or_default();
-        let offset = offset.min(top).max(top + ROW - view).clamp(0.0, most);
+        let offset = offset.min(top).max(top + row - view).clamp(0.0, most);
         self.offsets.insert(id, offset);
     }
 
@@ -294,7 +295,7 @@ impl Toolkit {
                 if content > view && x >= rect.width - 1.0 - BAR {
                     return bar_part(y, view, offset, (content, view));
                 }
-                let row = ((y + offset) / ROW) as usize;
+                let row = ((y + offset) / list.row()) as usize;
                 match list.rows.get(row) {
                     Some(row_data) if y >= 0.0 => {
                         if row_data.check.is_some() && x < 20.0 {
@@ -944,7 +945,7 @@ impl Toolkit {
     ) -> Option<Vec<Event>> {
         let last = list.rows.len().checked_sub(1)?;
         let at = list.selected;
-        let page = (list_heights(list, rect).1 / ROW) as usize;
+        let page = (list_heights(list, rect).1 / list.row()) as usize;
         let next = match key {
             Keysym::Down => at.map_or(0, |at| (at + 1).min(last)),
             Keysym::Up => at.unwrap_or(0).saturating_sub(1),
