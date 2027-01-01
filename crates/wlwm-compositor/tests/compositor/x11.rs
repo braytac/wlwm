@@ -250,3 +250,16 @@ fn a_minimized_window_does_not_take_the_clicks() {
     });
     assert_eq!(got, Some(below));
 }
+
+/// Así abren los programas que piden la contraseña, como Synaptic.
+#[test]
+fn root_can_open_windows() {
+    let server = Server::start();
+    let Some(client) = X11Client::new(&server) else {
+        return;
+    };
+    until("root tiene permiso", || {
+        let hosts = client.conn.list_hosts().unwrap().reply().unwrap().hosts;
+        hosts.iter().any(|host| host.address == b"localuser\0root")
+    });
+}

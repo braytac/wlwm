@@ -10,6 +10,7 @@ mod dialogs;
 mod frame;
 mod i18n;
 mod icons;
+mod packages;
 mod panel;
 #[cfg(test)]
 mod pictures;

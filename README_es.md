@@ -153,6 +153,9 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
   Inicio», pestaña «Menú de inicio».
 - El menú inicio no muestra los programas recién instalados ni los archivos recientes. En esa misma pestaña se activan,
   y «Borrar la lista» olvida los archivos recientes, también en los demás programas.
+- Para desinstalar un programa: Panel de control, «Agregar o quitar programas». Usa el gestor de paquetes que lo instaló
+  (apt, pacman, dnf, yum o zypper) y antes muestra qué más se va. Necesita `pkexec` y un agente de polkit, como
+  `mate-polkit`. Flatpak, Snap y AppImage no se quitan desde ahí.
 - El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
   `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:
   usá Ctrl+Shift+Esc.

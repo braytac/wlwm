@@ -63,9 +63,12 @@ use wlwm_ui::{Fonts, Globals, Node, ScaleHandler, Scene, Surface};
 use wlwm_xdg::{dirs::Dirs, launch::How};
 
 use crate::{
-    applets::Applet,
+    applets::{
+        Applet,
+        programs::{RemoveDialog, explain},
+    },
     control::{Element, Event, Ui, Value},
-    data::{Data, Found, Need},
+    data::{Data, Found, Need, Removal},
     desktop::{Confirm, DesktopIcons, TrashBin},
     dialogs::{KeepScreens, Message},
     frame::Frame,
@@ -549,6 +552,33 @@ impl App {
                 }
             }
             Response::Programs(programs) => data.programs = Found::Ready(programs),
+            Response::Planned(result) => {
+                data.removal = Removal::Idle;
+                let applet = Some(Applet::Programs);
+                let parent = self.windows.iter().find(|open| open.view.applet() == applet);
+                // Si se cerró el applet, ya no interesa.
+                if let Some(parent) = parent.map(|open| open.id) {
+                    match result {
+                        Ok(plan) => self.open(Box::new(RemoveDialog::new(plan)), Some(parent)),
+                        Err((name, problem)) => {
+                            let text = explain(&name, &problem, &self.texts);
+                            self.open_message(text, Some(parent));
+                        }
+                    }
+                }
+            }
+            Response::Removed(name, result) => {
+                data.removal = Removal::Idle;
+                match result {
+                    Ok(true) => self.worker.ask(worker::Request::Programs),
+                    Ok(false) => {}
+                    Err(problem) => {
+                        let text = explain(&name, &problem, &self.texts);
+                        self.open_message(text, None);
+                    }
+                }
+                self.finished();
+            }
             Response::Wallpapers(paths) => data.wallpapers = Found::Ready(paths),
             Response::Layouts(layouts) => data.layouts = Found::Ready(layouts),
             Response::Machine(machine) => data.machine = Found::Ready(machine),
@@ -674,6 +704,17 @@ impl App {
                 }
                 if let worker::Request::Shortcut(_) = &request {
                     self.data.shortcut = None;
+                }
+                if let worker::Request::PlanRemoval(_) = &request {
+                    if self.data.removal != Removal::Idle {
+                        return;
+                    }
+                    self.data.removal = Removal::Checking;
+                }
+                if let worker::Request::Remove(plan) = &request {
+                    self.data.removal = Removal::Removing(plan.name.clone());
+                    // Aunque se cierren las ventanas, se espera para contar si falló.
+                    self.unfinished += 1;
                 }
                 self.worker.ask(request);
             }

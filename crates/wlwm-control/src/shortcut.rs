@@ -10,7 +10,7 @@ use wlwm_ui::Rect;
 use wlwm_xdg::shortcut::{Problem, Shortcut};
 
 use crate::{
-    applets::programs::shown,
+    applets::programs::matching,
     control::{Id, List, Row, Ui, Value},
     data::{Found, Need, Program},
     dialogs::{Chooser, Message},
@@ -108,10 +108,7 @@ impl ShortcutDialog {
 
     /// Los programas que tienen lo que se busca.
     fn found<'a>(&self, cx: &'a Cx) -> Vec<&'a Program> {
-        let find = self.find.trim().to_lowercase();
-        let mut programs = shown(cx);
-        programs.retain(|program| program.name.to_lowercase().contains(&find));
-        programs
+        matching(&self.find, cx)
     }
 
     fn is_ready(&self) -> bool {

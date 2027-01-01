@@ -3455,7 +3455,6 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
- "unicode-normalization",
  "wlwm-config",
  "wlwm-ipc",
  "wlwm-protocols",
@@ -3514,6 +3513,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tracing",
+ "unicode-normalization",
 ]
 
 [[package]]

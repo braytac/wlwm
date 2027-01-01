@@ -2,21 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+pub use wlwm_xdg::locale::plain;
 
 use crate::catalog::Catalog;
 
 /// Puntaje de una coincidencia con letras salteadas. El uso suma menos que lo que le falta para
 /// llegar a la siguiente.
 const SCATTERED: u32 = 20;
-
-/// Texto sin tildes ni mayúsculas.
-pub fn plain(text: &str) -> String {
-    text.nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .flat_map(char::to_lowercase)
-        .collect()
-}
 
 /// Qué tan bien coincide `text` con lo buscado; más es mejor. Los dos ya pasaron por [`plain`].
 fn score(text: &str, query: &str) -> Option<u32> {
@@ -113,10 +105,5 @@ mod tests {
         assert!(find("zzz", &usage).is_empty());
         usage.insert("cal.desktop".to_owned(), 20);
         assert_eq!(find("cal", &usage)[0], "cal.desktop");
-    }
-
-    #[test]
-    fn accents_and_case_are_ignored() {
-        assert_eq!(plain("Ñandú ÁRBOL"), "nandu arbol");
     }
 }
