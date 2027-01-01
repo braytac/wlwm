@@ -1,24 +1,25 @@
 #!/bin/sh
 # Descarga los temas de otros proyectos que usan las skins de wlwm, solo para este usuario.
 #
-# Cada uno se pide por su revisión exacta: git comprueba que lo que llega sea eso y no otra cosa. Los de
-# íconos se buscan en dos lugares, por si uno deja de existir.
+# De cada uno se baja el .zip de la rama principal, con curl: no hace falta git. Los de íconos se buscan
+# en dos lugares, por si uno deja de existir.
 set -eu
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 
-GTK_10="https://github.com/B00merang-Project/Windows-10.git 3a4116603b66a9adcb78f3987d7ea6f01de1cbce"
-GTK_10_DARK="https://github.com/B00merang-Project/Windows-10-Dark.git 10e4bd54b8ca14f5efb741c891d19090493ff476"
-ICONS_10="https://github.com/braytac/kali-undercover.git 9dbe4a8ba818548c285209f0e3f2202f889e7d16
-https://gitlab.com/kalilinux/packages/kali-undercover.git"
-GTK_11="https://github.com/vinceliuice/Fluent-gtk-theme.git 781a4b267faf55935141bdbd86af6a726c24ffaf"
-ICONS_11="https://github.com/yeyushengfan258/Win11-icon-theme.git a5b460a407da143b32f19a503d7fcebb3edf2371
-https://github.com/braytac/Win11-icon-theme.git"
-ICONS_7="https://github.com/B00merang-Artwork/Windows-7.git b1577ced806262ae0caad89ed183d1d5b0336852
-https://github.com/braytac/Windows-7.git"
-ICONS_XP="https://github.com/B00merang-Artwork/Windows-XP.git 24e95ad2b12c55dd11883ee7066525527d944039
-https://github.com/braytac/Windows-XP.git"
-CURSORS="https://github.com/vinceliuice/Fluent-icon-theme.git c8a244f571ef8fb47812bdc9dbce76546cedce69"
+# «HEAD» es la rama principal, se llame como se llame.
+GTK_10="https://github.com/B00merang-Project/Windows-10/archive/HEAD.zip"
+GTK_10_DARK="https://github.com/B00merang-Project/Windows-10-Dark/archive/HEAD.zip"
+ICONS_10="https://github.com/braytac/kali-undercover/archive/HEAD.zip
+https://gitlab.com/kalilinux/packages/kali-undercover/-/archive/HEAD/kali-undercover-HEAD.zip"
+GTK_11="https://github.com/vinceliuice/Fluent-gtk-theme/archive/HEAD.zip"
+ICONS_11="https://github.com/yeyushengfan258/Win11-icon-theme/archive/HEAD.zip
+https://github.com/braytac/Win11-icon-theme/archive/HEAD.zip"
+ICONS_7="https://github.com/B00merang-Artwork/Windows-7/archive/HEAD.zip
+https://github.com/braytac/Windows-7/archive/HEAD.zip"
+ICONS_XP="https://github.com/B00merang-Artwork/Windows-XP/archive/HEAD.zip
+https://github.com/braytac/Windows-XP/archive/HEAD.zip"
+CURSORS="https://github.com/vinceliuice/Fluent-icon-theme/archive/HEAD.zip"
 LAUNCHER_URL="https://github.com/storytold/craft-launcher/releases/latest/download"
 FONT_URL="https://github.com/microsoft/selawik/releases/download/1.01/Selawik_Release.zip"
 FONT_SHA="3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423"
@@ -70,24 +71,19 @@ need() {
     done
 }
 
-# fetch "DIRECCIÓN REVISIÓN [OTRA DIRECCIÓN]" CARPETA
+# fetch "DIRECCIÓN [OTRA DIRECCIÓN]" CARPETA: descarga un .zip y deja ahí lo que trae.
 fetch() {
-    folder="$2"
     # Sin comillas: se separa en palabras.
-    # shellcheck disable=SC2086
-    set -- $1
-    first="$1"
-    revision="$2"
-    shift 2
-    git init -q "$folder"
-    for url in "$first" "$@"; do
+    for url in $1; do
         say "Descargando $url…" "Downloading $url…"
-        # GitHub pide una clave cuando un repositorio no existe: que falle en vez de preguntar. Y una
-        # descarga trabada 30 segundos se corta.
-        if GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$folder" -c credential.helper= \
-            -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
-            fetch -q --depth 1 "$url" "$revision" &&
-            git -C "$folder" checkout -q FETCH_HEAD; then
+        rm -rf "$2.zip" "$2.unzipped"
+        # Una descarga trabada 30 segundos se corta. «unzip» comprueba que el archivo esté entero.
+        if curl -fsSL --proto '=https' --connect-timeout 30 --speed-limit 1000 --speed-time 30 \
+            -o "$2.zip" "$url" &&
+            unzip -q -o "$2.zip" -d "$2.unzipped"; then
+            rm "$2.zip"
+            # Todo viene dentro de una carpeta, con el nombre del repositorio y la revisión.
+            mv "$2.unzipped"/* "$2"
             return
         fi
     done
@@ -121,7 +117,6 @@ keep() {
     target="$DATA/$1/$3"
     [ -z "$FORCE" ] && [ -e "$target" ] && return 0
     mkdir -p "$DATA/$1"
-    rm -rf "$2/.git"
     # Con un punto adelante: mientras se copia no es un tema que se pueda elegir.
     PARTIAL="$DATA/$1/.$3.wlwm-$$"
     cp -a "$2" "$PARTIAL"
@@ -224,7 +219,7 @@ cursors() {
 
 font() {
     if missing fonts selawik; then
-        need curl unzip sha256sum
+        need sha256sum
         say "Descargando la letra Selawik…" "Downloading the Selawik font…"
         curl -fsSL -o "$WORK/font.zip" "$FONT_URL"
         echo "$FONT_SHA  $WORK/font.zip" | sha256sum -c - >/dev/null ||
@@ -305,7 +300,7 @@ winxp | win7 | win10 | win11 | all) ;;
     exit 2
     ;;
 esac
-[ "$1" = --launcher ] || need git bash
+[ "$1" = --launcher ] || need bash curl unzip
 PARTIAL=""
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK" "$PARTIAL"' EXIT
