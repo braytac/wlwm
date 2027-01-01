@@ -755,12 +755,14 @@ impl App {
         self.dirty = true;
         let selected = self.icons.context(target);
         let renamable = self.icons.renamable();
+        let shortcut = self.icons.shortcut();
         let (Some(folder), Some((output, icons))) = (&self.folder, &self.icons_panel) else {
             return;
         };
         let (menu, actions) = menu::build(
             selected,
             renamable,
+            shortcut,
             folder,
             self.icons.trash_full(),
             self.control,
@@ -858,7 +860,16 @@ impl App {
         match action {
             Action::Open(paths) => self.ask(Request::Open { paths, how }),
             Action::Terminal(folder) => self.ask(Request::Terminal { folder, how }),
-            Action::Control(applet) => self.ask(Request::Control { applet, how }),
+            Action::Control(applet) => self.ask(Request::Control {
+                applet,
+                file: None,
+                how,
+            }),
+            Action::Properties(path) => self.ask(Request::Control {
+                applet: "shortcut",
+                file: Some(path),
+                how,
+            }),
             _ => {}
         }
     }

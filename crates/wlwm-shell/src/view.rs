@@ -54,6 +54,7 @@ pub enum Msg {
     /// Respuesta si quedan ventanas al cerrar sesión: seguir igual o cancelar.
     Leave(bool),
     RunDialog,
+    TaskManager,
     RunAccept,
     CloseRun,
     /// Cierra el cuadro de lo que falta instalar.
@@ -122,6 +123,8 @@ pub struct Ctx<'a> {
     pub recent: &'a [Recent],
     /// Cómo se listan todos los programas.
     pub programs: ProgramList,
+    /// Se muestran los programas nuevos y los archivos recientes.
+    pub show_recent: bool,
     /// Segundos desde 1970.
     pub now: i64,
     /// Puntero, si está sobre el panel que se dibuja.

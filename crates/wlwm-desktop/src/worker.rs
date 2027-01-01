@@ -25,6 +25,7 @@ use wlwm_xdg::{
     launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
+    recent::local_path,
     trash,
 };
 
@@ -68,6 +69,8 @@ pub enum Request {
     /// Abre un applet del panel de control.
     Control {
         applet: &'static str,
+        /// El archivo que recibe.
+        file: Option<PathBuf>,
         how: How,
     },
     /// Crea una carpeta que se llama así, o con un número si ya existe.
@@ -290,11 +293,11 @@ impl Reader {
                         Some(System::Home) => self.dirs.home.clone(),
                         Some(System::Computer) => "/".into(),
                         Some(System::Trash) => {
-                            control(Some("trash"), &how);
+                            control(Some("trash"), None, &how);
                             continue;
                         }
                         Some(System::ControlPanel) => {
-                            control(None, &how);
+                            control(None, None, &how);
                             continue;
                         }
                         None => path,
@@ -315,8 +318,8 @@ impl Reader {
                 }
                 None
             }
-            Request::Control { applet, how } => {
-                control(Some(applet), &how);
+            Request::Control { applet, file, how } => {
+                control(Some(applet), file.as_deref(), &how);
                 None
             }
             Request::NewFolder { folder, name } => {
@@ -348,6 +351,10 @@ impl Reader {
         let (target, mime) = match folder::trusted_entry(path, &self.locale) {
             Some(entry) => match &entry.kind {
                 Kind::Application { .. } => return launch::open(&entry, &[], how),
+                Kind::Link { url } if let Some(path) = local_path(url) => {
+                    let mime = self.types.of(&path);
+                    (Target::File(path), mime)
+                }
                 Kind::Link { url } => {
                     let scheme = url.split(':').next().unwrap_or_default().to_lowercase();
                     (Target::Uri(url.clone()), format!("x-scheme-handler/{scheme}"))
@@ -367,11 +374,12 @@ impl Reader {
 }
 
 /// Abre el panel de control, o una parte de él.
-fn control(part: Option<&str>, how: &How) {
+fn control(part: Option<&str>, file: Option<&Path>, how: &How) {
     let command: Vec<_> = [Some(CONTROL), part]
         .into_iter()
         .flatten()
         .map(OsString::from)
+        .chain(file.map(OsString::from))
         .collect();
     if let Err(error) = launch::spawn(&command, None, how.token.as_deref()) {
         warn!(%error, "no se pudo abrir el panel de control");

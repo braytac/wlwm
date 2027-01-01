@@ -133,6 +133,9 @@ The lock screen needs the PAM rules, which the package installs.
   menu, and so are WordCraft, GridCraft and PhotoCraft once installed, with the Word, Excel and Photoshop icons of the
   Windows looks. Unpinned ones do not come back.
 - Right click a program in the Start menu, “Send to desktop”, to put a shortcut there.
+- Right click the desktop, “New shortcut…”, to create one to an installed program, or to a program, file, folder or
+  address that you type. Program shortcuts accept arguments, a start folder, an icon and a terminal.
+- Right click a shortcut, “Properties”, to change any of that. Clear the icon and wlwm picks one for the target.
 - The Trash is on the desktop: drop files on it, open it to restore or delete them, or empty it from its right-click
   menu. Right click, “Desktop icons…”, chooses which ones show (Trash, Home, Computer, Control Panel) or hides them
   all. It is also in Control Panel, “Display”, “Desktop” tab.
@@ -148,6 +151,10 @@ The lock screen needs the PAM rules, which the package installs.
   group's name changes it. Drag the menu's edge to resize it.
 - "All programs" groups them by category. To see them in a single list: Control Panel, "Taskbar and Start Menu",
   "Start menu" tab.
+- The Start menu does not show newly installed programs or recent files. That same tab turns them on, and "Clear list"
+  forgets the recent files, in other programs too.
+- The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
+  wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.
 
 | Shortcut | Action |
 |---|---|
@@ -156,6 +163,7 @@ The lock screen needs the PAM rules, which the package installs.
 | Super+Tab | Task View |
 | Super+R | Run |
 | Super+X | administration menu |
+| Ctrl+Alt+Del, Ctrl+Shift+Esc | task manager |
 | Alt+F4 | close |
 | Alt+Space | system menu |
 | Alt+Tab, Alt+Shift+Tab | switch windows, with thumbnails |

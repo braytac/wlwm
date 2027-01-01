@@ -11,6 +11,7 @@ use crate::{
     data::{Found, Need},
     dialogs::{Pages, missing},
     view::{Action, Cx, Draft},
+    worker,
 };
 
 pub struct Taskbar {
@@ -19,6 +20,8 @@ pub struct Taskbar {
     /// Íconos que cambian al aplicar, con su nuevo lugar.
     icons: Vec<(String, bool)>,
     selected: Option<usize>,
+    /// Ya se borró la lista de archivos recientes.
+    cleared: bool,
 }
 
 const ALIGNMENTS: [(Alignment, &str); 3] = [
@@ -43,6 +46,7 @@ impl Taskbar {
             start: Draft::new(cx.config.start_menu.clone()),
             icons: Vec::new(),
             selected: None,
+            cleared: false,
         }
     }
 
@@ -123,6 +127,13 @@ impl Pages for Taskbar {
                 ui.paragraph(46.0, y + 18.0, 311.0, 2, cx.t(note));
                 y += 54.0;
             }
+            ui.group(15.0, 156.0, 354.0, 128.0, cx.t("bar.recent_title"));
+            ui.check("recent", 27.0, 178.0, cx.t("bar.recent"), self.start.value.recent);
+            ui.paragraph(46.0, 196.0, 311.0, 2, cx.t("bar.recent_note"));
+            ui.enable(!self.cleared);
+            ui.button("clear_recent", 27.0, 238.0, 110.0, cx.t("bar.clear_recent"));
+            ui.enable(true);
+            ui.paragraph(147.0, 234.0, 210.0, 3, cx.t("bar.clear_recent_note"));
             return;
         }
         if tab == "bar.icons" {
@@ -192,6 +203,11 @@ impl Pages for Taskbar {
             ("group", Value::On(on)) => settings.group = on,
             ("search", Value::On(on)) => settings.search = on,
             ("task_view", Value::On(on)) => settings.task_view = on,
+            ("recent", Value::On(on)) => self.start.value.recent = on,
+            ("clear_recent", _) => {
+                self.cleared = true;
+                cx.act(Action::Ask(worker::Request::ClearRecent));
+            }
             ("programs", _) => {
                 if let Some((programs, ..)) = PROGRAMS.get(id.1 as usize) {
                     self.start.value.programs = *programs;

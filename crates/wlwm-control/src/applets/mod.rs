@@ -8,7 +8,7 @@ mod keyboard;
 mod mouse;
 mod network;
 mod power;
-mod programs;
+pub mod programs;
 mod sound;
 mod startup;
 mod system;

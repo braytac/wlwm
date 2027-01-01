@@ -139,7 +139,7 @@ impl Pages for Users {
     }
 
     fn answered(&mut self, answer: &Answer, _: &mut Cx) {
-        if let Answer::Picture(path) = answer {
+        if let Answer::Path(path) = answer {
             self.picture = Some(path.clone());
             self.sent = false;
         }

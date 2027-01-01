@@ -20,14 +20,18 @@ pub enum Action {
     Terminal(PathBuf),
     /// Un applet del panel de control.
     Control(&'static str),
+    /// Cambia un acceso directo.
+    Properties(PathBuf),
 }
 
 /// Menú para lo seleccionado, o para la carpeta si no hay nada bajo el puntero. `renamable` es el
-/// único seleccionado cuyo nombre se puede cambiar, `full` dice si la papelera tiene algo y
+/// único seleccionado cuyo nombre se puede cambiar, `shortcut`, el único si es un
+/// acceso directo, `full` dice si la papelera tiene algo y
 /// `control` si está instalado el panel de control.
 pub fn build(
     selected: Option<Vec<PathBuf>>,
     renamable: Option<PathBuf>,
+    shortcut: Option<PathBuf>,
     folder: &Path,
     full: bool,
     control: bool,
@@ -56,6 +60,9 @@ pub fn build(
                     items.push((&texts.rename, true, Action::Rename(path)));
                 }
                 items.push((&texts.trash, false, Action::Trash(files)));
+                if let Some(path) = shortcut.filter(|_| control) {
+                    items.push((&texts.properties, true, Action::Properties(path)));
+                }
             }
             items
         }
@@ -68,6 +75,13 @@ pub fn build(
             (&texts.terminal, false, Action::Terminal(folder)),
         ],
     };
+    if control && background {
+        let at = items
+            .iter()
+            .position(|(.., action)| matches!(action, Action::NewFolder(_)));
+        let new = (&texts.new_shortcut, false, Action::Control("new-shortcut"));
+        items.insert(at.map_or(items.len(), |at| at + 1), new);
+    }
     // El cuadro de íconos y lo demás de la apariencia son del panel de control.
     if control && system {
         items.push((&texts.desktop_icons, true, Action::Control("desktop-icons")));
@@ -94,7 +108,7 @@ mod tests {
 
     fn actions(selected: Option<Vec<PathBuf>>, full: bool) -> Vec<Action> {
         let texts = Texts::default();
-        build(selected, None, Path::new("/e"), full, true, &texts).1
+        build(selected, None, None, Path::new("/e"), full, true, &texts).1
     }
 
     #[test]
@@ -114,5 +128,20 @@ mod tests {
         let files = vec![PathBuf::from("/e/a")];
         assert!(actions(Some(mixed), true).contains(&Action::Trash(files)));
         assert!(actions(None, false).contains(&Action::Control("desktop-icons")));
+        assert!(actions(None, false).contains(&Action::Control("new-shortcut")));
+    }
+
+    #[test]
+    fn shortcuts_have_properties() {
+        let texts = Texts::default();
+        let path = PathBuf::from("/e/a.desktop");
+        let last = |control| {
+            let (selected, shortcut) = (Some(vec![path.clone()]), Some(path.clone()));
+            let (_, mut actions) = build(selected, None, shortcut, Path::new("/e"), false, control, &texts);
+            actions.pop().unwrap()
+        };
+        assert_eq!(last(true), Action::Properties(path.clone()));
+        // Sin el panel de control no hay con qué.
+        assert_eq!(last(false), Action::Trash(vec![path.clone()]));
     }
 }

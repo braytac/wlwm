@@ -26,6 +26,7 @@ Requires:       rsms-inter-fonts
 Requires:       unzip
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles
+Requires:       lxtask
 Requires:       pam
 Requires:       qt6-qtwayland
 Requires:       libxkbcommon-x11

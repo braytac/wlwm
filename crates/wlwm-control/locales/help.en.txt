@@ -1,10 +1,11 @@
-Usage: wlwm-control [--config FILE] [APPLET]
+Usage: wlwm-control [--config FILE] [APPLET | shortcut FILE]
 
 Opens Control Panel, or one of its applets directly: appearance, display, taskbar,
 mouse, keyboard, sound, network, clock, power, users, programs, defaults, startup,
 system.
 desktop-icons opens the desktop icons dialog; trash, the trash; and empty-trash
-asks whether to empty it.
+asks whether to empty it. new-shortcut creates a shortcut, and
+shortcut changes one.
 
   --config FILE  settings file; defaults to ~/.config/wlwm/config.toml
   -h, --help     shows this help

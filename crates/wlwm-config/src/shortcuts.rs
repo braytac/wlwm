@@ -104,6 +104,7 @@ pub enum Action {
     RunDialog,
     /// Menú de administración del botón inicio.
     AdminMenu,
+    TaskManager,
     /// Ventanas en miniatura y escritorios virtuales.
     TaskView,
     /// Elemento de la barra, desde 0. En el archivo, de `taskbar-1` a `taskbar-9`.
@@ -202,6 +203,8 @@ pub fn defaults() -> BTreeMap<Shortcut, Binding> {
         (logo("r"), Action::RunDialog),
         (logo("l"), Action::Lock),
         (logo("x"), Action::AdminMenu),
+        (shortcut("delete", true, true, false, false), Action::TaskManager),
+        (shortcut("escape", true, false, true, false), Action::TaskManager),
         (logo("tab"), Action::TaskView),
         (logo("space"), Action::NextLayout),
         (alone("xf86audioraisevolume"), Action::VolumeUp),

@@ -21,6 +21,9 @@ const KEY_3: u32 = 4;
 const KEY_D: u32 = 32;
 const KEY_A: u32 = 30;
 const SHIFT: u32 = 42;
+const CTRL: u32 = 29;
+const ALT: u32 = 56;
+const DELETE: u32 = 111;
 const SUPER: u32 = 125;
 
 struct Shell {
@@ -107,6 +110,15 @@ fn super_alone_opens_the_start_menu() {
             Command::StartMenu
         ]
     );
+}
+
+#[test]
+fn the_task_manager_opens_with_both_shortcuts() {
+    let server = Server::start();
+    let mut shell = Shell::subscribed(&server);
+    server.shortcut(&[CTRL, ALT, DELETE]);
+    server.shortcut(&[CTRL, SHIFT, ESC]);
+    assert_eq!(shell.commands(2), [Command::TaskManager, Command::TaskManager]);
 }
 
 #[test]

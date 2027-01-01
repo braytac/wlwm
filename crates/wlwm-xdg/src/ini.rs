@@ -79,6 +79,25 @@ pub fn set(text: &str, group: &str, key: &str, value: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// `text` sin `key` en `group`, ni sus traducciones.
+pub fn remove(text: &str, group: &str, key: &str) -> String {
+    let header = format!("[{group}]");
+    let mut inside = false;
+    let mut kept = String::with_capacity(text.len());
+    for line in text.lines() {
+        if line.starts_with('[') {
+            inside = line.trim_end() == header;
+        }
+        let name = line.split_once('=').map_or("", |(name, _)| name.trim_end());
+        let name = name.split_once('[').map_or(name, |(name, _)| name);
+        if !inside || name != key {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
 /// Resuelve `\s`, `\n`, `\t`, `\r` y `\\`. Otra secuencia queda como está.
 pub fn unescape(text: &str) -> String {
     let mut result = String::with_capacity(text.len());

@@ -15,6 +15,7 @@ mod panel;
 mod pictures;
 mod screens;
 mod services;
+mod shortcut;
 #[cfg(test)]
 mod stage;
 mod toolkit;
@@ -50,6 +51,10 @@ fn main() -> anyhow::Result<()> {
             Some("--config") => match args.next() {
                 Some(path) => config = Some(PathBuf::from(path)),
                 None => bail!("--config\n\n{}", help()),
+            },
+            Some("shortcut") if start.is_none() => match args.next() {
+                Some(path) => start = Some(Start::Shortcut(PathBuf::from(path))),
+                None => bail!("shortcut\n\n{}", help()),
             },
             Some(name) if start.is_none() && Start::named(name).is_some() => {
                 start = Start::named(name);

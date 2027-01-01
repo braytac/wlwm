@@ -77,6 +77,7 @@ files = "Archivos"
 search = "Buscar"
 run = "Ejecutar"
 desktop = "Escritorio"
+task_manager = "Administrador de tareas"
 
 [ago]
 now = "Recién"

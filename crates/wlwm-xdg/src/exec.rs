@@ -168,7 +168,7 @@ fn expand(code: char, context: Context, text: &mut OsString) {
 }
 
 /// Separa en argumentos según las comillas. Indica cuáles estaban entre comillas.
-fn split(text: &str) -> Result<Vec<(String, bool)>, Error> {
+pub(crate) fn split(text: &str) -> Result<Vec<(String, bool)>, Error> {
     let mut arguments = Vec::new();
     let mut current = String::new();
     let (mut started, mut quoted) = (false, false);

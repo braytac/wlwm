@@ -7,7 +7,10 @@ use wlwm_ipc::{Output, Render, TrayIcon};
 use wlwm_system::{account::Account, audio::Audio, battery::Battery, clock::Clock, network::Network};
 use wlwm_theme::{Color, Installed, Skin};
 use wlwm_ui::Image;
-use wlwm_xdg::themes::Theme;
+use wlwm_xdg::{
+    shortcut::{Problem, Shortcut},
+    themes::Theme,
+};
 
 /// Algo que se pidió.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -226,6 +229,10 @@ pub struct Data {
     /// Carpeta de imágenes del usuario.
     pub pictures: PathBuf,
     pub folder: Found<Folder>,
+    /// El acceso directo que se va a editar.
+    pub read_shortcut: Option<Result<Shortcut, Problem>>,
+    /// Cómo salió el último cambio de un acceso directo que se pidió.
+    pub shortcut: Option<Result<(), Problem>>,
     /// Última vista previa de una imagen: cuál es y cómo quedó.
     pub preview: Option<(Preview, Option<Image>)>,
 }

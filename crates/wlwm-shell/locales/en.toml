@@ -77,6 +77,7 @@ files = "Files"
 search = "Search"
 run = "Run"
 desktop = "Desktop"
+task_manager = "Task Manager"
 
 [ago]
 now = "Just now"

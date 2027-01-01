@@ -190,6 +190,8 @@ struct Shape {
     lift: f32,
     /// Alto sin el pie.
     body: f32,
+    /// Va la parte de lo recomendado.
+    recommended: bool,
 }
 
 struct Drag {
@@ -227,7 +229,8 @@ fn pins<'a>(ctx: &Ctx<'a>) -> Vec<((usize, usize), &'a str)> {
 /// Los programas nuevos primero y después los archivos.
 fn suggestions<'a>(ctx: &Ctx<'a>) -> Vec<Suggestion<'a>> {
     let apps = new_apps(ctx).into_iter().take(MAX_NEW);
-    let files = ctx.recent.iter().map(Suggestion::File);
+    let files = ctx.recent.iter().filter(|_| ctx.show_recent);
+    let files = files.map(Suggestion::File);
     apps.map(|(_, app)| Suggestion::New(app)).chain(files).collect()
 }
 
@@ -255,18 +258,25 @@ impl Grid {
         }
     }
 
-    fn shape(&self, size: (i32, i32)) -> Shape {
+    fn shape(&self, size: (i32, i32), ctx: &Ctx) -> Shape {
         let (options, pinned) = (&self.options, self.options.pinned);
         let missing = (options.height - size.1).max(0);
         let removed = rows_for(missing, pinned.cell_height).min(pinned.rows - 1);
         let columns = ((size.0 - 2 * pinned.left) / pinned.cell_width).clamp(1, pinned.columns);
+        let body = (size.1 - options.footer_height).max(0);
+        let mut rows = pinned.rows - removed;
+        if !ctx.show_recent {
+            // Los anclados ocupan también el lugar de lo recomendado.
+            rows = rows.max((body - pinned.top) / pinned.cell_height);
+        }
         Shape {
             width: size.0 as f32,
             height: size.1 as f32,
             columns: columns as usize,
-            rows: (pinned.rows - removed) as usize,
+            rows: rows as usize,
             lift: (removed * pinned.cell_height) as f32,
-            body: (size.1 - options.footer_height).max(0) as f32,
+            body: body as f32,
+            recommended: ctx.show_recent,
         }
     }
 
@@ -314,6 +324,9 @@ impl Grid {
 
     /// Cuántos recomendados entran en la página principal.
     fn recommended_count(&self, shape: &Shape) -> usize {
+        if !shape.recommended {
+            return 0;
+        }
         let part = self.options.recommended;
         let room = shape.body - (part.top as f32 - shape.lift);
         let rows = (room / part.cell_height as f32).floor().max(0.0) as usize;
@@ -972,7 +985,7 @@ impl StartMenuLayout for Grid {
     }
 
     fn view(&mut self, size: (i32, i32), ctx: &mut Ctx, fonts: &mut Fonts) -> Node<Msg> {
-        let shape = self.shape(size);
+        let shape = self.shape(size, ctx);
         self.clamp(&shape, ctx);
         let options = &self.options;
         let input = self.view_input(&shape, ctx, fonts);
@@ -1003,7 +1016,7 @@ impl StartMenuLayout for Grid {
     }
 
     fn handle(&mut self, msg: StartMsg, size: (i32, i32), ctx: &Ctx) {
-        let shape = self.shape(size);
+        let shape = self.shape(size, ctx);
         match msg {
             StartMsg::Search => self.finder.asked = true,
             StartMsg::Home => self.go(Page::Home),
@@ -1042,7 +1055,7 @@ impl StartMenuLayout for Grid {
         if self.finder.active() {
             return self.finder.key(key, ctx);
         }
-        let shape = self.shape(size);
+        let shape = self.shape(size, ctx);
         match key {
             Key::Escape if self.letters => self.letters = false,
             Key::Escape if self.page != Page::Home => self.go(Page::Home),
@@ -1068,7 +1081,7 @@ impl StartMenuLayout for Grid {
         if self.finder.active() || self.letters {
             return;
         }
-        let shape = self.shape(size);
+        let shape = self.shape(size, ctx);
         if self.page == Page::Home {
             // Un paso de la rueda, una página.
             if amount != 0.0 {
@@ -1088,7 +1101,7 @@ impl StartMenuLayout for Grid {
         if self.finder.active() || self.page != Page::Home {
             return false;
         }
-        let Some(pin) = self.pin_at(from, &self.shape(size), ctx) else {
+        let Some(pin) = self.pin_at(from, &self.shape(size, ctx), ctx) else {
             return false;
         };
         self.drag = Some(Drag { pin, from, to });
@@ -1099,7 +1112,7 @@ impl StartMenuLayout for Grid {
         let Some(drag) = self.drag.take() else {
             return Outcome::Nothing;
         };
-        let shape = self.shape(size);
+        let shape = self.shape(size, ctx);
         let pins = pins(ctx);
         let place = |pin: usize| pins.get(pin).map(|(place, _)| *place);
         // Queda en el lugar en el que se suelta; en un hueco de la cuadrícula, al final.
@@ -1152,6 +1165,7 @@ mod tests {
         recent: Vec<Recent>,
         system: System,
         programs: ProgramList,
+        show_recent: bool,
     }
 
     impl Fixture {
@@ -1182,6 +1196,7 @@ mod tests {
                 user: User::default(),
                 system: System::default(),
                 programs: ProgramList::All,
+                show_recent: true,
                 recent: vec![recent("/1"), recent("/2"), recent("/3")],
             }
         }
@@ -1197,6 +1212,7 @@ mod tests {
                 system: &self.system,
                 recent: &self.recent,
                 programs: self.programs,
+                show_recent: self.show_recent,
                 now: 0,
                 pointer: None,
             }
@@ -1259,6 +1275,23 @@ mod tests {
         assert_eq!(press(&[End, Enter]), app('z'));
         assert_eq!(press(&[Home, Up, Enter]), Outcome::Do(Msg::Start(StartMsg::Home)));
         assert_eq!(press(&[Down, Left, Escape]), Outcome::Close);
+    }
+
+    #[test]
+    fn without_recent_items_there_are_only_pins() {
+        let mut fixture = Fixture::new();
+        let mut menu = grid(&fixture);
+        let rows = menu.shape(SIZE, &fixture.ctx()).rows;
+        fixture.show_recent = false;
+        let ctx = fixture.ctx();
+        assert!(menu.shape(SIZE, &ctx).rows > rows);
+        assert!(suggestions(&ctx).is_empty());
+        // Con Tab se pasa de los anclados al pie.
+        let recommended = Outcome::Do(Msg::Start(StartMsg::Recommended));
+        for _ in 0..6 {
+            menu.key(Key::Tab, SIZE, &ctx);
+            assert_ne!(menu.key(Key::Enter, SIZE, &ctx), recommended);
+        }
     }
 
     #[test]

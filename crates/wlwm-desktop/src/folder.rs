@@ -35,6 +35,8 @@ pub struct File {
     pub path: PathBuf,
     pub label: String,
     pub icon: IconRef,
+    /// Un acceso directo, que muestra el nombre que lleva adentro.
+    pub shortcut: bool,
 }
 
 /// Íconos que no son archivos. Se distinguen por una ruta que ningún archivo del escritorio tiene.
@@ -84,6 +86,7 @@ impl System {
                 names: names.iter().map(|name| (*name).to_owned()).collect(),
                 generic,
             },
+            shortcut: false,
         }
     }
 }
@@ -123,6 +126,7 @@ fn describe(path: PathBuf, types: &Types, locale: &Locale) -> File {
                 names,
                 generic: Generic::App,
             },
+            shortcut: true,
             path,
         };
     }
@@ -141,6 +145,7 @@ fn describe(path: PathBuf, types: &Types, locale: &Locale) -> File {
             names: types.icon_names(&mime),
             generic,
         },
+        shortcut: false,
         path,
     }
 }

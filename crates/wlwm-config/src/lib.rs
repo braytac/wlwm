@@ -259,6 +259,8 @@ impl Default for Taskbar {
 #[serde(default, deny_unknown_fields)]
 pub struct StartMenu {
     pub programs: ProgramList,
+    /// Muestra los programas recién instalados y los archivos abiertos hace poco.
+    pub recent: bool,
 }
 
 /// Cómo se listan todos los programas en el menú inicio.
@@ -286,6 +288,8 @@ pub struct Programs {
     pub terminal: Vec<String>,
     /// Agente de polkit, que pide la contraseña para los permisos. Vacío: el primero instalado.
     pub polkit_agent: Vec<String>,
+    /// Administrador de tareas, con sus argumentos.
+    pub task_manager: Vec<String>,
 }
 
 impl Default for Programs {
@@ -293,6 +297,7 @@ impl Default for Programs {
         Self {
             terminal: vec!["foot".into()],
             polkit_agent: Vec::new(),
+            task_manager: vec!["lxtask".into()],
         }
     }
 }

@@ -11,7 +11,7 @@ use crate::{
     data::{Found, Need},
     i18n::Texts,
     view::{Action, Answer, Cx, View},
-    worker::Request,
+    worker::{Listing, Request},
 };
 
 /// Contenido de un cuadro de propiedades.
@@ -323,16 +323,23 @@ impl View for Password {
     }
 }
 
-/// Elige una imagen recorriendo las carpetas.
+/// Elige una imagen, un archivo o una carpeta recorriendo las carpetas.
 pub struct Chooser {
+    wanted: Listing,
     folder: PathBuf,
     selected: Option<usize>,
 }
 
 impl Chooser {
+    /// De imágenes.
     pub fn new(folder: PathBuf, cx: &mut Cx) -> Box<Self> {
-        cx.act(Action::Ask(Request::Folder(folder.clone())));
+        Self::listing(Listing::Pictures, folder, cx)
+    }
+
+    pub fn listing(wanted: Listing, folder: PathBuf, cx: &mut Cx) -> Box<Self> {
+        cx.act(Action::Ask(Request::Folder(folder.clone(), wanted)));
         Box::new(Self {
+            wanted,
             folder,
             selected: None,
         })
@@ -352,7 +359,7 @@ impl Chooser {
     fn enter(&mut self, folder: PathBuf, cx: &mut Cx) {
         self.selected = None;
         self.folder.clone_from(&folder);
-        cx.act(Action::Ask(Request::Folder(folder)));
+        cx.act(Action::Ask(Request::Folder(folder, self.wanted)));
         cx.act(Action::Reveal("files".into(), 0));
     }
 
@@ -360,7 +367,7 @@ impl Chooser {
         match index.and_then(|index| self.pick(index, cx)) {
             Some((path, true)) => self.enter(path, cx),
             Some((path, false)) => {
-                cx.act(Action::Answer(Answer::Picture(path)));
+                cx.act(Action::Answer(Answer::Path(path)));
                 cx.act(Action::Close);
             }
             None => {}
@@ -370,7 +377,12 @@ impl Chooser {
 
 impl View for Chooser {
     fn title(&self, texts: &Texts) -> String {
-        texts.get("chooser.title").to_owned()
+        let title = match self.wanted {
+            Listing::Pictures => "chooser.title",
+            Listing::Everything => "chooser.any_title",
+            Listing::Folders => "chooser.folder_title",
+        };
+        texts.get(title).to_owned()
     }
 
     fn size(&self) -> (u32, u32) {
@@ -393,7 +405,11 @@ impl View for Chooser {
         ui.enable(true);
         let mut rows = Vec::new();
         if let Found::Ready(folder) = &cx.data.folder {
-            let names = [(&folder.folders, "folder"), (&folder.files, "image-x-generic")];
+            let file = match self.wanted {
+                Listing::Pictures => "image-x-generic",
+                _ => "text-x-generic",
+            };
+            let names = [(&folder.folders, "folder"), (&folder.files, file)];
             for (names, icon) in names {
                 let icon = ui.icons.find(&[icon], None, 16, ui.scale);
                 rows.extend(names.iter().map(|name| Row {
@@ -411,10 +427,17 @@ impl View for Chooser {
         let area = Rect::new(14.0, 70.0, width - 28.0, height - 116.0);
         ui.list("files", area, list);
         if empty {
-            let text = label(cx.t("chooser.empty"), color::DISABLED);
+            let text = match self.wanted {
+                Listing::Pictures => "chooser.empty",
+                _ => "chooser.nothing",
+            };
+            let text = label(cx.t(text), color::DISABLED);
             ui.label(Rect::new(area.x + 8.0, area.y + 6.0, 300.0, 15.0), text);
         }
         let y = height - 35.0;
+        if self.wanted != Listing::Pictures {
+            ui.button("this", 14.0, y, 130.0, cx.t("chooser.this_folder"));
+        }
         ui.enable(self.selected.is_some());
         ui.default_button("open", width - 170.0, y, 75.0, cx.t("chooser.open"));
         ui.enable(true);
@@ -426,6 +449,13 @@ impl View for Chooser {
             ("files", Value::Pick(index)) => self.selected = Some(index),
             ("files", Value::Open(index)) => self.accept(Some(index), cx),
             ("open", _) => self.accept(self.selected, cx),
+            ("this", _) => {
+                // La que se ve, que no es la pedida si esa no existe.
+                let shown = cx.data.folder.ready().map(|folder| folder.path.clone());
+                let folder = shown.unwrap_or_else(|| self.folder.clone());
+                cx.act(Action::Answer(Answer::Path(folder)));
+                cx.act(Action::Close);
+            }
             ("parent", _) => {
                 if let Some(parent) = self.folder.parent().map(PathBuf::from) {
                     self.enter(parent, cx);
