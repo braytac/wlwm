@@ -67,8 +67,8 @@ impl Pages for Sound {
             ];
             rows.push(Row {
                 icon: ui.icons.find(&names, None, 16, ui.scale),
-                check: None,
                 cells: vec![stream.name.clone(), format!("{} %", stream.percent)],
+                ..Row::default()
             });
         }
         let list = List {
@@ -76,8 +76,9 @@ impl Pages for Sound {
                 (cx.t("sound.program").to_owned(), 260.0),
                 (cx.t("sound.volume").to_owned(), 92.0),
             ],
-            rows,
+            rows: rows.into(),
             selected,
+            ..List::default()
         };
         ui.list("streams", Rect::new(15.0, 32.0, 354.0, 180.0), list);
         if audio.streams.is_empty() {

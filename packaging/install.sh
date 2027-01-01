@@ -21,6 +21,11 @@ for name in wlwm wlwm-session wlwm-shell wlwm-desktop wlwm-control wlwm-lock wlw
     install -Dm755 "$bin/$name" "$dest/usr/bin/$name"
 done
 install -Dm755 tools/wlwm-themes "$dest/usr/bin/wlwm-themes"
+# Los ejecuta pkexec como root: la regla de polkit los nombra por esta ruta.
+for name in refresh-packages change-packages; do
+    install -Dm755 "tools/$name" "$dest/usr/lib/wlwm/$name"
+done
+file data/polkit-1/io.github.braytac.wlwm.policy usr/share/polkit-1/actions/io.github.braytac.wlwm.policy
 
 file "data/pam.d/wlwm-lock.$pam" etc/pam.d/wlwm-lock
 file data/xdg-desktop-portal-wlr/wlwm etc/xdg/xdg-desktop-portal-wlr/wlwm

@@ -1,6 +1,7 @@
 # 0056. Desinstalar con el gestor de paquetes
 
-**Estado:** aceptado (2027-01-01)
+**Estado:** aceptado (2027-01-01); la [0057](0057-agregar-programas.md) cambia quién ejecuta el gestor y deja quitar
+varios a la vez
 
 **Contexto.** «Agregar o quitar programas» solo abría el gestor de software instalado. Synaptic pedía la contraseña y no
 mostraba nada: corre como root, y Xwayland solo admite al usuario de la sesión.
@@ -16,4 +17,4 @@ mostraba nada: corre como root, y Xwayland solo admite al usuario de la sesión.
 
 **Consecuencias.** Lo que no instaló uno de esos gestores (Flatpak, Snap, AppImage) no se quita desde ahí, y el aviso dice
 dónde está su archivo. `dnf` y `pacman` quitan además las dependencias que quedan sin uso; con `dnf` no aparecen en la lista
-previa. La salida del gestor queda en `~/.local/state/wlwm/uninstall.log`.
+previa.

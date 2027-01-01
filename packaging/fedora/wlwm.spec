@@ -79,3 +79,5 @@ install -Dm644 %{wlwm_root}/LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
 %dir %{_datadir}/xdg-desktop-portal
 %{_datadir}/xdg-desktop-portal/wlwm-portals.conf
 %{_prefix}/lib/systemd/user/wlwm-session.target
+%{_prefix}/lib/wlwm
+%{_datadir}/polkit-1/actions/io.github.braytac.wlwm.policy

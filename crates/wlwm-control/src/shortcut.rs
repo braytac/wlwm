@@ -108,7 +108,7 @@ impl ShortcutDialog {
 
     /// Los programas que tienen lo que se busca.
     fn found<'a>(&self, cx: &'a Cx) -> Vec<&'a Program> {
-        matching(&self.find, cx)
+        matching(&self.find, cx.data)
     }
 
     fn is_ready(&self) -> bool {

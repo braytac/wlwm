@@ -420,7 +420,7 @@ impl View for Chooser {
         }
         let empty = rows.is_empty();
         let list = List {
-            rows,
+            rows: rows.into(),
             selected: self.selected,
             ..List::default()
         };

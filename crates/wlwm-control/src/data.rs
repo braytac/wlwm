@@ -1,6 +1,6 @@
 //! Lo que muestran los applets y no está en la configuración. Lo juntan otros hilos.
 
-use std::{ffi::OsString, path::PathBuf};
+use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
 use jiff::tz::TimeZone;
 use wlwm_ipc::{Output, Render, TrayIcon};
@@ -8,8 +8,13 @@ use wlwm_system::{account::Account, audio::Audio, battery::Battery, clock::Clock
 use wlwm_theme::{Color, Installed, Skin};
 use wlwm_ui::Image;
 use wlwm_xdg::{
-    shortcut::{Problem, Shortcut},
+    shortcut::{self, Shortcut},
     themes::Theme,
+};
+
+use crate::{
+    catalog::{Catalog, Inventory},
+    packages::{Problem, Progress},
 };
 
 /// Algo que se pidió.
@@ -49,6 +54,8 @@ pub enum Need {
     Tray,
     Skins,
     Programs,
+    Inventory,
+    Catalog,
     Wallpapers,
     Layouts,
     Machine,
@@ -153,15 +160,27 @@ impl Programs {
     }
 }
 
-/// En qué está lo que se pidió desinstalar.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum Removal {
+/// En qué está el cambio de paquetes que se pidió. Hay uno por vez.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Work {
     #[default]
     Idle,
-    /// Averiguando qué se iría con el programa.
+    /// Averiguando qué cambiaría.
     Checking,
-    /// Lleva su nombre.
-    Removing(String),
+    /// Lleva si es para quitar.
+    Changing(bool, Progress),
+    /// Ya cambió, y se vuelve a leer lo que hay.
+    Reading,
+}
+
+/// En qué está la lista de los repositorios.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Refresh {
+    #[default]
+    Idle,
+    Running,
+    /// No se pudo traer.
+    Failed(Problem),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,7 +250,11 @@ pub struct Data {
     /// Skins de las que se está descargando el tema de íconos.
     pub fetching: Vec<String>,
     pub programs: Found<Programs>,
-    pub removal: Removal,
+    pub inventory: Found<Arc<Inventory>>,
+    /// Lo que hay en los repositorios.
+    pub catalog: Found<Arc<Catalog>>,
+    pub refresh: Refresh,
+    pub work: Work,
     pub wallpapers: Found<Vec<PathBuf>>,
     pub layouts: Found<Vec<Layout>>,
     pub machine: Found<Machine>,
@@ -242,9 +265,9 @@ pub struct Data {
     pub pictures: PathBuf,
     pub folder: Found<Folder>,
     /// El acceso directo que se va a editar.
-    pub read_shortcut: Option<Result<Shortcut, Problem>>,
+    pub read_shortcut: Option<Result<Shortcut, shortcut::Problem>>,
     /// Cómo salió el último cambio de un acceso directo que se pidió.
-    pub shortcut: Option<Result<(), Problem>>,
+    pub shortcut: Option<Result<(), shortcut::Problem>>,
     /// Última vista previa de una imagen: cuál es y cómo quedó.
     pub preview: Option<(Preview, Option<Image>)>,
 }

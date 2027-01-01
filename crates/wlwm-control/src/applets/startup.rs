@@ -65,10 +65,11 @@ impl Pages for Startup {
                     .find(&[&item.icon, "application-x-executable"], None, 16, ui.scale),
                 check: Some(self.enabled(item)),
                 cells: vec![item.name.clone()],
+                ..Row::default()
             });
         }
         let list = List {
-            rows,
+            rows: rows.into(),
             selected: self.selected,
             ..List::default()
         };

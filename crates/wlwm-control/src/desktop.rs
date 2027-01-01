@@ -156,8 +156,8 @@ impl View for TrashBin {
                 .map_or_else(String::new, |folder| folder.display().to_string());
             Row {
                 icon: icons[usize::from(!item.directory)].clone(),
-                check: None,
                 cells: vec![name, folder, when(&item.deleted)],
+                ..Row::default()
             }
         });
         let list = List {
@@ -170,6 +170,7 @@ impl View for TrashBin {
             selected: items
                 .iter()
                 .position(|item| Some(&item.name) == self.selected.as_ref()),
+            ..List::default()
         };
         ui.list("items", Rect::new(12.0, 38.0, width - 24.0, height - 86.0), list);
         let y = height - 35.0;

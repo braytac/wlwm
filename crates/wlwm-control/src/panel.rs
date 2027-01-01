@@ -8,14 +8,14 @@ use crate::{
     control::{BAR, Face, Id, Kind, MenuItem, Ui, Value, label},
     data::Need,
     dialogs::Message,
-    frame::{Frame, line},
+    frame::line,
     i18n::Texts,
     view::{Action, Cx, View},
     worker::Request,
 };
 
 /// Ícono propio de la ventana.
-pub const ICON: &str = include_str!("../icons/control.svg");
+const ICON: &str = include_str!("../icons/control.svg");
 const VIEWS: &str = include_str!("../icons/views.svg");
 
 /// Medidas de las capturas.
@@ -59,7 +59,6 @@ pub struct Panel {
     folded: [bool; 2],
     address: String,
     offset: f32,
-    maximized: bool,
 }
 
 /// Qué abre cada enlace del panel azul.
@@ -80,7 +79,6 @@ impl Panel {
             folded: [false; 2],
             address: Place::Home.name(texts),
             offset: 0.0,
-            maximized: false,
         }
     }
 
@@ -505,15 +503,11 @@ impl View for Panel {
     }
 
     fn size(&self) -> (u32, u32) {
-        (684, 513)
+        (676, 479)
     }
 
     fn is_main(&self) -> bool {
         true
-    }
-
-    fn set_maximized(&mut self, maximized: bool) {
-        self.maximized = maximized;
     }
 
     fn needs(&self) -> &'static [Need] {
@@ -521,12 +515,7 @@ impl View for Panel {
     }
 
     fn build(&mut self, ui: &mut Ui, size: (f32, f32), cx: &Cx) {
-        let frame = Frame {
-            active: true,
-            main: true,
-            maximized: self.maximized,
-        };
-        let area = frame.inside(size);
+        let area = Rect::new(0.0, 0.0, size.0, size.1);
         self.build_bars(ui, area, cx);
         let top = area.y + MENU + TOOLS + ADDRESS;
         let height = area.y + area.height - top;

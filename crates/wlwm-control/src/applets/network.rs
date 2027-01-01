@@ -117,12 +117,12 @@ impl Pages for Network {
                 icon: ui
                     .icons
                     .drawing((16.0, 16.0), ui.scale, art::signal(bars(point.strength))),
-                check: None,
                 cells: vec![
                     point.name.clone(),
                     format!("{} %", point.strength),
                     cx.t(state).to_owned(),
                 ],
+                ..Row::default()
             });
         }
         let empty = rows.is_empty();
@@ -133,8 +133,9 @@ impl Pages for Network {
                 (cx.t("network.signal").to_owned(), 50.0),
                 (cx.t("network.state").to_owned(), 118.0),
             ],
-            rows,
+            rows: rows.into(),
             selected: chosen.and_then(|point| wifi.points.iter().position(|other| other == point)),
+            ..List::default()
         };
         ui.enable(wifi.enabled);
         ui.list("points", Rect::new(27.0, 126.0, 332.0, 154.0), list);

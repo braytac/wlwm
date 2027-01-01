@@ -92,17 +92,16 @@ pub enum Action {
 
 pub trait View {
     fn title(&self, texts: &Texts) -> String;
-    /// Tamaño inicial con el marco. El de un diálogo no cambia.
+    /// Tamaño inicial. El de un diálogo no cambia, y cuenta el marco que tenía en XP (ver [`crate::frame`]).
     fn size(&self) -> (u32, u32);
-    /// La ventana principal: se agranda, se minimiza y tiene ícono.
+    /// La ventana principal: se agranda y se minimiza.
     fn is_main(&self) -> bool {
         false
     }
-    fn set_maximized(&mut self, _: bool) {}
     fn needs(&self) -> &'static [Need] {
         &[]
     }
-    /// Agrega los controles, sin el marco, en coordenadas de la ventana.
+    /// Agrega los controles, en las coordenadas de [`View::size`].
     fn build(&mut self, ui: &mut Ui, size: (f32, f32), cx: &Cx);
     fn event(&mut self, id: Id, value: Value, cx: &mut Cx);
     /// Cambió la configuración o algo de [`Data`].

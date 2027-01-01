@@ -7,9 +7,9 @@ use wlwm_ui::{Fonts, Image, Region, Scene};
 use crate::{
     app::{compose, fonts},
     applets::Applet,
-    control::{Id, Kind, Ui, Value},
+    control::{Id, Kind, List, Ui, Value},
     data::Data,
-    frame::Frame,
+    frame,
     i18n::Texts,
     icons::Icons,
     toolkit::{Modifiers, Toolkit},
@@ -37,7 +37,7 @@ impl Stage {
             config: Config::default(),
             data,
             texts,
-            size: view.size(),
+            size: frame::size(view.as_ref()),
             view,
             actions: Vec::new(),
             toolkit,
@@ -51,20 +51,15 @@ impl Stage {
     pub fn applet(applet: Applet, data: Data, texts: Texts) -> Self {
         let config = Config::default();
         let view = applet.open(&mut Cx::new(&config, &data, &texts));
-        Self::new(Box::new(view), data, texts)
+        Self::new(view, data, texts)
     }
 
     /// Dibuja, y con eso los controles quedan al día.
     fn scene(&mut self) -> Scene<()> {
-        let frame = Frame {
-            active: true,
-            main: self.view.is_main(),
-            maximized: false,
-        };
         let size = (self.size.0 as f32, self.size.1 as f32);
         let cx = Cx::new(&self.config, &self.data, &self.texts);
         let mut ui = Ui::new(&mut self.fonts, &mut self.icons, 1.0);
-        let root = compose(self.view.as_mut(), &mut self.toolkit, &frame, size, &cx, &mut ui);
+        let root = compose(self.view.as_mut(), &mut self.toolkit, size, &cx, &mut ui);
         Scene::new(root, size, &mut self.fonts, None)
     }
 
@@ -156,6 +151,13 @@ impl Stage {
 
     pub fn is_enabled(&self, id: &'static str) -> bool {
         self.toolkit.control(id).enabled
+    }
+
+    pub fn list(&self, id: &'static str) -> &List {
+        match &self.toolkit.control(id).kind {
+            Kind::List(list) => list,
+            _ => panic!("{id} no es una lista"),
+        }
     }
 
     /// Controles que se pueden usar, pero a los que el teclado no llega.

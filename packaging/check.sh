@@ -73,6 +73,16 @@ if command -v dnf >/dev/null || command -v apt-get >/dev/null || command -v pacm
     }
 fi
 
+for name in refresh-packages change-packages; do
+    # Sin un pedido válido no hacen nada.
+    code=0
+    "/usr/lib/wlwm/$name" --help >/dev/null 2>&1 || code=$?
+    [ "$code" = 2 ] || {
+        echo "no anda $name: $code" >&2
+        exit 1
+    }
+done
+
 remove
 left="$(echo "$files" | grep wlwm | while read -r path; do
     if [ -e "$path" ]; then echo "$path"; fi
