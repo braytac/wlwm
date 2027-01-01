@@ -144,10 +144,17 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
   derecho. Clic derecho, «Íconos del escritorio…», elige cuáles se ven (Papelera, Carpeta personal, Equipo, Panel de
   control) o los esconde todos. También está en Panel de control, «Pantalla», pestaña «Escritorio».
 - Clic derecho sobre un programa del menú inicio, «Enviar al escritorio», crea ahí un acceso directo.
+- Clic derecho en el escritorio, «Nuevo acceso directo…», crea uno a un programa instalado, o a un programa, archivo,
+  carpeta o dirección que escribas. Los de programas admiten argumentos, carpeta de inicio, ícono y terminal.
 - En el menú inicio, escribir busca. Los mosaicos de Windows 10 se arrastran, cambian de tamaño con clic derecho, y
   un clic sobre el nombre de un grupo lo cambia. El borde redimensiona el menú.
 - «Todos los programas» los agrupa por categoría. Para verlos todos juntos: Panel de control, «Barra de tareas y menú
   Inicio», pestaña «Menú de inicio».
+- El menú inicio no muestra los programas recién instalados ni los archivos recientes. En esa misma pestaña se activan,
+  y «Borrar la lista» olvida los archivos recientes, también en los demás programas.
+- El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
+  `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:
+  usá Ctrl+Shift+Esc.
 
 | Atajo | Acción |
 |---|---|
@@ -156,6 +163,7 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 | Super+Tab | vista de tareas |
 | Super+R | Ejecutar |
 | Super+X | menú de administración |
+| Ctrl+Alt+Supr, Ctrl+Shift+Esc | administrador de tareas |
 | Alt+F4 | cerrar |
 | Alt+Espacio | menú de sistema |
 | Alt+Tab, Alt+Shift+Tab | cambiar de ventana, con miniaturas |

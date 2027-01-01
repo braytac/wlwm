@@ -67,7 +67,7 @@ use crate::{
     start::{self, Outcome, StartMenuLayout, StartMsg},
     store::{self, Store, TileSize},
     system::{Keyboard, System},
-    tasks::{self, Click, Task},
+    tasks::{self, Click, Task, Window},
     toplevels::Toplevels,
     view::{CONTROL_PANEL, Ctx, Msg, User},
     worker::{self, Request, Response, Start, Worker},
@@ -92,6 +92,7 @@ struct Model {
     user: User,
     recent: Vec<Recent>,
     programs: ProgramList,
+    show_recent: bool,
     system: System,
 }
 
@@ -106,6 +107,7 @@ impl Model {
             user: &self.user,
             recent: &self.recent,
             programs: self.programs,
+            show_recent: self.show_recent,
             system: &self.system,
             now: Timestamp::now().as_second(),
             pointer: None,
@@ -243,6 +245,7 @@ pub fn run(config_path: Option<PathBuf>) -> anyhow::Result<()> {
             user,
             recent: Vec::new(),
             programs: config.start_menu.programs,
+            show_recent: config.start_menu.recent,
             system: System {
                 power: vec![Power::SignOut],
                 ..System::default()
@@ -432,7 +435,7 @@ fn watch_recent(handle: &LoopHandle<'static, App>, path: &Path) -> Option<Watche
     })
     .inspect_err(|error| warn!(%error, "lo recomendado no se va a actualizar"))
     .ok()?;
-    receive(handle, receiver, |app, ()| app.worker.ask(Request::Recent)).ok()?;
+    receive(handle, receiver, |app, ()| app.read_recent()).ok()?;
     Some(watcher)
 }
 
@@ -513,6 +516,7 @@ impl App {
             Command::StartMenu => self.toggle_start(&output, false),
             Command::RunDialog => self.open_run(&output),
             Command::AdminMenu => self.open_admin_menu(&output),
+            Command::TaskManager => self.open_task_manager(),
             Command::VolumeUp => self.step_volume(audio::STEP),
             Command::VolumeDown => self.step_volume(-audio::STEP),
             Command::Mute => self.toggle_mute(),
@@ -558,13 +562,22 @@ impl App {
         }
     }
 
-    fn scan(&self) {
+    fn scan(&mut self) {
         self.worker.ask(Request::Scan {
             icon_themes: self.model.skin.themes.icons.clone(),
             suggest: self.suggest.then(|| self.terminal()),
         });
         // Sus íconos también salen del tema.
-        self.worker.ask(Request::Recent);
+        self.read_recent();
+    }
+
+    /// Lee los archivos recientes, si se muestran.
+    fn read_recent(&mut self) {
+        if self.model.show_recent {
+            self.worker.ask(Request::Recent);
+        } else {
+            self.model.recent = Vec::new();
+        }
     }
 
     fn theme_stamp(&self) -> ThemeStamp {
@@ -599,6 +612,10 @@ impl App {
         let old = std::mem::replace(&mut self.config, config);
         self.close_popups();
         self.model.programs = self.config.start_menu.programs;
+        self.model.show_recent = self.config.start_menu.recent;
+        if old.start_menu.recent != self.config.start_menu.recent {
+            self.read_recent();
+        }
         let dressed = loaded.is_some();
         if let Some((skin, start)) = loaded {
             self.fonts.set_theme(&skin.fonts);
@@ -860,6 +877,7 @@ impl App {
                 }
                 self.close_popups();
             }
+            Msg::TaskManager => self.open_task_manager(),
             Msg::Start(msg) => {
                 if let Some(size) = self.start_size() {
                     self.start.handle(msg, size, &self.model.ctx());
@@ -868,6 +886,19 @@ impl App {
             }
             Msg::ProgramMenus => self.open_programs(),
         }
+    }
+
+    /// Si ya está abierto lo trae al frente: lxtask abriría otra ventana.
+    fn open_task_manager(&mut self) {
+        let command = self.config.programs.task_manager.clone();
+        let Some(program) = command.first() else { return };
+        let apps = &self.model.catalog.apps;
+        let ours = |window: &Window| matching::is_from(&window.app_id, program, apps);
+        match self.toplevels.find(ours) {
+            Some(id) => self.activate(id),
+            None => self.launch(Start::Command(command)),
+        }
+        self.close_popups();
     }
 
     /// Abre algo con permiso para pasar al frente.
@@ -1002,7 +1033,10 @@ impl App {
                 Some(items)
             }
             Msg::Nothing if on_bar => {
-                let mut items = vec![Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop)];
+                let mut items = vec![
+                    Item::new(&*self.model.texts.bar.show_desktop, Msg::ShowDesktop),
+                    Item::new(&*texts.task_manager, Msg::TaskManager).separated(),
+                ];
                 items.extend(self.settings_items(&["taskbar"]).into_iter().map(Item::separated));
                 Some(items)
             }
@@ -1120,6 +1154,7 @@ impl App {
             };
             items.push(Item::new(&*entry.name, open));
         }
+        items.push(Item::new(&*texts.menu.task_manager, Msg::TaskManager));
         items.push(Item::new(&*texts.menu.search, Msg::Search).separated());
         items.push(Item::new(&*texts.menu.run, Msg::RunDialog));
         let mut power = self.power_items();

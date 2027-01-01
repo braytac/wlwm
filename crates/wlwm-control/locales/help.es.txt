@@ -4,7 +4,7 @@ Abre el panel de control, o directamente uno de sus applets: appearance, display
 taskbar, mouse, keyboard, sound, network, clock, power, users, programs, defaults,
 startup, system.
 desktop-icons abre el cuadro de íconos del escritorio; trash, la papelera; y
-empty-trash pregunta si vaciarla.
+empty-trash pregunta si vaciarla. new-shortcut crea un acceso directo.
 
   --config ARCHIVO  configuración; por defecto, ~/.config/wlwm/config.toml
   -h, --help        muestra esta ayuda

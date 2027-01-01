@@ -39,6 +39,7 @@ group = true            # un botón por programa; false: uno por ventana
 
 [start_menu]
 programs = "categories" # «Todos los programas»: categories (por categoría) o all (una sola lista)
+recent = false          # programas recién instalados y archivos recientes, en los menús de Windows 10 y 11
 
 [clock]
 hours = "locale"        # locale (según el idioma), 12 o 24
@@ -62,6 +63,7 @@ command = ["wlwm-lock"] # otro bloqueador, por ejemplo ["swaylock"]
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
 polkit_agent = []       # pide la contraseña para los permisos; vacío: el primero instalado
+task_manager = ["lxtask"] # lo que abren Ctrl+Alt+Supr y Ctrl+Shift+Esc
 
 [keyboard]
 layout = "latam"        # varias, separadas por coma: "latam,us"
@@ -94,8 +96,8 @@ position = [1920, 0]
 # Acciones: close, minimize, toggle-maximize, toggle-fullscreen, snap-left, snap-right, snap-up,
 # snap-down, monitor-left, monitor-right, system-menu, show-desktop, next-window,
 # snap-layouts, previous-window, desktop-left, desktop-right, desktop-new, desktop-close, start-menu,
-# run-dialog, admin-menu, task-view, taskbar-1 a taskbar-9, next-layout, volume-up, volume-down, mute,
-# brightness-up, brightness-down, power-button, lock, quit, none.
+# run-dialog, admin-menu, task-manager, task-view, taskbar-1 a taskbar-9, next-layout, volume-up,
+# volume-down, mute, brightness-up, brightness-down, power-button, lock, quit, none.
 [shortcuts]
 "Super+T" = { run = ["foot"] }
 "Super+D" = "none"

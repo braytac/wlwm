@@ -22,6 +22,7 @@ pub struct Texts {
     pub new_name: String,
     pub rename_help: String,
     pub new_folder: String,
+    pub new_shortcut: String,
     pub open_folder: String,
     pub terminal: String,
     pub display: String,

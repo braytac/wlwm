@@ -113,6 +113,8 @@ pub enum Command {
     RunDialog,
     /// Menú de administración del botón inicio.
     AdminMenu,
+    /// Abrir el administrador de tareas, o traerlo al frente.
+    TaskManager,
     /// Abrir o alternar un elemento de la barra, desde 0.
     TaskbarItem(u8),
     /// Teclas de sonido y de brillo.

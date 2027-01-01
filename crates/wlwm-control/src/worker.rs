@@ -27,7 +27,10 @@ use wlwm_xdg::{
     icons::Icons,
     launch::{self, How},
     locale::Locale,
+    matching,
     mime::{Defaults, Types},
+    recent,
+    shortcut::{self, Place, Problem, Shortcut},
     themes, trash,
     typed::{Typed, interpret},
 };
@@ -79,6 +82,22 @@ pub enum TrashChange {
     Empty,
 }
 
+/// Qué se muestra de una carpeta, además de las que tiene adentro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listing {
+    Pictures,
+    Everything,
+    Folders,
+}
+
+/// De dónde sale un acceso directo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewShortcut {
+    /// Un programa instalado, por su id.
+    App(String),
+    Custom(Shortcut),
+}
+
 pub enum Request {
     /// Hace el cambio, si hay uno, y vuelve a leer la papelera.
     Trash(Option<TrashChange>),
@@ -101,7 +120,11 @@ pub enum Request {
     Machine,
     Startup,
     Zones,
-    Folder(PathBuf),
+    Folder(PathBuf, Listing),
+    /// Olvida los archivos recientes.
+    ClearRecent,
+    /// Crea un acceso directo en el escritorio.
+    Shortcut(NewShortcut),
     Enable(OsString, bool),
     Choose(Role, String),
     /// La vista elegida: si es la clásica.
@@ -132,6 +155,8 @@ pub enum Response {
     Trash(Vec<trash::Item>, Option<String>),
     Zones(Vec<Zone>),
     Folder(Folder),
+    /// Se creó el acceso directo, o por qué no.
+    Shortcut(Result<(), Problem>),
     /// No se pudo hacer algo, con su motivo.
     Failed(String),
     /// No se pudo abrir.
@@ -424,7 +449,19 @@ impl Reader {
             Request::Startup => return Some(Response::Startup(self.read_startup())),
             Request::Trash(change) => return Some(self.trash(change)),
             Request::Zones => return Some(Response::Zones(zones())),
-            Request::Folder(path) => return Some(Response::Folder(folder(path))),
+            Request::Folder(path, listing) => return Some(Response::Folder(folder(path, listing))),
+            Request::ClearRecent => {
+                if let Err(error) = recent::clear(&self.dirs) {
+                    return Some(Response::Failed(error.to_string()));
+                }
+            }
+            Request::Shortcut(new) => {
+                let result = self.shortcut(&new);
+                if let Err(problem) = &result {
+                    warn!(?problem, "no se creó el acceso directo");
+                }
+                return Some(Response::Shortcut(result));
+            }
             Request::Enable(id, enabled) => {
                 let item = self.startup.iter().find(|item| item.id == id)?;
                 if let Err(error) = autostart::enable(&self.dirs, item, enabled) {
@@ -468,6 +505,39 @@ impl Reader {
     fn apps(&mut self) -> &Apps {
         let (dirs, locale) = (&self.dirs, &self.locale);
         self.apps.get_or_insert_with(|| Apps::scan(dirs, locale))
+    }
+
+    fn shortcut(&mut self, new: &NewShortcut) -> Result<(), Problem> {
+        // Sin carpeta de escritorio no hay dónde dejarlo.
+        let desktop = self.dirs.desktop();
+        let desktop = desktop.ok_or_else(|| Problem::from(io::Error::from(io::ErrorKind::NotFound)))?;
+        self.apps();
+        let Some(apps) = &self.apps else { return Ok(()) };
+        let custom = match new {
+            NewShortcut::App(id) => {
+                let entry = apps.get(id).ok_or_else(|| Problem::NotFound(id.clone()))?;
+                return Ok(shortcut::add_app(&entry.file, &desktop, id)?);
+            }
+            NewShortcut::Custom(custom) => custom,
+        };
+        let types = self.types.get_or_insert_with(|| Types::load(&self.dirs));
+        let icons = &mut self.icons;
+        let icon = |place: &Place| {
+            let names = match place {
+                Place::Program(program) => {
+                    let name = program.rsplit('/').next().unwrap_or(program);
+                    let known = matching::find(name, apps).and_then(|id| apps.get(&id)?.icon.clone());
+                    return known.unwrap_or_else(|| "application-x-executable".into());
+                }
+                Place::File(path) | Place::Entry(path) => types.icon_names(&types.of(path)),
+                Place::Web(_) => ["web-browser", "internet-web-browser", "applications-internet"]
+                    .map(String::from)
+                    .to_vec(),
+            };
+            let known = names.iter().find(|name| icons.find(name, 32, 1).is_some());
+            known.or(names.first()).cloned().unwrap_or_default()
+        };
+        custom.create(&desktop, &self.dirs.home, icon).map(drop)
     }
 
     fn run(&mut self, text: &str, how: &How) -> Result<(), launch::Error> {
@@ -669,7 +739,7 @@ fn pictures(folder: &Path, depth: u8, found: &mut Vec<PathBuf>) {
 }
 
 /// Lo que hay en `path`, o en la carpeta más cercana que la contenga si no existe.
-fn folder(mut path: PathBuf) -> Folder {
+fn folder(mut path: PathBuf, listing: Listing) -> Folder {
     while !path.is_dir() && path.pop() {}
     let mut folder = Folder::default();
     for entry in fs::read_dir(&path)
@@ -684,7 +754,7 @@ fn folder(mut path: PathBuf) -> Folder {
         }
         if entry.path().is_dir() {
             folder.folders.push(name);
-        } else if is_picture(&name) {
+        } else if listing == Listing::Everything || (listing == Listing::Pictures && is_picture(&name)) {
             folder.files.push(name);
         }
     }

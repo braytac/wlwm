@@ -1,9 +1,7 @@
 //! Todo lo que lee del disco o abre programas, en un hilo aparte del que dibuja.
 
 use std::{
-    fs::{self, OpenOptions},
-    io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    io,
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
@@ -24,7 +22,7 @@ use wlwm_xdg::{
     locale::Locale,
     matching,
     mime::{Defaults, Types},
-    recent, themes,
+    recent, shortcut, themes,
     typed::{Typed, interpret},
 };
 
@@ -67,6 +65,8 @@ pub enum Start {
     App { id: String, action: Option<String> },
     /// Una carpeta o un archivo, con su programa.
     Path(PathBuf),
+    /// Un programa con sus argumentos.
+    Command(Vec<String>),
     /// Lo que se escribió en Ejecutar.
     Typed(String),
 }
@@ -170,6 +170,13 @@ impl Reader {
                     return Some(Response::NotOpened(name));
                 }
             }
+            Request::Start(Start::Command(command), how) => {
+                let words: Vec<_> = command.iter().map(Into::into).collect();
+                if let Err(error) = launch::spawn(&words, None, how.token.as_deref()) {
+                    warn!(%error, "no se pudo abrir");
+                    return command.into_iter().next().map(Response::NotOpened);
+                }
+            }
             Request::Start(Start::Typed(text), how) => {
                 let result = self.run(&text, &how);
                 if let Err(error) = &result {
@@ -181,7 +188,7 @@ impl Reader {
                 let entry = self.catalog.apps.get(&id)?;
                 // Sin carpeta de escritorio no hay dónde dejarlo.
                 let added = self.dirs.desktop().ok_or_else(|| io::ErrorKind::NotFound.into());
-                if let Err(error) = added.and_then(|folder| add_shortcut(&entry.file, &folder, &id)) {
+                if let Err(error) = added.and_then(|folder| shortcut::add_app(&entry.file, &folder, &id)) {
                     warn!(id, %error, "no se pudo crear el acceso directo");
                     return Some(Response::FileFailed(entry.name.clone()));
                 }
@@ -294,44 +301,5 @@ impl Reader {
             Some(Typed::Command(command)) => launch::spawn(&command, None, how.token.as_deref()),
             None => Err(launch::Error::NoApp(text.to_owned())),
         }
-    }
-}
-
-/// Deja en `folder` una copia de la entrada `file`, con el nombre `id` y ejecutable, que es lo que pide
-/// el escritorio para abrirla como programa. Si ya hay un archivo con ese nombre, no lo pisa.
-fn add_shortcut(file: &Path, folder: &Path, id: &str) -> io::Result<()> {
-    let contents = fs::read(file)?;
-    fs::create_dir_all(folder)?;
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true).mode(0o755);
-    match options.open(folder.join(id)) {
-        Ok(mut shortcut) => shortcut.write_all(&contents),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
-    use super::*;
-
-    #[test]
-    fn shortcuts_are_executable_and_never_overwrite() {
-        let scratch = tempfile::tempdir().unwrap();
-        let entry = scratch.path().join("editor.desktop");
-        fs::write(&entry, "[Desktop Entry]\nType=Application\n").unwrap();
-        // La carpeta todavía no existe.
-        let folder = scratch.path().join("Escritorio");
-        let shortcut = folder.join("kde-editor.desktop");
-
-        add_shortcut(&entry, &folder, "kde-editor.desktop").unwrap();
-        assert_eq!(fs::read(&shortcut).unwrap(), fs::read(&entry).unwrap());
-        assert_ne!(fs::metadata(&shortcut).unwrap().permissions().mode() & 0o100, 0);
-
-        fs::write(&shortcut, "cambiado").unwrap();
-        add_shortcut(&entry, &folder, "kde-editor.desktop").unwrap();
-        assert_eq!(fs::read_to_string(&shortcut).unwrap(), "cambiado");
     }
 }

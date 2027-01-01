@@ -15,6 +15,7 @@ pub mod locale;
 pub mod matching;
 pub mod mime;
 pub mod recent;
+pub mod shortcut;
 pub mod themes;
 pub mod trash;
 pub mod typed;

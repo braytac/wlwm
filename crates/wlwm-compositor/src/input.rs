@@ -283,6 +283,7 @@ impl Wlwm {
             Command::RunDialog => self.shell_command(ShellCommand::RunDialog),
             Command::TaskView => self.toggle_task_view(),
             Command::AdminMenu => self.shell_command(ShellCommand::AdminMenu),
+            Command::TaskManager => self.shell_command(ShellCommand::TaskManager),
             Command::TaskbarItem(index) => self.shell_command(ShellCommand::TaskbarItem(index)),
             action => {
                 if let Some(window) = self.in_use().cloned() {

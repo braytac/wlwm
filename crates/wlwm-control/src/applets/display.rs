@@ -665,7 +665,7 @@ impl Pages for Display {
     }
 
     fn answered(&mut self, answer: &Answer, cx: &mut Cx) {
-        if let Answer::Picture(path) = answer {
+        if let Answer::Path(path) = answer {
             self.desktop.value.wallpaper.clone_from(path);
             self.ask_preview(cx);
         }

@@ -15,7 +15,7 @@ pub struct Programs {
     selected: Option<usize>,
 }
 
-fn shown<'a>(cx: &'a Cx) -> Vec<&'a Program> {
+pub fn shown<'a>(cx: &'a Cx) -> Vec<&'a Program> {
     let list = cx.data.programs.ready().map_or(&[][..], |found| &found.list);
     list.iter().filter(|program| program.shown).collect()
 }

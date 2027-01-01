@@ -36,6 +36,13 @@ pub fn find(app_id: &str, apps: &Apps) -> Option<String> {
     })
 }
 
+/// Si la ventana `app_id` es del programa `command`, un nombre o una ruta.
+pub fn is_from(app_id: &str, command: &str, apps: &Apps) -> bool {
+    let name = command.rsplit('/').next().unwrap_or(command);
+    app_id.eq_ignore_ascii_case(name)
+        || find(name, apps).is_some_and(|wanted| find(app_id, apps) == Some(wanted))
+}
+
 fn program(entry: &Entry) -> Option<&str> {
     match &entry.kind {
         Kind::Application { exec, .. } => exec.program(),
@@ -89,5 +96,21 @@ mod tests {
         assert_eq!(find("visor").as_deref(), Some("visor-real.desktop"));
         assert_eq!(find("otra"), None);
         assert_eq!(find(""), None);
+    }
+
+    #[test]
+    fn a_window_belongs_to_its_command() {
+        let apps = apps(&[
+            ("lxtask.desktop", "Name=Tareas\nExec=lxtask"),
+            (
+                "org.gnome.SystemMonitor.desktop",
+                "Name=Monitor\nExec=gnome-system-monitor",
+            ),
+        ]);
+        assert!(is_from("Lxtask", "/usr/bin/lxtask", &apps));
+        assert!(is_from("org.gnome.SystemMonitor", "gnome-system-monitor", &apps));
+        assert!(!is_from("lxterminal", "lxtask", &apps));
+        // Dos programas desconocidos no son el mismo.
+        assert!(!is_from("otra", "htop", &apps));
     }
 }

@@ -15,6 +15,7 @@ mod panel;
 mod pictures;
 mod screens;
 mod services;
+mod shortcut;
 #[cfg(test)]
 mod stage;
 mod toolkit;

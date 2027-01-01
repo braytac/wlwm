@@ -117,6 +117,7 @@ struct Stage {
     recent: Vec<Recent>,
     system: System,
     programs: ProgramList,
+    show_recent: bool,
     /// El tema de íconos trae logotipo.
     logo: bool,
 }
@@ -205,6 +206,7 @@ impl Stage {
             logo: false,
             system: System::default(),
             programs: ProgramList::All,
+            show_recent: true,
         }
     }
 
@@ -218,6 +220,7 @@ impl Stage {
             user: &self.user,
             recent: &self.recent,
             programs: self.programs,
+            show_recent: self.show_recent,
             system: &self.system,
             now: 0,
             pointer: None,
@@ -371,6 +374,14 @@ fn start_menu() {
         stage.check(&format!("start-{name}"), size, |ctx, fonts| {
             menu.view(size, ctx, fonts)
         });
+        if skin == "win11" {
+            // Sin lo recomendado, que es lo de fábrica.
+            stage.show_recent = false;
+            stage.check(&format!("start-plain-{name}"), size, |ctx, fonts| {
+                menu.view(size, ctx, fonts)
+            });
+            stage.show_recent = true;
+        }
         menu.insert("pp", &stage.ctx());
         stage.check(&format!("search-{name}"), size, |ctx, fonts| {
             menu.view(size, ctx, fonts)

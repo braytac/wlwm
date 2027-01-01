@@ -1024,6 +1024,7 @@ mod tests {
         user: User,
         system: System,
         programs: ProgramList,
+        show_recent: bool,
     }
 
     impl Fixture {
@@ -1056,6 +1057,7 @@ mod tests {
                     ..System::default()
                 },
                 programs: ProgramList::All,
+                show_recent: true,
             }
         }
 
@@ -1070,6 +1072,7 @@ mod tests {
                 system: &self.system,
                 recent: &[],
                 programs: self.programs,
+                show_recent: self.show_recent,
                 now: 0,
                 pointer: None,
             }

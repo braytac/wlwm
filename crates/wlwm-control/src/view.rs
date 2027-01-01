@@ -61,7 +61,8 @@ impl<'a> Cx<'a> {
 /// Lo que un cuadro le contesta a la ventana que lo abrió.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
-    Picture(PathBuf),
+    /// Un archivo o una carpeta.
+    Path(PathBuf),
     /// Contraseña de una red, por su id.
     Password(String, String),
     /// Qué hacer con los monitores a prueba.

@@ -1,6 +1,12 @@
 //! Archivos abiertos hace poco, según la especificación «Desktop Bookmarks».
 
-use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::{
+    ffi::OsString,
+    fs::{self, OpenOptions},
+    io::{self, Write},
+    os::unix::{ffi::OsStringExt, fs::OpenOptionsExt},
+    path::PathBuf,
+};
 
 use roxmltree::Document;
 
@@ -42,6 +48,33 @@ pub fn load(dirs: &Dirs, most: usize) -> Vec<Recent> {
         .filter(|recent| recent.path.is_file())
         .take(most)
         .collect()
+}
+
+/// Un historial sin nada, como el que crea GTK.
+const EMPTY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0"
+      xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks"
+      xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info"
+></xbel>
+"#;
+
+/// Olvida los archivos recientes, también para los demás programas. Los archivos no se tocan.
+pub fn clear(dirs: &Dirs) -> io::Result<()> {
+    let Some(path) = file(dirs).filter(|path| path.exists()) else {
+        return Ok(());
+    };
+    // El nombre de un archivo abierto es privado, y el historial también.
+    let temporary = path.with_extension(format!("xbel.{}", std::process::id()));
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true).mode(0o600);
+    let written = options
+        .open(&temporary)
+        .and_then(|mut file| file.write_all(EMPTY.as_bytes()))
+        .and_then(|()| fs::rename(&temporary, &path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written
 }
 
 fn parse(text: &str) -> Result<Vec<Recent>, roxmltree::Error> {
@@ -95,8 +128,6 @@ pub fn local_path(uri: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
 
     #[test]
@@ -136,6 +167,11 @@ mod tests {
         };
         assert_eq!(names(9), ["b.png", "año 1.txt"]);
         assert_eq!(names(1), ["b.png"]);
+
+        clear(&dirs).unwrap();
+        assert_eq!(load(&dirs, 9), []);
+        assert_eq!(parse(&fs::read_to_string(&file).unwrap()), Ok(Vec::new()));
+        assert!(dir.path().join("b.png").exists());
 
         fs::write(&file, &text[..text.len() - 9]).unwrap();
         assert_eq!(load(&dirs, 9), []);

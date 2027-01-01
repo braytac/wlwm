@@ -63,6 +63,15 @@ impl Toplevels {
             .collect()
     }
 
+    /// La primera que cumpla algo, también en los otros escritorios.
+    pub fn find(&self, wanted: impl Fn(&Window) -> bool) -> Option<u32> {
+        let found = self
+            .list
+            .iter()
+            .find(|toplevel| toplevel.ready && wanted(&toplevel.window));
+        found.map(|toplevel| toplevel.window.id)
+    }
+
     /// Nombres de todas, también las de otros escritorios.
     pub fn titles(&self) -> Vec<String> {
         let ready = self.list.iter().filter(|toplevel| toplevel.ready);

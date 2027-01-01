@@ -68,6 +68,13 @@ pub fn build(
             (&texts.terminal, false, Action::Terminal(folder)),
         ],
     };
+    if control && background {
+        let at = items
+            .iter()
+            .position(|(.., action)| matches!(action, Action::NewFolder(_)));
+        let new = (&texts.new_shortcut, false, Action::Control("new-shortcut"));
+        items.insert(at.map_or(items.len(), |at| at + 1), new);
+    }
     // El cuadro de íconos y lo demás de la apariencia son del panel de control.
     if control && system {
         items.push((&texts.desktop_icons, true, Action::Control("desktop-icons")));
@@ -114,5 +121,6 @@ mod tests {
         let files = vec![PathBuf::from("/e/a")];
         assert!(actions(Some(mixed), true).contains(&Action::Trash(files)));
         assert!(actions(None, false).contains(&Action::Control("desktop-icons")));
+        assert!(actions(None, false).contains(&Action::Control("new-shortcut")));
     }
 }

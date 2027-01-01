@@ -96,6 +96,7 @@ impl Stage {
             }
             let mut cx = Cx::new(&self.config, &self.data, &self.texts);
             self.view.changed(&mut cx);
+            self.actions.extend(cx.actions);
         }
         self.scene();
     }
@@ -224,6 +225,20 @@ mod tests {
         assert_eq!(stage.config.start_menu.programs, ProgramList::Categories);
         stage.click_on("apply");
         assert_eq!(stage.config.start_menu.programs, ProgramList::All);
+    }
+
+    #[test]
+    fn recent_items_are_hidden_until_asked() {
+        let mut stage = applet(Applet::Taskbar, Data::default());
+        stage.click_on(Id("tab", 1));
+        stage.click_on("clear_recent");
+        let asked = |action: &Action| matches!(action, Action::Ask(crate::worker::Request::ClearRecent));
+        assert!(stage.actions.iter().any(asked) && !stage.is_enabled("clear_recent"));
+        // Borrar la lista no es un cambio de la configuración.
+        assert!(!stage.is_enabled("apply") && !stage.config.start_menu.recent);
+        stage.click_on("recent");
+        stage.click_on("ok");
+        assert!(stage.config.start_menu.recent);
     }
 
     #[test]

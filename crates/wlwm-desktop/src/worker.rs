@@ -25,6 +25,7 @@ use wlwm_xdg::{
     launch::{self, How},
     locale::Locale,
     mime::{Defaults, Types},
+    recent::local_path,
     trash,
 };
 
@@ -348,6 +349,10 @@ impl Reader {
         let (target, mime) = match folder::trusted_entry(path, &self.locale) {
             Some(entry) => match &entry.kind {
                 Kind::Application { .. } => return launch::open(&entry, &[], how),
+                Kind::Link { url } if let Some(path) = local_path(url) => {
+                    let mime = self.types.of(&path);
+                    (Target::File(path), mime)
+                }
                 Kind::Link { url } => {
                     let scheme = url.split(':').next().unwrap_or_default().to_lowercase();
                     (Target::Uri(url.clone()), format!("x-scheme-handler/{scheme}"))

@@ -38,8 +38,12 @@ pub fn outline(color: wlwm_theme::Color) -> Style {
     Style::default().border(1.0, color)
 }
 
-/// Aplicaciones instaladas hace poco y cuándo, de la más nueva a la más vieja.
+/// Aplicaciones instaladas hace poco y cuándo, de la más nueva a la más vieja. Ninguna si no se
+/// muestran los elementos recientes.
 pub fn new_apps<'a>(ctx: &Ctx<'a>) -> Vec<(i64, &'a str)> {
+    if !ctx.show_recent {
+        return Vec::new();
+    }
     let mut recent: Vec<(i64, &str)> = ctx
         .catalog
         .shown()
