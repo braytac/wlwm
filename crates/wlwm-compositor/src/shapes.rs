@@ -15,7 +15,7 @@ use smithay::{
     },
     utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform, user_data::UserDataMap},
 };
-use tracing::error;
+use tracing::{error, warn};
 use wlwm_theme::{Color, Shadow};
 
 use crate::{geometry::Rect, render};
@@ -36,9 +36,21 @@ pub fn programs(renderer: &mut GlesRenderer) -> Option<Programs> {
     let programs = compile(renderer)
         .inspect_err(|error| error!(%error, "sin sombras, esquinas redondeadas ni desenfoque"))
         .ok();
+    release_compiler(renderer);
     let data = renderer.egl_context().user_data();
     data.insert_if_missing(|| programs.clone());
     programs
+}
+
+/// Estos son los últimos sombreadores que se compilan: los de smithay se compilan al crear el renderizador.
+/// Mesa guarda unos 8 MB para compilar más. Si hiciera falta, los vuelve a pedir.
+fn release_compiler(renderer: &mut GlesRenderer) {
+    // SAFETY: con el contexto activo, no cambia nada de lo ya compilado.
+    let released = renderer.with_context(|gl| unsafe { gl.ReleaseShaderCompiler() });
+    if let Err(error) = released {
+        warn!(%error, "no se pudo soltar el compilador de sombreadores");
+    }
+    wlwm_ui::memory::trim();
 }
 
 fn compile(renderer: &mut GlesRenderer) -> Result<Programs, GlesError> {

@@ -27,6 +27,7 @@ fn help() -> &'static str {
 }
 
 fn main() -> anyhow::Result<()> {
+    wlwm_ui::memory::return_images();
     let mut config = wlwm_config::default_path();
     let mut wanted = None;
     let mut args = std::env::args_os().skip(1);
