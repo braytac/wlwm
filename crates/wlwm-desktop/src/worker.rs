@@ -291,6 +291,11 @@ impl Reader {
                 for path in paths {
                     let path = match System::of(&path) {
                         Some(System::Home) => self.dirs.home.clone(),
+                        // Los equipos y discos solo los muestra pcmanfm; sin él, la raíz.
+                        Some(System::Computer) if launch::is_installed("pcmanfm") => {
+                            computer(&how);
+                            continue;
+                        }
                         Some(System::Computer) => "/".into(),
                         Some(System::Trash) => {
                             control(Some("trash"), None, &how);
@@ -370,6 +375,15 @@ impl Reader {
         };
         info!(path = %path.display(), mime, app = id, "abriendo");
         launch::open(app, &[target], how)
+    }
+}
+
+/// Abre pcmanfm en «Mi PC».
+fn computer(how: &How) {
+    let command = ["pcmanfm", "computer:///"].map(OsString::from);
+    if let Err(error) = launch::spawn(&command, None, how.token.as_deref()) {
+        warn!(%error, "no se pudo abrir pcmanfm");
+        not_opened("pcmanfm");
     }
 }
 

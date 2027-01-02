@@ -72,7 +72,7 @@ impl System {
     /// El ícono que se muestra. `full` dice si la papelera tiene algo.
     pub fn file(self, label: String, full: bool) -> File {
         let (names, generic): (&[&str], _) = match self {
-            Self::Home => (&["user-home", "folder-home"], Generic::Folder),
+            Self::Home => (&["folder-documents", "user-home", "folder-home"], Generic::Folder),
             Self::Computer => (&["computer"], Generic::Folder),
             Self::Trash if full => (&["user-trash-full", "user-trash"], Generic::Folder),
             Self::Trash => (&["user-trash"], Generic::Folder),
