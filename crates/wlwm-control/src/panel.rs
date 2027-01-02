@@ -6,7 +6,7 @@ use crate::{
     applets::{Applet, Category},
     art::{self, color},
     control::{BAR, Face, Id, Kind, MenuItem, Ui, Value, label},
-    data::Need,
+    data::{Data, Need},
     dialogs::Message,
     frame::line,
     i18n::Texts,
@@ -160,7 +160,7 @@ impl Panel {
             self.go(place, cx.texts);
         } else if let Some(applet) = Applet::ALL
             .into_iter()
-            .find(|applet| same(cx.texts.get(applet.text())))
+            .find(|applet| applet.is_available(cx.data) && same(cx.texts.get(applet.text())))
         {
             cx.act(Action::Open(applet));
             self.arrived(cx.texts);
@@ -438,7 +438,11 @@ impl Panel {
                     title(cx.t("panel.pick_icon"), 15),
                 );
                 top += 36.0;
-                for applet in category.applets() {
+                for applet in category
+                    .applets()
+                    .iter()
+                    .filter(|applet| applet.is_available(cx.data))
+                {
                     tiles.push((applet.id(), applet.icons(), applet.text()));
                 }
             }
@@ -462,7 +466,7 @@ impl Panel {
         ui.fill(area, color::WHITE);
         ui.clip(Some(area));
         let columns = (area.width / CELL).max(1.0) as usize;
-        for (index, applet) in sorted(cx.texts).into_iter().enumerate() {
+        for (index, applet) in sorted(cx).into_iter().enumerate() {
             let x = area.x + CELL * (index % columns) as f32;
             let y = area.y + 5.0 + CELL * (index / columns) as f32 - self.offset;
             let icon = ui.icons.find(applet.icons(), None, 32, ui.scale);
@@ -477,23 +481,28 @@ impl Panel {
     }
 
     /// Alto de lo que muestra la vista con `width` de lugar.
-    fn content(&self, width: f32) -> f32 {
+    fn content(&self, width: f32, data: &Data) -> f32 {
+        let available = |applets: &[Applet]| {
+            let found = applets.iter().filter(|applet| applet.is_available(data));
+            found.count()
+        };
         let rows = |count: usize, columns: f32| count.div_ceil(columns.max(1.0) as usize) as f32;
         if self.classic {
-            return 10.0 + CELL * rows(Applet::ALL.len(), (width / CELL).floor());
+            return 10.0 + CELL * rows(available(&Applet::ALL), (width / CELL).floor());
         }
         let columns = ((width - 21.0) / CATEGORY.0).floor();
         match self.place() {
             Place::Home => 69.0 + CATEGORY.1 * rows(Category::ALL.len(), columns),
-            Place::Category(category) => 105.0 + CATEGORY.1 * rows(category.applets().len(), columns),
+            Place::Category(category) => 105.0 + CATEGORY.1 * rows(available(category.applets()), columns),
         }
     }
 }
 
 /// En la vista clásica van por orden alfabético.
-fn sorted(texts: &Texts) -> Vec<Applet> {
+fn sorted(cx: &Cx) -> Vec<Applet> {
     let mut all = Applet::ALL.to_vec();
-    all.sort_by_key(|applet| texts.get(applet.text()).to_lowercase());
+    all.retain(|applet| applet.is_available(cx.data));
+    all.sort_by_key(|applet| cx.texts.get(applet.text()).to_lowercase());
     all
 }
 
@@ -521,10 +530,10 @@ impl View for Panel {
         let height = area.y + area.height - top;
         self.build_sidebar(ui, Rect::new(area.x, top, SIDEBAR, height), cx);
         let mut view = Rect::new(area.x + SIDEBAR, top, area.width - SIDEBAR, height);
-        let mut content = self.content(view.width);
+        let mut content = self.content(view.width, cx.data);
         if content > view.height {
             view.width -= BAR;
-            content = self.content(view.width);
+            content = self.content(view.width, cx.data);
         }
         self.offset = self.offset.clamp(0.0, (content - view.height).max(0.0));
         if self.classic {

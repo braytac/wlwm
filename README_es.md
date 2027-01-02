@@ -163,6 +163,9 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
 - Al agregar o actualizar se muestra antes todo lo que va a cambiar. Al quitar, si otros paquetes dependen de lo elegido,
   se avisa cuántos son y «Detalles» los lista; si no, no se pregunta. La contraseña la pide `mate-polkit`, que los paquetes instalan y
   wlwm abre al iniciar sesión. Se apaga o se cambia por otro en «Inicio automático», pestaña «Contraseña».
+- Servicios de systemd: Panel de control, «Rendimiento y mantenimiento», «Servicios», solo si hay `systemctl`. Lista,
+  crea, edita, inicia, habilita y enmascara las unidades del sistema y las del usuario. Para cambiar las del sistema,
+  «Desbloquear» pide la contraseña una vez, hasta que se cierra la ventana.
 - El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
   `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:
   usá Ctrl+Shift+Esc.

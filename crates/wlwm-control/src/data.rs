@@ -62,6 +62,7 @@ pub enum Need {
     Startup,
     Zones,
     Trash,
+    Units,
 }
 
 /// Un programa instalado.
@@ -261,6 +262,8 @@ pub struct Data {
     pub startup: Found<Vec<Startup>>,
     pub trash: Found<Vec<wlwm_xdg::trash::Item>>,
     pub zones: Found<Vec<Zone>>,
+    /// Las unidades de systemd.
+    pub units: crate::units::State,
     /// Carpeta de imágenes del usuario.
     pub pictures: PathBuf,
     pub folder: Found<Folder>,

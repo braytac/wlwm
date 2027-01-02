@@ -56,6 +56,29 @@ impl Properties {
 const PAGE: (f32, f32) = (9.0, 56.0);
 pub const PAGE_WIDTH: f32 = 384.0;
 
+/// Una página con sus pestañas arriba. Cada una es un control `tab` con su número.
+pub fn tabs(ui: &mut Ui, names: Vec<String>, tab: usize, page: Rect) {
+    ui.draw(page, art::page(page.width, page.height));
+    let mut x = page.x + 2.0;
+    let mut chosen = None;
+    for (index, text) in names.into_iter().enumerate() {
+        let wide = ui.text_width(&text, false) + 12.0;
+        let selected = index == tab;
+        let kind = Kind::Tab { text, selected };
+        let id = Id("tab", index as u32);
+        if selected {
+            // Va al final: tapa a las de al lado y al borde de la página.
+            chosen = Some((id, Rect::new(x - 2.0, page.y - 20.0, wide + 3.0, 21.0), kind));
+        } else {
+            ui.add(id, Rect::new(x, page.y - 18.0, wide, 18.0), kind);
+        }
+        x += wide + 1.0;
+    }
+    if let Some((id, rect, kind)) = chosen {
+        ui.add(id, rect, kind);
+    }
+}
+
 impl View for Properties {
     fn title(&self, texts: &Texts) -> String {
         let name = texts.get(self.pages.applet().text()).to_owned();
@@ -78,26 +101,8 @@ impl View for Properties {
         let tabs = self.pages.tabs(cx);
         self.tab = self.tab.min(tabs.len().saturating_sub(1));
         let page = Rect::new(PAGE.0, PAGE.1, PAGE_WIDTH + 2.0, height - PAGE.1 - 40.0);
-        ui.draw(page, art::page(page.width, page.height));
-        let mut x = PAGE.0 + 2.0;
-        let mut chosen = None;
-        for (index, name) in tabs.iter().enumerate() {
-            let text = cx.texts.get(name).to_owned();
-            let wide = ui.text_width(&text, false) + 12.0;
-            let selected = index == self.tab;
-            let kind = Kind::Tab { text, selected };
-            let id = Id("tab", index as u32);
-            if selected {
-                // Va al final: tapa a las de al lado y al borde de la página.
-                chosen = Some((id, Rect::new(x - 2.0, 36.0, wide + 3.0, 21.0), kind));
-            } else {
-                ui.add(id, Rect::new(x, 38.0, wide, 18.0), kind);
-            }
-            x += wide + 1.0;
-        }
-        if let Some((id, rect, kind)) = chosen {
-            ui.add(id, rect, kind);
-        }
+        let names = tabs.iter().map(|name| cx.texts.get(name).to_owned()).collect();
+        self::tabs(ui, names, self.tab, page);
         if let Some(tab) = tabs.get(self.tab) {
             ui.at(PAGE);
             self.pages.page(tab, ui, cx);

@@ -162,6 +162,9 @@ The lock screen needs the PAM rules, which the package installs.
 - Adding or updating shows first everything that will change. When removing, if other packages depend on your choice,
   you are told how many and "Details" lists them; otherwise nothing is asked. `mate-polkit`, which the packages install and wlwm opens at log in,
   asks for the password. Turn it off or choose another one in “Startup Programs”, “Password” tab.
+- systemd services: Control Panel, "Performance and Maintenance", "Services", only where there is `systemctl`. It lists,
+  creates, edits, starts, enables and masks the units of the system and of the user. Changing those of the system needs
+  the password once, with "Unlock", until the window closes.
 - The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
   wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.
 

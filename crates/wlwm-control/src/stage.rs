@@ -144,13 +144,38 @@ impl Stage {
 
     /// Avanza con Tab hasta un control.
     pub fn tab_to(&mut self, id: &'static str) {
+        self.tab_until(|focus| focus.0 == id);
+    }
+
+    /// Lo mismo, hasta uno de varios con el mismo nombre.
+    pub fn tab_to_id(&mut self, id: Id) {
+        self.tab_until(|focus| focus == id);
+    }
+
+    fn tab_until(&mut self, found: impl Fn(Id) -> bool) {
         for _ in 0..60 {
-            if self.toolkit.focused().is_some_and(|focus| focus.0 == id) {
+            if self.toolkit.focused().is_some_and(&found) {
                 return;
             }
             self.key(Keysym::Tab);
         }
-        panic!("con Tab no se llega a {id}");
+        panic!("con Tab no se llega");
+    }
+
+    /// Le contesta un cuadro que abrió la ventana.
+    pub fn answer(&mut self, answer: &crate::view::Answer) {
+        let mut cx = Cx::new(&self.config, &self.data, &self.texts);
+        self.view.answered(answer, &mut cx);
+        self.actions.extend(cx.actions);
+        self.refresh();
+    }
+
+    /// Deja el puntero quieto en un lugar, y dice si aparece un texto al lado.
+    pub fn hover(&mut self, x: f32, y: f32) -> Option<String> {
+        let events = self.toolkit.motion(Some((x, y)));
+        self.deliver(events);
+        let mut ui = Ui::new(&mut self.fonts, &mut self.icons, 1.0);
+        self.toolkit.tip_text(&mut ui)
     }
 
     pub fn is_enabled(&self, id: &'static str) -> bool {

@@ -14,10 +14,14 @@ mod sound;
 mod startup;
 mod system;
 mod taskbar;
+mod unit_dialogs;
+mod unit_editor;
+pub mod units;
 mod users;
 
 use crate::{
     control::Id,
+    data::Data,
     dialogs::{Pages, Properties},
     view::{Cx, View},
 };
@@ -39,10 +43,11 @@ pub enum Applet {
     Defaults,
     Startup,
     System,
+    Services,
 }
 
 impl Applet {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Appearance,
         Self::Display,
         Self::Taskbar,
@@ -58,6 +63,7 @@ impl Applet {
         Self::Defaults,
         Self::Startup,
         Self::System,
+        Self::Services,
     ];
 
     /// Nombre del texto que lo nombra, sin la sección en [`Applet::named`].
@@ -78,6 +84,7 @@ impl Applet {
             Self::Defaults => "applets.defaults",
             Self::Startup => "applets.startup",
             Self::System => "applets.system",
+            Self::Services => "applets.services",
         }
     }
 
@@ -106,7 +113,13 @@ impl Applet {
             Self::Defaults => &["preferences-desktop-default-applications", "applications-other"],
             Self::Startup => &["session-properties", "system-run"],
             Self::System => &["computer"],
+            Self::Services => &["preferences-system-services", "applications-system", "system-run"],
         }
+    }
+
+    /// Si tiene sentido en este equipo.
+    pub fn is_available(self, data: &Data) -> bool {
+        self != Self::Services || data.units.available
     }
 
     pub fn id(self) -> Id {
@@ -131,6 +144,7 @@ impl Applet {
             Self::Defaults => Box::new(defaults::Defaults::new(cx)),
             Self::Startup => Box::new(startup::Startup::new(cx)),
             Self::System => Box::new(system::System),
+            Self::Services => return Box::new(units::Services::new(cx)),
         };
         Box::new(Properties::new(pages))
     }
@@ -188,7 +202,7 @@ impl Category {
             ],
             Self::Clock => &[Applet::Clock],
             Self::Sound => &[Applet::Sound],
-            Self::Maintenance => &[Applet::Power, Applet::System],
+            Self::Maintenance => &[Applet::Power, Applet::System, Applet::Services],
         }
     }
 

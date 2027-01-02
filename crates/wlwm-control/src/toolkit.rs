@@ -14,8 +14,8 @@ use wlwm_ui::{
 use crate::{
     art::Look,
     control::{
-        BAR, Control, Element, Event, Face, Id, Kind, List, Part, ROW, State, Ui, Value, field_width,
-        list_heights, popup_row, render, render_popup, thumb,
+        BAR, Control, Element, Event, Face, Id, Kind, List, Part, ROW, State, Ui, Value, cut_text,
+        field_width, list_heights, popup_row, render, render_popup, render_tip, thumb,
     },
 };
 
@@ -234,7 +234,32 @@ impl Toolkit {
             let rect = self.popup_rect(control);
             drawn.push(render_popup(&control.kind, rect, popup.offset, popup.lit, ui));
         }
+        if let (Some(at), Some(text)) = (self.pointer, self.tip_text(ui)) {
+            drawn.push(render_tip(ui, &text, at, self.size));
+        }
         drawn
+    }
+
+    /// El texto entero de lo que está bajo el puntero, si se ve cortado.
+    pub fn tip_text(&self, ui: &mut Ui) -> Option<String> {
+        if self.popup.is_some() || self.press.is_some() {
+            return None;
+        }
+        let at = self.pointer?;
+        // Los fondos y adornos no tapan al texto que va sobre ellos.
+        let control = self
+            .controls
+            .iter()
+            .rev()
+            .find(|control| visible(control, at) && !matches!(control.kind, Kind::Element(_)))?;
+        let offset = match &control.kind {
+            Kind::List(list) => {
+                let (content, view) = list_heights(list, control.rect);
+                self.offset(control.id, content - view)
+            }
+            _ => 0.0,
+        };
+        cut_text(ui, control, offset, at)
     }
 
     /// Lugar de lo que se despliega: debajo, o encima si no entra.
@@ -655,6 +680,31 @@ impl Toolkit {
         }
     }
 
+    /// Corre la barra suelta de la ventana para que se vea lo que tiene el foco.
+    fn follow(&self) -> Vec<Event> {
+        let Some((rect, clip)) = self
+            .focus
+            .and_then(|id| self.get(id))
+            .and_then(|control| Some((control.rect, control.clip?)))
+        else {
+            return Vec::new();
+        };
+        let above = clip.y + 4.0 - rect.y;
+        let below = rect.y + rect.height + 4.0 - clip.y - clip.height;
+        let step = if above > 0.0 { -above } else { below.max(0.0) };
+        let bar = self.controls.iter().find_map(|control| match control.kind {
+            Kind::Scroll { offset, content } => {
+                let most = (content - control.rect.height).max(0.0);
+                Some((control.id, offset, (offset + step).clamp(0.0, most)))
+            }
+            _ => None,
+        });
+        bar.filter(|(_, old, new)| old != new)
+            .map(|(id, _, new)| (id, Value::Number(new.round() as i32)))
+            .into_iter()
+            .collect()
+    }
+
     /// Lleva el foco al control parecido más cercano en una dirección.
     fn walk(&mut self, (dx, dy): (f32, f32)) {
         let Some(from) = self.focus.and_then(|id| self.get(id)) else {
@@ -697,15 +747,15 @@ impl Toolkit {
             Keysym::ISO_Left_Tab if modifiers.ctrl => return self.step_tab(-1),
             Keysym::Tab if modifiers.shift => {
                 self.step_focus(true);
-                return Vec::new();
+                return self.follow();
             }
             Keysym::ISO_Left_Tab => {
                 self.step_focus(true);
-                return Vec::new();
+                return self.follow();
             }
             Keysym::Tab => {
                 self.step_focus(false);
-                return Vec::new();
+                return self.follow();
             }
             Keysym::F10 => {
                 let title = self.controls.iter().map(|control| control.id);

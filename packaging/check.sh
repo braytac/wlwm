@@ -73,7 +73,7 @@ if command -v dnf >/dev/null || command -v apt-get >/dev/null || command -v pacm
     }
 fi
 
-for name in refresh-packages change-packages; do
+for name in refresh-packages change-packages change-units; do
     # Sin un pedido válido no hacen nada.
     code=0
     "/usr/lib/wlwm/$name" --help >/dev/null 2>&1 || code=$?

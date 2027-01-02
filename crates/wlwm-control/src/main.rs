@@ -22,6 +22,9 @@ mod shortcut;
 #[cfg(test)]
 mod stage;
 mod toolkit;
+mod unit_file;
+mod unit_items;
+mod units;
 mod view;
 mod worker;
 
