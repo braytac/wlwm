@@ -133,6 +133,10 @@ impl Stage {
     }
 
     /// Clic en el medio de un control.
+    pub fn rect(&self, id: &'static str) -> wlwm_ui::Rect {
+        self.toolkit.control(id).rect
+    }
+
     pub fn click_on(&mut self, id: impl Into<Id>) {
         let rect = self.toolkit.control(id).rect;
         self.click(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);

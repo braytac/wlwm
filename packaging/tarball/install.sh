@@ -101,6 +101,30 @@ cp "$here/install.sh" /usr/share/wlwm/install.sh
 chmod 755 /usr/share/wlwm/install.sh
 echo "$files" >"$list"
 
+# El archivo no instala dependencias: se avisa de las que hacen falta para pedir la contraseña y ver discos.
+agent=
+for program in /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 /usr/libexec/polkit-mate-authentication-agent-1 \
+    /usr/lib/*/polkit-mate/polkit-mate-authentication-agent-1 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
+    /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 \
+    /usr/lib/xfce-polkit/xfce-polkit /usr/libexec/xfce-polkit /usr/bin/lxqt-policykit-agent \
+    /usr/lib/hyprpolkitagent/hyprpolkitagent /usr/libexec/hyprpolkitagent /usr/lib/polkit-kde-authentication-agent-1 \
+    /usr/lib/*/libexec/polkit-kde-authentication-agent-1; do
+    [ ! -x "$program" ] || agent=$program
+done
+if [ -z "$agent" ] || ! command -v pkexec >/dev/null || [ ! -e /usr/share/gvfs/mounts ]; then
+    if command -v pacman >/dev/null; then
+        need="pacman -S --needed polkit mate-polkit gvfs gvfs-afc gvfs-gphoto2 gvfs-mtp gvfs-nfs gvfs-smb"
+    elif command -v apt-get >/dev/null; then
+        need="apt install pkexec mate-polkit gvfs gvfs-backends"
+    elif command -v dnf >/dev/null; then
+        need="dnf install polkit mate-polkit gvfs gvfs-afc gvfs-gphoto2 gvfs-mtp gvfs-nfs gvfs-smb"
+    else
+        need="polkit mate-polkit gvfs"
+    fi
+    say "To ask for the password and to show disks, also install: sudo $need" \
+        "Para que pida la contraseña y muestre los discos, instalá además: sudo $need"
+fi
+
 say 'Done. Choose "wlwm" on the login screen. With greetd, the command is wlwm-session.' \
     'Listo. Elegí «wlwm» en la pantalla de ingreso. Con greetd, el comando es wlwm-session.'
 say "To remove it: sudo /usr/share/wlwm/install.sh remove" "Para quitarlo: sudo /usr/share/wlwm/install.sh remove"

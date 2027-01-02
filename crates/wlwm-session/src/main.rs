@@ -3,7 +3,6 @@
 //! Primero arma el entorno y se vuelve a ejecutar con él: así llega completo a todo lo que abre,
 //! también al bus de D-Bus si hay que crear uno.
 
-mod agent;
 mod bus;
 mod craft;
 mod processes;

@@ -14,6 +14,7 @@ pub mod launch;
 pub mod locale;
 pub mod matching;
 pub mod mime;
+pub mod polkit;
 pub mod recent;
 pub mod shortcut;
 pub mod themes;

@@ -20,10 +20,9 @@ use signal_hook::{
 use tracing::{error, info, warn};
 use wlwm_config::{Config, Render};
 use wlwm_ipc::{Client, Event};
-use wlwm_xdg::{autostart, dirs::Dirs, launch, locale::Locale};
+use wlwm_xdg::{autostart, dirs::Dirs, launch, locale::Locale, polkit};
 
 use crate::{
-    agent,
     bus::{self, Bus},
     craft, processes, setup,
 };
@@ -49,6 +48,8 @@ pub enum Message {
     /// El equipo está por suspenderse.
     Sleeping,
     LockAsked,
+    /// Puede haber cambiado la configuración.
+    Configured,
 }
 
 /// Un programa que tiene que estar siempre abierto.
@@ -181,6 +182,8 @@ pub fn run(config: Option<PathBuf>, render: Option<Render>) -> anyhow::Result<bo
         start_by: None,
         start,
         sender,
+        agent: None,
+        watcher: None,
     };
     let result = session.watch(&messages);
     session.close(&messages);
@@ -235,6 +238,10 @@ struct Session {
     start_by: Option<Instant>,
     start: Instant,
     sender: mpsc::Sender<Message>,
+    /// El agente de polkit abierto, o el que se intentó abrir.
+    agent: Option<Part>,
+    /// Vigila la configuración para cambiar de agente sin cerrar la sesión.
+    watcher: Option<wlwm_config::Watcher>,
 }
 
 impl Session {
@@ -269,6 +276,7 @@ impl Session {
                     }
                 }
                 Ok(Message::LockAsked) => self.lock(),
+                Ok(Message::Configured) => self.agent(),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => bail!("se cortó la comunicación interna"),
             }
@@ -277,13 +285,14 @@ impl Session {
 
     /// Lo próximo que hay que hacer aunque nadie avise.
     fn next_time(&self) -> Option<Instant> {
-        let retries = self.parts.iter().filter_map(|part| part.retry);
+        let parts = self.parts.iter().chain(&self.agent);
+        let retries = parts.filter_map(|part| part.retry);
         retries.chain(self.sleep_by).chain(self.start_by).min()
     }
 
     fn act_on_time(&mut self) {
         let now = Instant::now();
-        for part in &mut self.parts {
+        for part in self.parts.iter_mut().chain(&mut self.agent) {
             if part.retry.is_some_and(|retry| retry <= now) {
                 part.open(&self.environment);
             }
@@ -358,24 +367,66 @@ impl Session {
             return;
         }
         let settings = self.settings();
-        if let Some(agent) = agent::command(&settings.programs.polkit_agent) {
-            let mut part = Part::new(agent, true);
-            part.open(&self.environment);
-            self.parts.push(part);
-        } else {
-            warn!("no hay un agente de polkit: no se va a poder pedir la contraseña para los permisos");
-        }
+        self.agent();
+        self.watch_config();
         let how = launch::How {
             terminal: settings.programs.terminal,
             token: None,
             env: self.environment.clone(),
         };
         let items = autostart::list(&Dirs::from_env(), &Locale::from_env(), setup::DESKTOP);
-        for item in items.into_iter().filter(|item| item.enabled) {
+        // El agente de polkit ya se abrió, o está apagado: su entrada no lo abre de nuevo.
+        let items = items.into_iter().filter(|item| !polkit::is_agent(&item.entry));
+        for item in items.filter(|item| item.enabled) {
             info!(programa = %item.id.display(), "inicio automático");
             if let Err(error) = launch::open(&item.entry, &[], &how) {
                 error!(%error, programa = %item.id.display(), "no se pudo abrir");
             }
+        }
+    }
+
+    /// Abre, cambia o cierra el agente de polkit según la configuración.
+    fn agent(&mut self) {
+        // Antes del inicio automático todavía no se abre nada.
+        if self.start_by.is_some() {
+            return;
+        }
+        let programs = self.settings().programs;
+        let wanted = programs
+            .polkit
+            .then(|| polkit::command(&programs.polkit_agent))
+            .flatten()
+            .map(|command| command.into_iter().map(OsString::from).collect::<Vec<_>>());
+        if self.agent.as_ref().map(|part| &part.command) == wanted.as_ref() {
+            return;
+        }
+        if let Some(pid) = self.agent.take().and_then(|part| part.pid) {
+            processes::signal(pid, Signal::TERM);
+        }
+        match wanted {
+            Some(command) => {
+                let mut part = Part::new(command, true);
+                part.open(&self.environment);
+                self.agent = Some(part);
+            }
+            None if programs.polkit => {
+                warn!("no hay un agente de polkit: no se va a poder pedir la contraseña para los permisos");
+            }
+            None => info!("el agente de polkit está apagado en la configuración"),
+        }
+    }
+
+    fn watch_config(&mut self) {
+        let Some(path) = self.config.clone().or_else(wlwm_config::default_path) else {
+            return;
+        };
+        let sender = self.sender.clone();
+        let changed = move || {
+            let _ = sender.send(Message::Configured);
+        };
+        match wlwm_config::watch(&path, &[], changed) {
+            Ok(watcher) => self.watcher = Some(watcher),
+            Err(error) => warn!(%error, "un cambio de agente va a valer desde la próxima sesión"),
         }
     }
 
@@ -407,7 +458,12 @@ impl Session {
                 if !well {
                     error!("wlwm terminó mal");
                 }
-            } else if let Some(part) = self.parts.iter_mut().find(|part| part.pid == Some(pid)) {
+            } else if let Some(part) = self
+                .parts
+                .iter_mut()
+                .chain(&mut self.agent)
+                .find(|part| part.pid == Some(pid))
+            {
                 part.fell();
             }
         }

@@ -19,6 +19,12 @@ Requires:       copyq
 Requires:       curl
 Requires:       dconf
 Requires:       glib2
+Requires:       gvfs
+Requires:       gvfs-afc
+Requires:       gvfs-gphoto2
+Requires:       gvfs-mtp
+Requires:       gvfs-nfs
+Requires:       gvfs-smb
 Requires:       gsettings-desktop-schemas
 # El complemento con el que Qt sigue el tema de GTK viene con Qt, pero no trae GTK.
 Requires:       gtk3
@@ -27,13 +33,14 @@ Requires:       unzip
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles
 Requires:       lxtask
+Requires:       mate-polkit
+Requires:       polkit
 Requires:       pam
 Requires:       qt6-qtwayland
 Requires:       libxkbcommon-x11
 Recommends:     desktop-file-utils
 Recommends:     foot
 Recommends:     fuse3
-Recommends:     mate-polkit
 Recommends:     mesa-dri-drivers
 Recommends:     NetworkManager
 Recommends:     pipewire-pulseaudio

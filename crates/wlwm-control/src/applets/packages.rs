@@ -21,6 +21,7 @@ use crate::{
     control::{Id, List, Row, Ui, Value, label},
     data::{Found, Need, Refresh, Work},
     i18n::Texts,
+    order::{self, Sort},
     packages::Manager,
     view::{Action, Cx, View},
     worker::Request,
@@ -82,6 +83,8 @@ pub struct Packages {
     focused: bool,
     /// Ya se miró si la lista era vieja.
     looked: bool,
+    /// Sin elegir, primero lo que más se parece a lo buscado.
+    sort: Sort,
 }
 
 impl Default for Packages {
@@ -95,6 +98,7 @@ impl Default for Packages {
             shown: None,
             focused: false,
             looked: false,
+            sort: None,
         }
     }
 }
@@ -150,6 +154,19 @@ impl Packages {
             }
         }
         found.sort_unstable();
+        if let Some((column, ascending)) = self.sort {
+            found.sort_by(|(_, a), (_, b)| {
+                let value = |place: usize| {
+                    let package = &catalog.list[place];
+                    match column {
+                        0 => &package.name,
+                        1 => &package.installed,
+                        _ => &package.available,
+                    }
+                };
+                order::texts(value(*a), value(*b), ascending)
+            });
+        }
         let places: Vec<usize> = found.into_iter().map(|(_, place)| place).collect();
         let row = |place: &usize| {
             let package = &catalog.list[*place];
@@ -323,6 +340,8 @@ impl View for Packages {
             rows,
             selected,
             tall: true,
+            sortable: true,
+            sort: self.sort,
         };
         let area = Rect::new(15.0, 84.0, width - 30.0, height - 192.0);
         ui.list("packages", area, list);
@@ -383,6 +402,11 @@ impl View for Packages {
             ("only_programs", Value::On(on)) => {
                 self.only_programs = on;
                 self.shown = None;
+            }
+            ("packages", Value::Sort(column)) => {
+                self.sort = order::clicked(self.sort, column, &[]);
+                self.shown = None;
+                cx.act(Action::Reveal("packages".into(), 0));
             }
             ("packages", Value::Pick(row)) => {
                 self.selected = self.package(row).map(|package| package.name.clone());
@@ -466,6 +490,7 @@ mod tests {
             summary,
             installed,
             available,
+            size: 0,
         }
     }
 

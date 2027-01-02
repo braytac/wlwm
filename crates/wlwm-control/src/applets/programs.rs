@@ -12,6 +12,7 @@ use crate::{
     control::{Element, Id, Kind, List, Row, Ui, Value, label},
     data::{Data, Need, Program, Work},
     i18n::Texts,
+    order::{self, Sort},
     packages::{Plan, Problem, Progress, Step, short},
     view::{Action, Cx, View},
     worker::Request,
@@ -58,6 +59,33 @@ pub struct Programs {
     everything: bool,
     /// Ya se puso el cursor en la búsqueda.
     focused: bool,
+    sort: Sort,
+}
+
+/// El paquete de un programa o el que ya es.
+fn package<'a>(item: &Item<'a>, data: &'a Data) -> Option<&'a Package> {
+    let inventory = data.inventory.ready()?;
+    match item {
+        Item::Program(program) => inventory.package(inventory.owners.get(&program.id)?),
+        Item::Package(package) => Some(package),
+    }
+}
+
+/// `12,5 MB`. Vacío si no se sabe.
+fn size_text(bytes: u64, spanish: bool) -> String {
+    if bytes == 0 {
+        return String::new();
+    }
+    if bytes < 1 << 20 {
+        return format!("{} KB", bytes.div_ceil(1024));
+    }
+    let (value, unit) = if bytes < 1 << 30 {
+        (bytes as f64 / f64::from(1 << 20), "MB")
+    } else {
+        (bytes as f64 / f64::from(1 << 30), "GB")
+    };
+    let text = format!("{value:.1} {unit}");
+    if spanish { text.replace('.', ",") } else { text }
 }
 
 impl Programs {
@@ -79,6 +107,29 @@ impl Programs {
                     .filter(|package| plain(&package.name).contains(&find))
                     .map(Item::Package),
             );
+        }
+        if let Some((column, ascending)) = self.sort {
+            let name = |item: &Item<'a>| match item {
+                Item::Program(program) => program.name.as_str(),
+                Item::Package(package) => package.name.as_str(),
+            };
+            items.sort_by(|a, b| {
+                let field = |item| package(item, data);
+                match column {
+                    0 => order::texts(name(a), name(b), ascending),
+                    1 => {
+                        let version = |item| field(item).map_or("", |package| &package.installed);
+                        order::texts(version(a), version(b), ascending)
+                    }
+                    _ => {
+                        let size = |item| field(item).map_or(0, |package| package.size);
+                        let (a, b) = (size(a), size(b));
+                        // Lo que no se sabe va al final.
+                        let order = if ascending { a.cmp(&b) } else { b.cmp(&a) };
+                        (a == 0).cmp(&(b == 0)).then(order)
+                    }
+                }
+            });
         }
         items
     }
@@ -156,34 +207,33 @@ impl View for Programs {
         ui.field("find", 73.0, 41.0, width - 88.0, &self.find, false);
         let items = self.items(&self.find, cx.data);
         let inventory = cx.data.inventory.ready();
-        let version = |name: Option<&String>| {
-            let package = name.and_then(|name| inventory?.package(name));
-            package.map_or_else(String::new, |package| package.installed.clone())
-        };
         let mut rows = Vec::new();
         for item in &items {
-            let (icon, name, version) = match item {
-                Item::Program(program) => {
-                    let owner = inventory.and_then(|inventory| inventory.owners.get(&program.id));
-                    (program.icon.as_str(), &program.name, version(owner))
-                }
-                Item::Package(package) => ("package-x-generic", &package.name, package.installed.clone()),
+            let (icon, name) = match item {
+                Item::Program(program) => (program.icon.as_str(), &program.name),
+                Item::Package(package) => ("package-x-generic", &package.name),
             };
+            let package = package(item, cx.data);
+            let version = package.map_or_else(String::new, |package| package.installed.clone());
+            let size = size_text(package.map_or(0, |package| package.size), cx.texts.spanish);
             rows.push(Row {
                 icon: ui
                     .icons
                     .find(&[icon, "application-x-executable"], None, 16, ui.scale),
                 check: Some(self.marked.contains(&item.key())),
-                cells: vec![name.clone(), version],
+                cells: vec![name.clone(), version, size],
                 ..Row::default()
             });
         }
         let empty = rows.is_empty();
         let list = List {
             columns: vec![
-                (cx.t("programs.list").to_owned(), 390.0),
-                (cx.t("packages.version").to_owned(), 160.0),
+                (cx.t("programs.list").to_owned(), 330.0),
+                (cx.t("packages.version").to_owned(), 130.0),
+                (cx.t("programs.size").to_owned(), 100.0),
             ],
+            sortable: true,
+            sort: self.sort,
             rows: rows.into(),
             selected: items.iter().position(|item| Some(item.key()) == self.selected),
             ..List::default()
@@ -246,6 +296,10 @@ impl View for Programs {
                 Some(key) => self.toggle(key),
                 None => {}
             },
+            ("installed", Value::Sort(column)) => {
+                self.sort = order::clicked(self.sort, column, &[2]);
+                cx.act(Action::Reveal("installed".into(), 0));
+            }
             ("everything", Value::On(on)) => {
                 self.everything = on;
                 if !on {
@@ -542,6 +596,31 @@ mod tests {
         stage.data.programs = programs(&["Cámara", "Navegador"]);
         stage.refresh();
         assert!(!stage.is_enabled("remove") && !stage.is_enabled("open"));
+    }
+
+    #[test]
+    fn a_column_title_sorts_the_list() {
+        let mut stage = stage();
+        let title = |stage: &mut Stage, x: f32| {
+            let list = stage.rect("installed");
+            stage.click(list.x + x, list.y + 8.0);
+        };
+        title(&mut stage, 20.0);
+        assert_eq!(rows(&stage), ["Archivos", "Cámara camara-1", "Navegador"]);
+        title(&mut stage, 20.0);
+        assert_eq!(rows(&stage), ["Navegador", "Cámara camara-1", "Archivos"]);
+        // Por versión: las que no se conocen quedan al final.
+        title(&mut stage, 340.0);
+        assert_eq!(rows(&stage)[0], "Cámara camara-1");
+        assert_eq!(stage.list("installed").sort, Some((1, true)));
+    }
+
+    #[test]
+    fn sizes_are_written_in_the_unit_that_fits() {
+        assert_eq!(size_text(0, true), "");
+        assert_eq!(size_text(300_000, true), "293 KB");
+        assert_eq!(size_text(13_107_200, true), "12,5 MB");
+        assert_eq!(size_text(2_147_483_648, false), "2.0 GB");
     }
 
     #[test]

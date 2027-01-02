@@ -791,6 +791,9 @@ impl Reader {
 
     fn read_startup(&mut self) -> Vec<Startup> {
         self.startup = autostart::list(&self.dirs, &self.locale, DESKTOP);
+        // El agente de polkit se maneja en su pestaña.
+        self.startup
+            .retain(|item| !wlwm_xdg::polkit::is_agent(&item.entry));
         let items = self.startup.iter().map(|item| Startup {
             id: item.id.clone(),
             name: item.entry.name.clone(),

@@ -11,6 +11,7 @@ mod dialogs;
 mod frame;
 mod i18n;
 mod icons;
+mod order;
 mod packages;
 mod panel;
 #[cfg(test)]

@@ -22,6 +22,10 @@ depends=(
     copyq qt6-wayland
     # Administrador de tareas, con Ctrl+Alt+Supr.
     lxtask
+    # La contraseña para instalar programas o abrir un disco: pkexec y quien la pide.
+    polkit mate-polkit
+    # Discos, celulares, cámaras y carpetas de red en el explorador.
+    gvfs gvfs-afc gvfs-gphoto2 gvfs-mtp gvfs-nfs gvfs-smb
     # Lo que lleva el tema de GTK a los programas Qt: el complemento viene con Qt, pero GTK es opcional.
     gtk3
 )
@@ -30,7 +34,6 @@ optdepends=(
     'desktop-file-utils: file associations of the Craft AppImages in pcmanfm'
     'foot: default terminal'
     'fuse3: run AppImages'
-    'mate-polkit: ask for the password when a change needs permission'
     'networkmanager: network panel'
     'pipewire-pulse: volume panel'
     'upower: battery indicator'

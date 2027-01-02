@@ -23,6 +23,8 @@ pub struct Package {
     pub installed: String,
     /// La de los repositorios. Vacía si está instalado y al día.
     pub available: String,
+    /// Lo que ocupa instalado, en bytes. Cero si no está instalado o no se sabe.
+    pub size: u64,
     /// Una biblioteca, o algo para desarrollar: no es un programa.
     pub library: bool,
 }
@@ -255,6 +257,7 @@ fn apt(found: &mut Found) -> Result<(), Problem> {
                 known.available.clear();
             }
             known.installed = package.installed;
+            known.size = package.size;
         } else {
             found.insert(package.name.clone(), package);
         }
@@ -305,6 +308,7 @@ fn settle(found: &mut Found, installed: Vec<Package>, newer: &HashMap<&str, &str
             .entry(package.name.clone())
             .or_insert_with(|| package.clone());
         known.installed = package.installed;
+        known.size = package.size;
         available.clone_into(&mut known.available);
     }
 }
@@ -347,37 +351,77 @@ fn dnf(found: &mut Found) -> Result<(), Problem> {
 /// Los paquetes instalados, con su versión.
 fn installed(manager: Manager) -> Result<Vec<Package>, Problem> {
     let mut found = Found::new();
-    let mut read = |text: &str| {
+    // `unit` es lo que vale cada uno del tamaño que informa el gestor.
+    let mut read = |text: &str, unit: u64| {
         for (name, version, rest) in read_fields(text) {
-            let (section, summary) = rest.split_once(TAB).unwrap_or(("", rest));
+            let mut rest = rest.splitn(3, TAB);
+            let size = rest
+                .next()
+                .and_then(|size| size.parse::<u64>().ok())
+                .unwrap_or_default();
+            let (section, summary) = (rest.next().unwrap_or_default(), rest.next().unwrap_or_default());
             // Puede haber varias versiones a la vez, como los núcleos: queda la última.
             if let Some(package) = add(&mut found, name, summary, section) {
                 version.clone_into(&mut package.installed);
+                package.size = size.saturating_mul(unit);
             }
         }
     };
     match manager {
         Manager::Apt => {
-            let fields = "${db:Status-Status}\t${Package}\t${Version}\t${Section}\t${binary:Summary}\n";
+            let fields = "${db:Status-Status}\t${Package}\t${Version}\t${Installed-Size}\t${Section}\t${binary:Summary}\n";
             let text = ask(Command::new("dpkg-query").args(["-W", "-f", fields]))?.text;
             let lines: Vec<&str> = text
                 .lines()
                 .filter_map(|line| line.strip_prefix("installed\t"))
                 .collect();
-            read(&lines.join("\n"));
+            read(&lines.join("\n"), 1024);
         }
         Manager::Pacman => {
             let text = ask(Command::new("pacman").arg("-Qs"))?.text;
             read_pacman(&text, &mut found, |package, version| {
                 version.clone_into(&mut package.installed)
             });
+            // `-Qs` no dice cuánto ocupan.
+            let details = ask(Command::new("pacman").arg("-Qi"))?.text;
+            let sizes = pacman_sizes(&details);
+            for (name, package) in &mut found {
+                package.size = sizes.get(name.as_str()).copied().unwrap_or_default();
+            }
         }
         Manager::Dnf | Manager::Yum | Manager::Zypper => {
-            let fields = "%{NAME}\t%{EVR}\t\t%{SUMMARY}\n";
-            read(&ask(Command::new("rpm").args(["-qa", "--qf", fields]))?.text);
+            let fields = "%{NAME}\t%{EVR}\t%{SIZE}\t\t%{SUMMARY}\n";
+            read(&ask(Command::new("rpm").args(["-qa", "--qf", fields]))?.text, 1);
         }
     }
     Ok(sorted(found))
+}
+
+/// `Name : hola` y, más abajo, `Installed Size : 1.50 MiB`.
+fn pacman_sizes(text: &str) -> HashMap<&str, u64> {
+    let mut name = "";
+    let mut sizes = HashMap::new();
+    for line in text.lines() {
+        let Some((field, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match field.trim() {
+            "Name" => name = value,
+            "Installed Size" => {
+                if let Some((number, unit)) = value.split_once(' ')
+                    && let Ok(number) = number.parse::<f64>()
+                {
+                    let power = ["B", "KiB", "MiB", "GiB"].iter().position(|known| *known == unit);
+                    if let Some(power) = power {
+                        sizes.insert(name, (number * 1024_f64.powi(power as i32)) as u64);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    sizes
 }
 
 /// El paquete que trae cada archivo, en el mismo orden.
@@ -495,7 +539,16 @@ mod tests {
             installed,
             available,
             library,
+            size: 0,
         }
+    }
+
+    #[test]
+    fn pacman_says_how_much_each_one_takes() {
+        let text =
+            "Name            : hola\nInstalled Size  : 1.50 MiB\n\nName : b\nInstalled Size : 20.00 B\n";
+        let sizes = pacman_sizes(text);
+        assert_eq!((sizes["hola"], sizes["b"]), (1_572_864, 20));
     }
 
     #[test]

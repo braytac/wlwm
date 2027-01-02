@@ -158,8 +158,10 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
   si tiene más de una hora, sin contraseña. En Arch, las actualizaciones van todas juntas.
 - Para desinstalar uno o varios: «Quitar programas», en el mismo lugar. Usa el gestor de paquetes que los instaló (apt,
   pacman, dnf, yum o zypper). Flatpak, Snap y AppImage no se quitan desde ahí.
-- Los dos muestran antes todo lo que va a cambiar, y necesitan `pkexec` y un agente de polkit, como `mate-polkit`, para
-  pedir la contraseña.
+- Las listas se ordenan al hacer clic en el título de una columna. La de «Quitar programas» dice además cuánto ocupa
+  cada uno.
+- Los dos muestran antes todo lo que va a cambiar. La contraseña la pide `mate-polkit`, que los paquetes instalan y
+  wlwm abre al iniciar sesión. Se apaga o se cambia por otro en «Inicio automático», pestaña «Contraseña».
 - El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
   `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:
   usá Ctrl+Shift+Esc.
