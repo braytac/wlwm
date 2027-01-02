@@ -63,6 +63,10 @@ pub struct Row {
     pub note: String,
     /// La última columna es una novedad.
     pub fresh: bool,
+    /// Un punto de color adelante, que dice cómo está.
+    pub lamp: Option<Color>,
+    /// Lo que se cuenta al posar el puntero sobre la primera columna.
+    pub about: String,
 }
 
 impl Row {
@@ -532,6 +536,93 @@ pub fn list_heights(list: &List, rect: Rect) -> (f32, f32) {
     (list.rows.len() as f32 * list.row(), rect.height - 2.0 - head)
 }
 
+/// Dónde empieza el texto de una fila: después de la casilla, el ícono y el punto.
+fn text_start(row: &Row) -> f32 {
+    let check = if row.check.is_some() { 17.0 } else { 0.0 };
+    let icon = if row.icon.is_some() { 19.0 } else { 0.0 };
+    let lamp = if row.lamp.is_some() { 14.0 } else { 0.0 };
+    3.0 + check + icon + lamp
+}
+
+/// El texto entero que hay en `x` de una fila, si se ve cortado. `second` es el segundo renglón.
+fn cut_cell(ui: &mut Ui, list: &List, row: &Row, inner: f32, x: f32, second: bool) -> Option<String> {
+    let first = list.columns.first().map_or(inner, |(_, width)| *width);
+    let note = list.tall && second && x < first;
+    if note {
+        let room = first - text_start(row) - 4.0;
+        return (ui.text_width(&row.note, false) > room).then(|| row.note.clone());
+    }
+    let mut start = 0.0;
+    for (column, text) in row.cells.iter().enumerate() {
+        let last = column + 1 >= list.columns.len();
+        let end = if last {
+            inner
+        } else {
+            start + list.columns[column].1
+        };
+        if x >= start && x < end {
+            let left = if column == 0 { text_start(row) } else { start + 5.0 };
+            let bold = (row.bold && column == 0) || (row.fresh && last);
+            return (ui.text_width(text, bold) > end - left - 4.0).then(|| text.clone());
+        }
+        start = end;
+    }
+    None
+}
+
+/// El texto entero de lo que está bajo el puntero, si no entra en su lugar, o lo que la fila cuenta
+/// de sí misma.
+pub fn cut_text(ui: &mut Ui, control: &Control, offset: f32, (x, y): (f32, f32)) -> Option<String> {
+    let rect = control.rect;
+    match &control.kind {
+        Kind::Text(label) => {
+            let (wide, tall) = ui.fonts.measure(&label.clone().lines(usize::MAX), rect.width);
+            (wide > rect.width || tall > rect.height + 1.0).then(|| label.text.to_string())
+        }
+        Kind::List(list) => {
+            let (content, view) = list_heights(list, rect);
+            let inner = rect.width - 2.0 - if content > view { BAR } else { 0.0 };
+            let y = y - (rect.y + rect.height - 1.0 - view);
+            if y < 0.0 {
+                return None;
+            }
+            let at = (y + offset) / list.row();
+            let row = list.rows.get(at as usize)?;
+            let cut = cut_cell(ui, list, row, inner, x - rect.x, at.fract() >= 0.5);
+            let first = list.columns.first().map_or(inner, |(_, width)| *width);
+            if row.about.is_empty() || x - rect.x > first {
+                return cut;
+            }
+            Some(cut.map_or_else(|| row.about.clone(), |name| format!("{name}\n{}", row.about)))
+        }
+        _ => None,
+    }
+}
+
+/// Cuadro con un texto, cerca de `at` y adentro de una ventana de `size`.
+pub fn render_tip(ui: &mut Ui, text: &str, (x, y): (f32, f32), size: (f32, f32)) -> ((f32, f32), Element) {
+    let label = label(text, color::BLACK).lines(usize::MAX);
+    let (wide, tall) = ui.fonts.measure(&label, (size.0 - 20.0).min(400.0));
+    let (width, height) = (wide + 9.0, (tall + 5.0).min(size.1));
+    // Debajo del puntero, o encima si no entra.
+    let top = if y + 20.0 + height <= size.1 {
+        y + 20.0
+    } else {
+        (y - height - 4.0).max(0.0)
+    };
+    let left = (x + 2.0).min(size.0 - width - 2.0).max(0.0);
+    let style = Style::fill(color::TIP).border(1.0, color::BLACK);
+    let parts = vec![
+        place(
+            Rect::new(0.0, 0.0, width, height),
+            Node::space(0.0, 0.0).style(style),
+        ),
+        // Un poco más ancho que lo medido: el redondeo no puede partir otro renglón.
+        place(Rect::new(4.0, 2.0, wide + 1.0, tall), Node::label(label)),
+    ];
+    place(Rect::new(left, top, width, height), stack(parts))
+}
+
 /// Dibuja una barra de desplazamiento.
 fn scrollbar(
     ui: &mut Ui,
@@ -976,6 +1067,11 @@ fn render_list(
         if let Some(icon) = &row.icon {
             rows.push(place(Rect::new(x, y, 16.0, 16.0), Node::image(icon.clone())));
             x += 19.0;
+        }
+        if let Some(color) = row.lamp {
+            let body = format!(r#"<circle cx="4.5" cy="4.5" r="4" fill="{color}"/>"#);
+            rows.push(drawing(ui, Rect::new(x + 2.0, y + 4.0, 9.0, 9.0), body));
+            x += 14.0;
         }
         let ink = if enabled { color::BLACK } else { color::DISABLED };
         let mut start = 0.0;

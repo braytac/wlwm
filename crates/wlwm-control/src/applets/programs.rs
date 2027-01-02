@@ -72,7 +72,7 @@ fn package<'a>(item: &Item<'a>, data: &'a Data) -> Option<&'a Package> {
 }
 
 /// `12,5 MB`. Vacío si no se sabe.
-fn size_text(bytes: u64, spanish: bool) -> String {
+pub fn size_text(bytes: u64, spanish: bool) -> String {
     if bytes == 0 {
         return String::new();
     }
@@ -214,6 +214,10 @@ impl View for Programs {
                 Item::Package(package) => ("package-x-generic", &package.name),
             };
             let package = package(item, cx.data);
+            let about = match item {
+                Item::Program(program) if !program.comment.is_empty() => program.comment.clone(),
+                _ => package.map_or_else(String::new, |package| package.summary.clone()),
+            };
             let version = package.map_or_else(String::new, |package| package.installed.clone());
             let size = size_text(package.map_or(0, |package| package.size), cx.texts.spanish);
             rows.push(Row {
@@ -222,6 +226,7 @@ impl View for Programs {
                     .find(&[icon, "application-x-executable"], None, 16, ui.scale),
                 check: Some(self.marked.contains(&item.key())),
                 cells: vec![name.clone(), version, size],
+                about,
                 ..Row::default()
             });
         }
@@ -647,6 +652,7 @@ mod tests {
             name: name.to_owned(),
             installed: format!("{name}-1"),
             library,
+            summary: format!("What {name} does"),
             ..Package::default()
         };
         let inventory = Inventory {
@@ -710,6 +716,17 @@ mod tests {
             Some((vec!["Cámara.desktop", "Navegador.desktop"], vec![]))
         );
         assert_eq!(stage.unreachable(), []);
+    }
+
+    #[test]
+    fn pointing_at_a_program_tells_what_it_is() {
+        let mut stage = stage();
+        let area = stage.rect("installed");
+        // «Archivos» no tiene paquete ni comentario. «Cámara» cuenta lo de su paquete.
+        assert_eq!(stage.hover(area.x + 60.0, area.y + 28.0), None);
+        let tip = stage.hover(area.x + 60.0, area.y + 45.0);
+        assert_eq!(tip.as_deref(), Some("What camara does"));
+        assert_eq!(stage.hover(area.x + 400.0, area.y + 45.0), None);
     }
 
     #[test]

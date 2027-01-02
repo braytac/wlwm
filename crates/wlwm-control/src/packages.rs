@@ -25,8 +25,8 @@ pub const REFRESH: &str = "/usr/lib/wlwm/refresh-packages";
 /// Cada cuánto se mira el avance.
 const GLANCE: Duration = Duration::from_millis(300);
 /// Lo que devuelve `pkexec` si se cerró el cuadro de la contraseña, y si no pudo pedirla.
-const DISMISSED: i32 = 126;
-const REFUSED: i32 = 127;
+pub const DISMISSED: i32 = 126;
+pub const REFUSED: i32 = 127;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Manager {
@@ -330,7 +330,7 @@ pub fn short(package: &str) -> &str {
 
 /// El renglón que explica un error: el que dice qué choca con qué, el último que dice ser un error, o
 /// el último.
-fn reason(text: &str) -> String {
+pub fn reason(text: &str) -> String {
     let lines = || text.lines().map(str::trim).filter(|line| !line.is_empty());
     let is_clash = |line: &&str| line.starts_with("Problem") || line.ends_with("are in conflict");
     let is_error = |line: &&str| line.starts_with("E: ") || line.to_lowercase().starts_with("error");

@@ -71,6 +71,8 @@ use crate::{
     services::{self, Services, Update},
     shortcut::ShortcutDialog,
     toolkit::{Modifiers, Toolkit},
+    unit_items::Scope,
+    units::{self, Units},
     view::{Action, Answer, Cx, View},
     worker::{self, Response, Worker},
 };
@@ -138,6 +140,7 @@ struct App {
     icons: Icons,
     worker: Worker,
     services: Services,
+    units: Units,
     audio: Option<std::sync::mpsc::Sender<audio::Command>>,
     ipc: Option<wlwm_ipc::Client>,
     needs: Vec<Need>,
@@ -213,6 +216,7 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
     });
     let (responses, receiver) = channel::channel();
     let (updates, update_receiver) = channel::channel();
+    let (unit_responses, unit_receiver) = channel::channel();
     let dirs = Dirs::from_env();
     let texts = Texts::from_env();
     let classic = worker::remembered(&dirs);
@@ -244,6 +248,7 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
             pictures: dirs
                 .user("PICTURES", "Pictures")
                 .unwrap_or_else(|| dirs.home.clone()),
+            units: units::State::new(units::is_available()),
             ..Data::default()
         },
         texts,
@@ -251,6 +256,7 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
         icons: Icons::default(),
         worker: worker::start(dirs, config_path.clone(), responses),
         services: Services::new(updates),
+        units: Units::new(unit_responses),
         audio: None,
         ipc: None,
         needs: Vec::new(),
@@ -262,6 +268,7 @@ pub fn run(config_path: Option<PathBuf>, start: Option<Start>) -> anyhow::Result
     };
     receive(&handle, receiver, App::respond)?;
     receive(&handle, update_receiver, App::updated)?;
+    receive(&handle, unit_receiver, App::units_answered)?;
     app.connect_ipc();
     let _watcher = config_path.and_then(|path| watch_config(&handle, path));
     match start {
@@ -461,6 +468,11 @@ impl App {
             Need::Zones => self.worker.ask(worker::Request::Zones),
             Need::Startup => self.worker.ask(worker::Request::Startup),
             Need::Trash => self.worker.ask(worker::Request::Trash(None)),
+            Need::Units => {
+                for scope in Scope::ALL {
+                    self.ask_units(units::Request::List(scope));
+                }
+            }
         }
         let timer = Timer::from_duration(PATIENCE);
         let waiting = self.handle.insert_source(timer, |_, _, app| {
@@ -651,6 +663,75 @@ impl App {
         self.data_changed();
     }
 
+    fn ask_units(&mut self, request: units::Request) {
+        if self.data.units.asked(&request) {
+            self.unfinished += usize::from(request.is_change());
+            self.units.ask(request);
+            // El candado y lo que está en marcha se ven en todas sus ventanas.
+            self.redraw();
+        }
+    }
+
+    fn units_answered(&mut self, response: units::Response) {
+        let state = &mut self.data.units;
+        let (list, problem) = match response {
+            units::Response::Listed(scope, result) => (state.listed(scope, result).then_some(scope), None),
+            units::Response::Unlocked(result) => {
+                state.unlocking = false;
+                state.unlocked = matches!(result, Ok(true));
+                self.finished();
+                // Se cerró la ventana mientras se escribía la contraseña.
+                self.lock_units();
+                (None, result.err())
+            }
+            units::Response::Changed(scope, result) => {
+                state.busy = None;
+                self.finished();
+                (Some(scope), result.err())
+            }
+            units::Response::Saved(scope, name, result) => {
+                state.saved = Some((name, result.is_ok()));
+                self.finished();
+                (Some(scope), result.err())
+            }
+            units::Response::Locked => {
+                state.unlocked = false;
+                (None, None)
+            }
+            units::Response::Read(path, text) => {
+                state.text = Some((path, text));
+                (None, None)
+            }
+            units::Response::Checked(name, found) => {
+                state.checked = Some((name, found));
+                (None, None)
+            }
+            units::Response::Log(name, lines) => {
+                state.log = Some((name, lines));
+                (None, None)
+            }
+        };
+        if let Some(scope) = list {
+            self.ask_units(units::Request::List(scope));
+        }
+        if let Some(problem) = problem {
+            let text = explain(&problem, &self.texts);
+            self.open_message(text, None);
+        }
+        self.data_changed();
+    }
+
+    /// El permiso para cambiar las unidades del sistema dura lo que su ventana.
+    fn lock_units(&mut self) {
+        let open = self
+            .windows
+            .iter()
+            .any(|open| open.view.applet() == Some(Applet::Services));
+        if self.data.units.unlocked && !open {
+            self.ask_units(units::Request::Lock);
+        }
+    }
+
     fn network_failed(&mut self, failure: &network::Failure) {
         let (id, needs) = match failure {
             network::Failure::NeedsPassword(id) => (id, true),
@@ -759,6 +840,7 @@ impl App {
                 self.unfinished += usize::from(request.is_change());
                 self.services.ask(request);
             }
+            Action::Units(request) => self.ask_units(request),
             Action::Audio(command) => {
                 if let Some(audio) = &self.audio {
                     // Solo falla si se cortó, y entonces el applet ya lo muestra.
@@ -911,13 +993,19 @@ impl App {
         for child in children {
             self.close(child);
         }
+        // Los que siguen pasan a la ventana que había abierto a esta: si no, podían quedar detrás.
+        let above = self.window(id).and_then(|open| open.parent);
+        let window = above
+            .and_then(|above| self.window(above))
+            .map(|open| open.window.clone());
         for open in &mut self.windows {
             if open.parent == Some(id) {
-                open.parent = None;
-                open.window.set_parent(None);
+                open.parent = above;
+                open.window.set_parent(window.as_ref());
             }
         }
         self.windows.retain(|open| open.id != id);
+        self.lock_units();
         if self.windows.is_empty() {
             self.unfinished += 1;
             self.worker.ask(worker::Request::Finish);

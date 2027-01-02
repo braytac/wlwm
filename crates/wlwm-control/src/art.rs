@@ -28,6 +28,13 @@ pub mod color {
     pub const NOTE: Color = rgb(0x55_5555);
     /// Una versión nueva.
     pub const FRESH: Color = rgb(0x1c_7a1c);
+    /// Fondo del texto que aparece al dejar el mouse encima.
+    pub const TIP: Color = rgb(0xff_ffe1);
+    /// Cómo está una unidad de systemd: en marcha, con una falla, cambiando o parada.
+    pub const LAMP_ON: Color = rgb(0x2e_9e3f);
+    pub const LAMP_FAILED: Color = rgb(0xd1_3438);
+    pub const LAMP_CHANGING: Color = rgb(0xe8_a317);
+    pub const LAMP_OFF: Color = rgb(0xb8_b8ae);
     pub const GROUP_TITLE: Color = rgb(0x00_46d5);
     pub const GROUP_BORDER: Color = rgb(0xd0_d0bf);
     pub const LINK: Color = rgb(0x21_5dc6);

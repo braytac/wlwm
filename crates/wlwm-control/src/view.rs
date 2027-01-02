@@ -10,7 +10,9 @@ use crate::{
     control::{Id, Ui, Value},
     data::{Data, Need},
     i18n::Texts,
-    services, worker,
+    services,
+    unit_items::Scope,
+    units, worker,
 };
 
 /// Lo que una ventana puede mirar y pedir.
@@ -67,6 +69,12 @@ pub enum Answer {
     Password(String, String),
     /// Qué hacer con los monitores a prueba.
     KeepScreens(bool),
+    /// Lo que se eligió de una lista, por su nombre.
+    Names(Vec<String>),
+    /// La unidad de systemd que se guardó.
+    Saved(Scope, String),
+    /// Se confirmó lo que se preguntó.
+    Yes,
 }
 
 pub enum Action {
@@ -79,6 +87,7 @@ pub enum Action {
     Configure(Box<Config>),
     Ask(worker::Request),
     Service(services::Request),
+    Units(units::Request),
     Audio(audio::Command),
     Compositor(wlwm_ipc::Request),
     /// Abre un programa por su id.
