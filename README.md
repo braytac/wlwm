@@ -159,7 +159,8 @@ The lock screen needs the PAM rules, which the package installs.
 - To uninstall one or several: "Remove Programs", in the same place. It uses the package manager that installed them
   (apt, pacman, dnf, yum or zypper). Flatpak, Snap and AppImage programs can't be removed from there.
 - Click a column title to sort either list. “Remove programs” also shows how much space each one takes.
-- Both show first everything that will change. `mate-polkit`, which the packages install and wlwm opens at log in,
+- Adding or updating shows first everything that will change. When removing, if other packages depend on your choice,
+  you are told how many and "Details" lists them; otherwise nothing is asked. `mate-polkit`, which the packages install and wlwm opens at log in,
   asks for the password. Turn it off or choose another one in “Startup Programs”, “Password” tab.
 - The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
   wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.

@@ -102,14 +102,14 @@ pub fn shape(window: &Window, metrics: &wlwm_theme::Window) -> Shape {
             border: metrics.border_width,
         },
     };
-    // Los diálogos llevan solo el botón de cerrar.
+    // Los diálogos llevan solo el botón de cerrar, salvo los del panel de control que se agrandan.
     let dialog = parent(window).is_some();
     let resizable = is_resizable(window);
     Shape {
         trim,
         caption: Caption::new(metrics),
         minimizable: !dialog,
-        maximizable: !dialog && resizable,
+        maximizable: resizable && (!dialog || names(window).1 == "wlwm-control"),
         resizable: resizable && matches!(layout, Layout::Floating | Layout::Snapped(_)),
     }
 }

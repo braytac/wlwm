@@ -98,6 +98,10 @@ pub trait View {
     fn is_main(&self) -> bool {
         false
     }
+    /// Un cuadro que se agranda y se maximiza.
+    fn is_resizable(&self) -> bool {
+        false
+    }
     fn needs(&self) -> &'static [Need] {
         &[]
     }

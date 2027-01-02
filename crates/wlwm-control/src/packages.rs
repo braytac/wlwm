@@ -93,36 +93,77 @@ impl Manager {
         })
     }
 
-    /// Lo que se quita junto con unos paquetes.
-    fn with(self, packages: &[String]) -> Result<Vec<String>, Problem> {
-        let mut all = match self {
+    /// Lo que se quita junto con unos paquetes: los que dependen de ellos, y los que quedan sin uso.
+    fn with(self, packages: &[String]) -> Result<(Vec<String>, Vec<String>), Problem> {
+        let (mut dependents, mut unused) = match self {
             Self::Apt => {
                 let output = ask(Command::new("apt-get").args(["-s", "remove"]).args(packages))?;
                 if !output.success {
                     return Err(output.problem());
                 }
-                simulated(&output.text).1
+                (simulated(&output.text).1, Vec::new())
             }
             Self::Pacman => {
-                let options = ["-Rs", "--print", "--print-format", "%n"];
-                let output = ask(Command::new("pacman").args(options).args(packages))?;
-                if !output.success {
-                    let needed = pacman_needed(&output.both());
-                    return Err(if needed.is_empty() {
-                        output.problem()
-                    } else {
-                        Problem::Needed(needed)
-                    });
-                }
-                output.text.lines().map(str::to_owned).collect()
+                let names = |options: &str| -> Result<Vec<String>, Problem> {
+                    let options = [options, "--print", "--print-format", "%n"];
+                    let output = ask(Command::new("pacman").args(options).args(packages))?;
+                    if !output.success {
+                        return Err(output.problem());
+                    }
+                    Ok(output.text.lines().map(str::to_owned).collect())
+                };
+                // `c`, en cascada: también los que dependen. `s`: además, lo que queda sin uso.
+                let dependents = names("-Rc")?;
+                let mut unused = names("-Rsc")?;
+                unused.retain(|name| !dependents.contains(name));
+                (dependents, unused)
             }
-            Self::Dnf | Self::Yum | Self::Zypper => rpm_dependents(packages)?,
+            Self::Dnf => {
+                let options = ["-C", "--assumeno", "remove"];
+                let output = ask(Command::new("dnf").args(options).args(packages))?;
+                match removed(&output.text) {
+                    Some(found) => found,
+                    // Sin la caché de la persona, dnf no arma la tabla: se pregunta a rpm.
+                    None => (rpm_dependents(packages)?, Vec::new()),
+                }
+            }
+            Self::Yum | Self::Zypper => (rpm_dependents(packages)?, Vec::new()),
         };
-        all.retain(|other| !packages.iter().any(|package| short(other) == short(package)));
-        all.sort();
-        all.dedup();
-        Ok(all)
+        let asked = |other: &str| packages.iter().any(|package| short(other) == short(package));
+        for list in [&mut dependents, &mut unused] {
+            list.retain(|other| !asked(other));
+            list.sort();
+            list.dedup();
+        }
+        Ok((dependents, unused))
     }
+}
+
+/// Los que dependen y los que quedan sin uso, de la tabla que dnf 5 muestra antes de quitar.
+fn removed(text: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let (mut dependents, mut unused) = (Vec::new(), Vec::new());
+    let mut section = None;
+    let mut found = false;
+    for line in text.lines() {
+        if line.starts_with("Transaction Summary") {
+            break;
+        }
+        if line.ends_with(':') && !line.starts_with(' ') {
+            section = Some(line);
+            found |= line.starts_with("Removing");
+            continue;
+        }
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let (Some(section), [name, _, _, ..]) = (section, words.as_slice()) else {
+            continue;
+        };
+        if section.starts_with("Removing dependent") {
+            dependents.push((*name).to_owned());
+        } else if section.starts_with("Removing unused") {
+            unused.push((*name).to_owned());
+        }
+    }
+    found.then_some((dependents, unused))
 }
 
 /// Por qué no se puede hacer un cambio.
@@ -130,8 +171,6 @@ impl Manager {
 pub enum Problem {
     /// Ningún gestor conocido lo instaló. Lleva su nombre y su archivo.
     NotAPackage(String, PathBuf),
-    /// Otros paquetes lo necesitan, y este gestor no los quita.
-    Needed(Vec<String>),
     /// Se iría también este escritorio.
     Desktop,
     /// No hay con qué pedir la contraseña.
@@ -167,8 +206,10 @@ pub struct Plan {
     pub upgrade: Vec<Step>,
     /// Lo que hace falta para eso.
     pub needed: Vec<Step>,
-    /// Los otros paquetes que se van.
+    /// Los otros paquetes que se van. Al quitar, los que dependen de lo elegido.
     pub gone: Vec<String>,
+    /// Al quitar, lo que queda sin uso y también se va.
+    pub unused: Vec<String>,
     /// El gestor no dijo todo lo que cambia.
     pub vague: bool,
 }
@@ -183,6 +224,7 @@ impl Plan {
             upgrade: Vec::new(),
             needed: Vec::new(),
             gone: Vec::new(),
+            unused: Vec::new(),
             vague: false,
         }
     }
@@ -210,7 +252,7 @@ impl Plan {
     /// Cuántos paquetes cambian.
     fn total(&self) -> usize {
         let added = self.install.len() + self.upgrade.len() + self.needed.len();
-        added + self.remove.len() + self.gone.len()
+        added + self.remove.len() + self.gone.len() + self.unused.len()
     }
 }
 
@@ -379,17 +421,6 @@ fn replaced(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `:: removing zlib breaks dependency 'zlib' required by curl`
-fn pacman_needed(text: &str) -> Vec<String> {
-    let names = text
-        .lines()
-        .filter_map(|line| Some(line.split_once("' required by ")?.1.trim().to_owned()));
-    let mut names: Vec<_> = names.collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
 /// `libzypp >= 17.38 is needed by (installed) zypper-1.14.103-1.1.x86_64`
 fn rpm_needed(text: &str) -> Vec<&str> {
     let mut names: Vec<_> = text
@@ -480,14 +511,20 @@ pub fn plan_removal(targets: &[Target]) -> Result<Plan, Problem> {
     let Some(manager) = manager else {
         return Err(Problem::Failed(String::new()));
     };
-    let gone = manager.with(&remove)?;
-    if remove.iter().chain(&gone).any(|package| is_own(package)) {
+    let (gone, unused) = manager.with(&remove)?;
+    if remove
+        .iter()
+        .chain(&gone)
+        .chain(&unused)
+        .any(|package| is_own(package))
+    {
         return Err(Problem::Desktop);
     }
     Ok(Plan {
         chosen: targets.iter().map(|target| target.name.clone()).collect(),
         remove,
         gone,
+        unused,
         ..Plan::new(manager)
     })
 }
@@ -720,13 +757,21 @@ hola:amd64, hola-data: /usr/share/applications/hola.desktop
 
     #[test]
     fn what_goes_away_is_read_from_each_manager() {
-        let pacman = "\
-error: failed to prepare transaction (could not satisfy dependencies)
-:: removing zlib breaks dependency 'zlib' required by curl
-:: removing zlib breaks dependency 'libz.so=1-64' required by curl
-:: removing zlib breaks dependency 'zlib' required by binutils
+        let dnf = "\
+Package         Arch   Version  Repository      Size
+Removing:
+ hola           noarch 1-1      @System      0.0   B
+Removing dependent packages:
+ usa-hola       noarch 1-1      @System      0.0   B
+Removing unused dependencies:
+ hola-datos     noarch 1-1      @System      0.0   B
+
+Transaction Summary:
+ Removing:      3 packages
 ";
-        assert_eq!(pacman_needed(pacman), ["binutils", "curl"]);
+        let found = (vec!["usa-hola".to_owned()], vec!["hola-datos".to_owned()]);
+        assert_eq!(removed(dnf), Some(found));
+        assert_eq!(removed("No match for argument: hola\n"), None);
         let rpm = "\
 error: Failed dependencies:
 \tlibzypp >= 17.38.19 is needed by (installed) zypper-1.14.103-1.1.x86_64
