@@ -57,7 +57,7 @@ use wlwm_xdg::{dirs::Dirs, launch::How};
 use crate::{
     applets::{
         Applet,
-        programs::{ConfirmChange, explain},
+        programs::{ConfirmChange, RemovalWarning, explain},
     },
     control::{Element, Event, Ui, Value},
     data::{Data, Found, Need, Refresh, Work},
@@ -563,6 +563,13 @@ impl App {
                 // Si se cerró el applet, ya no interesa.
                 if let Some(parent) = parent.map(|open| open.id) {
                     match result {
+                        // Si nada depende de lo elegido, se quita sin preguntar.
+                        Ok(plan) if removing && plan.gone.is_empty() => {
+                            self.perform(parent, Action::Ask(worker::Request::Change(plan)));
+                        }
+                        Ok(plan) if removing => {
+                            self.open(Box::new(RemovalWarning::new(*plan)), Some(parent));
+                        }
                         Ok(plan) => self.open(Box::new(ConfirmChange::new(*plan)), Some(parent)),
                         Err(problem) => {
                             let text = explain(&problem, &self.texts);
@@ -860,6 +867,9 @@ impl App {
         window.set_title(view.title(&self.texts));
         if view.is_main() {
             window.set_min_size(Some(SMALLEST));
+        } else if view.is_resizable() {
+            // Sin máximo: se agranda y se maximiza.
+            window.set_min_size(Some(size));
         } else {
             window.set_min_size(Some(size));
             window.set_max_size(Some(size));
@@ -1085,7 +1095,7 @@ impl WindowHandler for App {
         };
         let own = frame::size(open.view.as_ref());
         let (width, height) = configure.new_size;
-        let size = if open.view.is_main() {
+        let size = if open.view.is_main() || open.view.is_resizable() {
             (
                 width.map_or(own.0, |width| width.get()),
                 height.map_or(own.1, |height| height.get()),

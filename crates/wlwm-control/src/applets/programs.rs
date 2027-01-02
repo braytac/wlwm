@@ -353,7 +353,6 @@ pub fn explain(problem: &Problem, texts: &Texts) -> String {
                 texts.with("programs.not_a_package", &file.to_string_lossy())
             )
         }
-        Problem::Needed(packages) => texts.with("programs.needed", &packages.join(", ")),
         Problem::Desktop => texts.get("programs.desktop").to_owned(),
         Problem::NoPassword => texts.get("programs.no_password").to_owned(),
         Problem::Denied => texts.get("programs.denied").to_owned(),
@@ -361,7 +360,7 @@ pub fn explain(problem: &Problem, texts: &Texts) -> String {
     }
 }
 
-/// Pregunta antes de cambiar paquetes, con todo lo que va a pasar.
+/// Pregunta antes de instalar o actualizar, con todo lo que va a pasar.
 pub struct ConfirmChange {
     plan: Plan,
 }
@@ -369,10 +368,6 @@ pub struct ConfirmChange {
 impl ConfirmChange {
     pub fn new(plan: Plan) -> Self {
         Self { plan }
-    }
-
-    fn removes(&self) -> bool {
-        !self.plan.remove.is_empty()
     }
 
     /// Qué pasa con cada cosa. Lo que ya dice la pregunta no se repite.
@@ -385,14 +380,8 @@ impl ConfirmChange {
             };
             steps.iter().map(text).collect()
         };
-        let chosen = if plan.chosen.len() > 1 {
-            plan.chosen.clone()
-        } else {
-            Vec::new()
-        };
         let gone = plan.gone.iter().map(|name| short(name).to_owned()).collect();
         let parts = [
-            ("packages.to_remove", chosen),
             ("packages.to_install", steps(&plan.install)),
             ("packages.to_upgrade", steps(&plan.upgrade)),
             ("packages.needed", steps(&plan.needed)),
@@ -412,35 +401,23 @@ impl ConfirmChange {
 
 impl View for ConfirmChange {
     fn title(&self, texts: &Texts) -> String {
-        let name = if self.removes() {
-            "programs.remove_title"
-        } else {
-            "packages.confirm"
-        };
-        texts.get(name).to_owned()
+        texts.get("packages.confirm").to_owned()
     }
 
     fn size(&self) -> (u32, u32) {
-        let short = self.plan.chosen.len() == 1 && self.plan.gone.is_empty();
-        if short { (400, 130) } else { (460, 340) }
+        (460, 340)
     }
 
     fn build(&mut self, ui: &mut Ui, (width, height): (f32, f32), cx: &Cx) {
-        let removes = self.removes();
-        let icon = if removes {
-            "dialog-warning"
-        } else {
-            "system-software-install"
-        };
-        let icon = ui.icons.find(&[icon, "dialog-information"], None, 32, ui.scale);
+        let names = ["system-software-install", "dialog-information"];
+        let icon = ui.icons.find(&names, None, 32, ui.scale);
         ui.image(Rect::new(16.0, 42.0, 32.0, 32.0), icon);
-        let question = match self.plan.chosen.as_slice() {
-            [] if self.plan.vague => cx.t("packages.vague").to_owned(),
-            [] => cx.t("packages.ask").to_owned(),
-            [name] => cx.texts.with("programs.ask", name),
-            names => cx.texts.with("programs.ask_many", &names.len().to_string()),
-        };
-        ui.paragraph(62.0, 42.0, width - 80.0, 2, &question);
+        let question = cx.t(if self.plan.vague {
+            "packages.vague"
+        } else {
+            "packages.ask"
+        });
+        ui.paragraph(62.0, 42.0, width - 80.0, 2, question);
         let rows = self.rows(cx.texts);
         if !rows.is_empty() {
             let list = List {
@@ -451,8 +428,7 @@ impl View for ConfirmChange {
             ui.list("changes", area, list);
         }
         let (y, middle) = (height - 35.0, width / 2.0);
-        let yes = cx.t(if removes { "programs.yes" } else { "dialog.ok" });
-        ui.button("yes", middle - 95.0, y, 90.0, yes);
+        ui.button("yes", middle - 95.0, y, 90.0, cx.t("dialog.ok"));
         // No cambiar nada es lo seguro: es lo que hace Intro.
         ui.default_button("cancel", middle + 5.0, y, 90.0, cx.t("dialog.cancel"));
     }
@@ -464,6 +440,178 @@ impl View for ConfirmChange {
             _ => return,
         }
         cx.act(Action::Close);
+    }
+}
+
+/// Cuántos se nombran en el aviso; el resto está en «Detalles».
+const NAMED: usize = 5;
+
+/// Avisa que al quitar se van además los paquetes que dependen de lo elegido.
+pub struct RemovalWarning {
+    plan: Plan,
+}
+
+impl RemovalWarning {
+    pub fn new(plan: Plan) -> Self {
+        Self { plan }
+    }
+}
+
+impl View for RemovalWarning {
+    fn title(&self, texts: &Texts) -> String {
+        texts.get("programs.remove_title").to_owned()
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (430, 270)
+    }
+
+    fn build(&mut self, ui: &mut Ui, (width, height): (f32, f32), cx: &Cx) {
+        let icon = ui
+            .icons
+            .find(&["dialog-warning", "dialog-information"], None, 32, ui.scale);
+        ui.image(Rect::new(16.0, 42.0, 32.0, 32.0), icon);
+        let count = self.plan.gone.len();
+        let text = if count == 1 {
+            cx.t("programs.drags_one").to_owned()
+        } else {
+            cx.texts.with("programs.drags", &count.to_string())
+        };
+        ui.paragraph(62.0, 42.0, width - 80.0, 3, &text);
+        let mut y = 94.0;
+        for name in self.plan.gone.iter().take(NAMED) {
+            ui.text(74.0, y, width - 90.0, short(name));
+            y += 17.0;
+        }
+        if count > NAMED {
+            ui.text(74.0, y, width - 90.0, "…");
+        }
+        let (y, middle) = (height - 35.0, width / 2.0);
+        ui.button("yes", middle - 140.0, y, 90.0, cx.t("dialog.ok"));
+        // No quitar nada es lo seguro: es lo que hace Intro.
+        ui.default_button("cancel", middle - 45.0, y, 90.0, cx.t("dialog.cancel"));
+        ui.button("details", middle + 50.0, y, 90.0, cx.t("programs.details"));
+    }
+
+    fn event(&mut self, id: Id, _: Value, cx: &mut Cx) {
+        match id.0 {
+            "yes" => cx.act(Action::Ask(Request::Change(Box::new(self.plan.clone())))),
+            "cancel" => {}
+            "details" => {
+                cx.act(Action::Show(Box::new(RemovalDetails::new(&self.plan))));
+                return;
+            }
+            _ => return,
+        }
+        cx.act(Action::Close);
+    }
+}
+
+/// Por qué se va cada paquete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Reason {
+    Chosen,
+    Depends,
+    Unused,
+}
+
+impl Reason {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Chosen => "programs.reason_chosen",
+            Self::Depends => "programs.reason_depends",
+            Self::Unused => "programs.reason_unused",
+        }
+    }
+}
+
+/// Todos los paquetes que se van, en una ventana que se agranda.
+struct RemovalDetails {
+    list: Vec<(String, Reason)>,
+    selected: Option<usize>,
+    sort: Sort,
+}
+
+impl RemovalDetails {
+    fn new(plan: &Plan) -> Self {
+        let parts = [
+            (&plan.remove, Reason::Chosen),
+            (&plan.gone, Reason::Depends),
+            (&plan.unused, Reason::Unused),
+        ];
+        let list = parts
+            .into_iter()
+            .flat_map(|(names, reason)| names.iter().map(move |name| (short(name).to_owned(), reason)))
+            .collect();
+        Self {
+            list,
+            selected: None,
+            sort: None,
+        }
+    }
+}
+
+impl View for RemovalDetails {
+    fn title(&self, texts: &Texts) -> String {
+        texts.get("programs.details_title").to_owned()
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (460, 420)
+    }
+
+    fn is_resizable(&self) -> bool {
+        true
+    }
+
+    fn build(&mut self, ui: &mut Ui, (width, height): (f32, f32), cx: &Cx) {
+        let total = cx.texts.with("programs.total", &self.list.len().to_string());
+        ui.text(15.0, 40.0, width - 30.0, &total);
+        let rows: Vec<Row> = self
+            .list
+            .iter()
+            .map(|(name, reason)| Row {
+                cells: vec![name.clone(), cx.t(reason.text()).to_owned()],
+                ..Row::default()
+            })
+            .collect();
+        // El nombre se lleva lo que sobra al agrandar.
+        let name = (width - 240.0).max(150.0);
+        let list = List {
+            columns: vec![
+                (cx.t("programs.package").to_owned(), name),
+                (cx.t("programs.reason").to_owned(), 190.0),
+            ],
+            rows: rows.into(),
+            selected: self.selected,
+            sortable: true,
+            sort: self.sort,
+            ..List::default()
+        };
+        ui.list("all", Rect::new(15.0, 60.0, width - 30.0, height - 108.0), list);
+        ui.default_button("cancel", width - 90.0, height - 35.0, 75.0, cx.t("dialog.close"));
+    }
+
+    fn event(&mut self, id: Id, value: Value, cx: &mut Cx) {
+        match (id.0, value) {
+            ("all", Value::Pick(row)) => self.selected = Some(row),
+            ("all", Value::Sort(column)) => {
+                self.sort = order::clicked(self.sort, column, &[]);
+                if let Some((column, ascending)) = self.sort {
+                    self.list.sort_by(|a, b| {
+                        let order = if column == 0 {
+                            order::texts(&a.0, &b.0, true)
+                        } else {
+                            a.1.cmp(&b.1).then_with(|| order::texts(&a.0, &b.0, true))
+                        };
+                        if ascending { order } else { order.reverse() }
+                    });
+                }
+                self.selected = None;
+            }
+            ("cancel", _) => cx.act(Action::Close),
+            _ => {}
+        }
     }
 }
 
@@ -623,31 +771,45 @@ mod tests {
         assert_eq!(size_text(2_147_483_648, false), "2.0 GB");
     }
 
-    #[test]
-    fn a_change_has_to_be_confirmed() {
-        let plan = Plan {
+    fn removal(count: usize) -> Plan {
+        Plan {
             chosen: vec!["Cámara".into()],
             remove: vec!["camara".into()],
-            gone: vec!["camara-datos:amd64".into()],
+            gone: (1..=count).map(|number| format!("extra{number}:amd64")).collect(),
+            unused: vec!["libcamara".into()],
             ..Plan::new(Manager::Apt)
-        };
-        let dialog = || Box::new(ConfirmChange::new(plan.clone()));
+        }
+    }
+
+    #[test]
+    fn what_depends_on_it_is_told_before_removing() {
+        let plan = removal(7);
+        let dialog = || Box::new(RemovalWarning::new(plan.clone()));
         let changed = |stage: &Stage| {
             let mut actions = stage.actions.iter();
             actions.any(|action| matches!(action, Action::Ask(Request::Change(asked)) if **asked == plan))
         };
         let mut stage = Stage::new(dialog(), Data::default(), Texts::new(false));
-        let rows: Vec<_> = stage
-            .list("changes")
-            .rows
-            .iter()
-            .map(|row| row.cells[0].trim())
-            .collect();
-        assert_eq!(rows, ["These packages will be removed too:", "camara-datos"]);
         stage.key(Keysym::Return);
         assert!(!changed(&stage));
         let mut stage = Stage::new(dialog(), Data::default(), Texts::new(false));
+        stage.click_on("details");
+        assert!(matches!(stage.actions.last(), Some(Action::Show(_))) && !changed(&stage));
         stage.click_on("yes");
         assert!(changed(&stage));
+    }
+
+    #[test]
+    fn the_details_list_every_package_and_why() {
+        let view = Box::new(RemovalDetails::new(&removal(120)));
+        let stage = Stage::new(view, Data::default(), Texts::new(false));
+        let rows: Vec<String> = stage
+            .list("all")
+            .rows
+            .iter()
+            .map(|row| row.cells.join(" · "))
+            .collect();
+        assert_eq!(rows.len(), 122);
+        assert!(rows[0].starts_with("camara · ") && rows[121].starts_with("libcamara · "));
     }
 }

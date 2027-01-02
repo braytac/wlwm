@@ -7,14 +7,15 @@ varios a la vez
 mostraba nada: corre como root, y Xwayland solo admite al usuario de la sesión.
 
 **Decisión.**
-- «Desinstalar» busca qué paquete trae el `.desktop` del programa y lo quita con `apt-get remove`, `pacman -Rs`, `dnf`,
+- «Desinstalar» busca qué paquete trae el `.desktop` del programa y lo quita con `apt-get remove`, `pacman -Rsc`, `dnf`,
   `yum` o `zypper`. Puede haber más de uno instalado: se usa el primero que conoce el archivo.
-- Antes muestra los otros paquetes que se irían. Averiguarlo no necesita permisos.
+- Si otros paquetes dependen de lo elegido, antes avisa cuántos son, nombra cinco y deja ver todos en «Detalles»
+  (2027-01-02). Si no hay ninguno, no pregunta. Averiguarlo no necesita permisos.
 - La contraseña la pide `pkexec`, con el agente de polkit de la sesión, y no `sudo`, que necesita una terminal.
 - Si también se iría wlwm, no lo hace: dejaría la sesión a medias.
-- `pacman -Rs` no quita lo que otros necesitan. Se avisa cuáles son, en lugar de usar `-Rsc`.
+- Con `pacman` se usa `-Rsc`, que quita en cascada los que dependen, como `apt` y `dnf` (2027-01-02).
 - wlwm deja que root abra ventanas en Xwayland, como `xhost +si:localuser:root`. Root ya puede todo en el equipo.
 
 **Consecuencias.** Lo que no instaló uno de esos gestores (Flatpak, Snap, AppImage) no se quita desde ahí, y el aviso dice
-dónde está su archivo. `dnf` y `pacman` quitan además las dependencias que quedan sin uso; con `dnf` no aparecen en la lista
-previa.
+dónde está su archivo. `dnf` y `pacman` quitan además lo que queda sin uso: figura en «Detalles», y por sí solo no
+abre el aviso.

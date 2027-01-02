@@ -160,7 +160,8 @@ El bloqueo necesita las reglas de PAM, que instala el paquete.
   pacman, dnf, yum o zypper). Flatpak, Snap y AppImage no se quitan desde ahí.
 - Las listas se ordenan al hacer clic en el título de una columna. La de «Quitar programas» dice además cuánto ocupa
   cada uno.
-- Los dos muestran antes todo lo que va a cambiar. La contraseña la pide `mate-polkit`, que los paquetes instalan y
+- Al agregar o actualizar se muestra antes todo lo que va a cambiar. Al quitar, si otros paquetes dependen de lo elegido,
+  se avisa cuántos son y «Detalles» los lista; si no, no se pregunta. La contraseña la pide `mate-polkit`, que los paquetes instalan y
   wlwm abre al iniciar sesión. Se apaga o se cambia por otro en «Inicio automático», pestaña «Contraseña».
 - El administrador de tareas es [lxtask](https://github.com/lxde/lxtask). Se cambia por otro con `task_manager` en
   `[programs]`. Si wlwm corre en una ventana o en una máquina virtual, el otro sistema puede quedarse con Ctrl+Alt+Supr:

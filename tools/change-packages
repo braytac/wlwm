@@ -61,7 +61,7 @@ apt)
     ;;
 pacman)
     if [ -n "$remove" ]; then
-        exec pacman -Rs --noconfirm --noprogressbar $remove
+        exec pacman -Rsc --noconfirm --noprogressbar $remove
     fi
     # Arch no admite actualizar ni instalar de a uno: va todo junto.
     pacman -Syu --noconfirm --noprogressbar --needed $install
