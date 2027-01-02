@@ -158,8 +158,9 @@ The lock screen needs the PAM rules, which the package installs.
   an hour old, without a password. On Arch, updates are applied all together.
 - To uninstall one or several: "Remove Programs", in the same place. It uses the package manager that installed them
   (apt, pacman, dnf, yum or zypper). Flatpak, Snap and AppImage programs can't be removed from there.
-- Both show first everything that will change, and need `pkexec` and a polkit agent, such as `mate-polkit`, to ask for
-  the password.
+- Click a column title to sort either list. “Remove programs” also shows how much space each one takes.
+- Both show first everything that will change. `mate-polkit`, which the packages install and wlwm opens at log in,
+  asks for the password. Turn it off or choose another one in “Startup Programs”, “Password” tab.
 - The task manager is [lxtask](https://github.com/lxde/lxtask). Use another one with `task_manager` in `[programs]`. If
   wlwm runs in a window or a virtual machine, the other system may keep Ctrl+Alt+Del: use Ctrl+Shift+Esc.
 

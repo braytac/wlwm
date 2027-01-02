@@ -62,7 +62,8 @@ command = ["wlwm-lock"] # otro bloqueador, por ejemplo ["swaylock"]
 
 [programs]
 terminal = ["foot"]     # comando que abre los programas de consola
-polkit_agent = []       # pide la contraseña para los permisos; vacío: el primero instalado
+polkit = true           # abrir al iniciar sesión el que pide la contraseña para los permisos
+polkit_agent = []       # cuál; vacío: el primero instalado
 task_manager = ["lxtask"] # lo que abren Ctrl+Alt+Supr y Ctrl+Shift+Esc
 
 [keyboard]

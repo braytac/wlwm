@@ -286,7 +286,9 @@ pub enum Monitors {
 pub struct Programs {
     /// Comando que abre los programas de consola; el programa va al final.
     pub terminal: Vec<String>,
-    /// Agente de polkit, que pide la contraseña para los permisos. Vacío: el primero instalado.
+    /// Abrir al iniciar sesión el agente de polkit, que pide la contraseña para los permisos.
+    pub polkit: bool,
+    /// Cuál. Vacío: el primero instalado.
     pub polkit_agent: Vec<String>,
     /// Administrador de tareas, con sus argumentos.
     pub task_manager: Vec<String>,
@@ -296,6 +298,7 @@ impl Default for Programs {
     fn default() -> Self {
         Self {
             terminal: vec!["foot".into()],
+            polkit: true,
             polkit_agent: Vec::new(),
             task_manager: vec!["lxtask".into()],
         }

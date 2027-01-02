@@ -12,7 +12,7 @@ greetd / GDM / SDDM
        ├─ wlwm-desktop       fondo e íconos del escritorio
        ├─ wlwm-control       panel de control; solo mientras está abierto
        ├─ wlwm-screenshot    captura; hasta que se copia otra cosa
-       └─ agente de polkit   el que esté instalado
+       └─ agente de polkit   mate-polkit u otro instalado; se apaga o cambia en el panel
 wlwm
   ├─ wlwm-lock              pantalla de bloqueo; solo mientras está bloqueada
   └─ Xwayland               programas de X11; si está instalado

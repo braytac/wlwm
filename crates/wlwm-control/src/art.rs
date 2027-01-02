@@ -450,6 +450,16 @@ pub fn go() -> String {
     r##"<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fbf6e"/><stop offset=".5" stop-color="#2c952c"/><stop offset="1" stop-color="#137d14"/></linearGradient><rect x=".5" y=".5" width="18" height="18" rx="1.5" fill="url(#a)" stroke="#fff"/><path d="M4 9.5h10.5M10 5l4.7 4.5L10 14" fill="none" stroke="#fff" stroke-width="2"/>"##.into()
 }
 
+/// La punta que marca por qué columna está ordenada una lista.
+pub fn sorted(ascending: bool) -> String {
+    let path = if ascending {
+        "M0 5L4.5 0 9 5z"
+    } else {
+        "M0 0h9L4.5 5z"
+    };
+    format!(r##"<path d="{path}" fill="#6b6a63"/>"##)
+}
+
 /// Encabezado de una columna.
 pub fn column(width: f32, height: f32) -> String {
     vertical(

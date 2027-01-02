@@ -46,8 +46,8 @@ Version: $version
 Architecture: $arch
 Maintainer: braytac <braytac@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN "$tree" | cut -f1)
-Depends: $libraries, adwaita-icon-theme, ca-certificates, copyq, curl, dbus-bin | dbus, dconf-gsettings-backend, fonts-inter, gnome-icon-theme | adwaita-icon-theme-legacy, gnome-themes-extra, gsettings-desktop-schemas, libegl1, libgles2, libglib2.0-bin, libpam-runtime, libxkbcommon-x11-0, lxtask, qt6-gtk-platformtheme, qt6-wayland, unzip
-Recommends: dbus-user-session, desktop-file-utils, foot, fuse3, libgl1-mesa-dri, libxcb-cursor0, mate-polkit | lxqt-policykit, network-manager, pipewire-pulse | pulseaudio, pkexec, qt5-gtk-platformtheme, qtwayland5, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs, xwayland
+Depends: $libraries, adwaita-icon-theme, ca-certificates, copyq, curl, dbus-bin | dbus, dconf-gsettings-backend, fonts-inter, gnome-icon-theme | adwaita-icon-theme-legacy, gnome-themes-extra, gsettings-desktop-schemas, gvfs, gvfs-backends, libegl1, libgles2, libglib2.0-bin, libpam-runtime, libxkbcommon-x11-0, lxtask, mate-polkit | lxqt-policykit, pkexec, qt6-gtk-platformtheme, qt6-wayland, unzip
+Recommends: dbus-user-session, desktop-file-utils, foot, fuse3, libgl1-mesa-dri, libxcb-cursor0, network-manager, pipewire-pulse | pulseaudio, qt5-gtk-platformtheme, qtwayland5, upower, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, xdg-user-dirs, xwayland
 Suggests: accountsservice, bluez, greetd, pcmanfm, sassc
 Section: x11
 Priority: optional

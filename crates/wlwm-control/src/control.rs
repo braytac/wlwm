@@ -35,6 +35,8 @@ pub enum Value {
     Open(usize),
     /// Casilla de un elemento.
     Toggle(usize),
+    /// Clic en el título de una columna.
+    Sort(usize),
     Number(i32),
     Text(String),
     /// Se pulsa, se arrastra o se suelta sobre un dibujo.
@@ -81,6 +83,10 @@ pub struct List {
     pub selected: Option<usize>,
     /// Filas de dos renglones.
     pub tall: bool,
+    /// Los títulos se pueden pulsar para ordenar.
+    pub sortable: bool,
+    /// Columna por la que está ordenada, y si es de menor a mayor.
+    pub sort: Option<(usize, bool)>,
 }
 
 impl List {
@@ -238,6 +244,8 @@ pub struct State {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
     Body,
+    /// Título de una columna.
+    Head(usize),
     Row(usize),
     Check(usize),
     Up,
@@ -934,6 +942,10 @@ fn render_list(
             parts.push(drawing(ui, area, art::column(width, HEAD)));
             let area = Rect::new(x + 6.0, 1.0, width - 10.0, HEAD - 2.0);
             parts.push(place(area, Node::label(label(title, color::BLACK))));
+            if let Some((_, ascending)) = list.sort.filter(|(column, _)| *column == index) {
+                let mark = Rect::new(x + width - 15.0, 7.0, 9.0, 5.0);
+                parts.push(drawing(ui, mark, art::sorted(ascending)));
+            }
             x += width;
         }
     }

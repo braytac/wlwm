@@ -291,6 +291,15 @@ impl Toolkit {
             Kind::List(list) => {
                 let (content, view) = list_heights(list, rect);
                 let y = y - (rect.height - 1.0 - view);
+                if y < 0.0 && list.sortable {
+                    let mut end = 1.0;
+                    let column = list.columns.iter().position(|(_, width)| {
+                        end += width;
+                        x < end
+                    });
+                    // El último llega hasta el borde.
+                    return Part::Head(column.unwrap_or(list.columns.len().saturating_sub(1)));
+                }
                 let offset = self.offset(control.id, content - view);
                 if content > view && x >= rect.width - 1.0 - BAR {
                     return bar_part(y, view, offset, (content, view));
@@ -487,6 +496,7 @@ impl Toolkit {
                         events.push((id, Value::Pick(row)));
                         events.push((id, Value::Toggle(row)));
                     }
+                    Part::Head(column) => events.push((id, Value::Sort(column))),
                     Part::Row(row) => {
                         let now = Instant::now();
                         let twice = self.last_click.take().is_some_and(|(last, index, when)| {
