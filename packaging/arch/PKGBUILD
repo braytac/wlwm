@@ -8,7 +8,7 @@
 pkgname=wlwm
 pkgver=0.2.7
 pkgrel=1
-pkgdesc='Lightweight Wayland desktop that looks like Windows 10 and 11'
+pkgdesc='Light Wayland desktop/WM written in Rust, with Windows XP, 7, 10 and 11 looks, nearly identical at first glance. Select wlwm at login, or run wlwm-session to try it in a window on your current desktop.'
 arch=(x86_64 aarch64)
 url='https://github.com/braytac/wlwm'
 license=(GPL-3.0-or-later)
