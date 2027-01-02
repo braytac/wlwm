@@ -230,3 +230,54 @@ fn notifications_are_replaced_and_answered() {
         assert_eq!(next(&updates, closed).await, first);
     });
 }
+
+fn inhibited(update: Update) -> Option<bool> {
+    match update {
+        Update::Inhibited(inhibited) => Some(inhibited),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_player_keeps_the_screen_on_until_it_lets_go_or_leaves() {
+    zbus::block_on(async {
+        let daemon = Daemon::start();
+        let (sender, updates) = channel::channel();
+        zruntime::spawn(screensaver::run(daemon.connect().await, sender)).detach();
+        let player = daemon.connect().await;
+        let proxy = |path| {
+            Proxy::new(
+                &player,
+                "org.freedesktop.ScreenSaver",
+                path,
+                "org.freedesktop.ScreenSaver",
+            )
+        };
+        let bus = zbus::fdo::DBusProxy::new(&player).await.unwrap();
+        let name = "org.freedesktop.ScreenSaver".try_into().unwrap();
+        for _ in 0..500 {
+            if bus
+                .name_has_owner(zbus::names::BusName::clone(&name))
+                .await
+                .unwrap()
+            {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        let first = proxy("/ScreenSaver").await.unwrap();
+        let second = proxy("/org/freedesktop/ScreenSaver").await.unwrap();
+        let cookie: u32 = first.call("Inhibit", &("smplayer", "video")).await.unwrap();
+        assert!(next(&updates, inhibited).await);
+        let other: u32 = second.call("Inhibit", &("vlc", "video")).await.unwrap();
+        assert_ne!(cookie, other);
+        let () = first.call("UnInhibit", &(cookie,)).await.unwrap();
+        let () = second.call("UnInhibit", &(other,)).await.unwrap();
+        assert!(!next(&updates, inhibited).await);
+        let _: u32 = first.call("Inhibit", &("smplayer", "video")).await.unwrap();
+        assert!(next(&updates, inhibited).await);
+        drop((first, second, bus));
+        player.close().await.unwrap();
+        assert!(!next(&updates, inhibited).await);
+    });
+}

@@ -107,6 +107,7 @@ impl App {
             Update::Tray(items) => return self.tray_changed(items),
             Update::TrayMenu(key, entries) => return self.show_tray_menu(&key, &entries),
             Update::Notify(event) => return self.notified(event),
+            Update::Inhibited(inhibited) => return self.inhibit_idle(inhibited),
             Update::NetworkFailed(failure) => self.network_failed(failure),
         }
         self.system_redraw();

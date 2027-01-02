@@ -5,6 +5,7 @@
 
 pub mod dbusmenu;
 pub mod notify;
+pub mod screensaver;
 pub mod tray;
 
 #[cfg(test)]
@@ -49,6 +50,8 @@ pub enum Update {
     Battery(Option<battery::Battery>),
     /// De 0 a 100.
     Brightness(Option<u8>),
+    /// Algún programa pide que no se cuente el tiempo sin uso.
+    Inhibited(bool),
 }
 
 /// Hacia el hilo que dibuja.
@@ -88,6 +91,10 @@ async fn serve(requests: Receiver<Request>, updates: Updates) {
     if let Some(session) = &session {
         zruntime::spawn(tray::run(session.clone(), tray_requests, updates.clone())).detach();
         zruntime::spawn(notify::run(session.clone(), notify_requests, updates.clone())).detach();
+        // Anidado, el pedido es para el escritorio de afuera, que es el que apaga las pantallas.
+        if std::env::var_os(wlwm_ipc::NESTED).is_none() {
+            zruntime::spawn(screensaver::run(session.clone(), updates.clone())).detach();
+        }
     }
     if let Some(system) = &system {
         zruntime::spawn(network::run(system.clone(), tell(&updates, Update::Network))).detach();

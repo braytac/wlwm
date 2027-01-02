@@ -33,6 +33,8 @@ pub struct Energy {
     waiting: Vec<ExtIdleNotificationV1>,
     /// Minutos de cada espera.
     times: Option<Times>,
+    /// Un programa pidió que no se cuente, como un reproductor con un video.
+    inhibited: bool,
     /// Lo que se le pidió a logind que no atienda.
     held: Vec<&'static str>,
 }
@@ -82,7 +84,10 @@ impl App {
         }
         let battery = self.model.system.battery.as_ref();
         let on_battery = battery.is_some_and(|battery| battery.state == State::Discharging);
-        let times = times(&self.config.power, &self.config.lock, on_battery);
+        let mut times = times(&self.config.power, &self.config.lock, on_battery);
+        if self.energy.inhibited {
+            times = times.map(|(idle, _)| (idle, 0));
+        }
         let (Some(notifier), Some(seat)) = (&self.energy.notifier, self.seats.seats().next()) else {
             return;
         };
@@ -102,6 +107,12 @@ impl App {
                 self.energy.waiting.push(waiting);
             }
         }
+    }
+
+    /// Mientras dura el pedido no hay esperas; al terminar se empieza a contar de cero.
+    pub fn inhibit_idle(&mut self, inhibited: bool) {
+        self.energy.inhibited = inhibited;
+        self.watch_idle();
     }
 
     /// Le pide a logind que deje de atender lo que tiene otra acción elegida.
